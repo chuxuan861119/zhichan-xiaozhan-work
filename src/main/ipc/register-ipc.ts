@@ -26,7 +26,6 @@ import {
   systemPreferences,
   type WebContents,
 } from "electron";
-import writeFileAtomic from "write-file-atomic";
 import { ZodError, z } from "zod";
 import {
   AutomationError,
@@ -118,7 +117,10 @@ import { redDraftClipboardFormats } from "../../shared/patent/claims-draft-clipb
 import { richDraftClipboardFormats } from "../../shared/patent/claims-rich-text.js";
 import { validateEditorBinaryHeader } from "../../shared/patent/design-editor-binary.js";
 import { DESIGN_IMAGE_EXTENSIONS } from "../../shared/patent/design-image-formats.js";
-import { inspectDesignPatent } from "../../shared/patent/design-patent.js";
+import {
+  inspectDesignPatent,
+  MAX_DESIGN_EXPORT_HISTORY,
+} from "../../shared/patent/design-patent.js";
 import type { PatentTemplateEditorSnapshot } from "../../shared/patent/template-catalog.js";
 import {
   isAgentCliAvailable,
@@ -183,7 +185,11 @@ import { AutomationHub, type AutomationHubOptions } from "../automation/hub.js";
 import { TransferHandoffStore } from "../automation/transfer-handoff.js";
 import { supportsAutomationImportCommit } from "../automation/transfer-import.js";
 import { backupFileError } from "../backup/backup-errors.js";
-import { BackupService, type DocumentModifiedInfo } from "../backup/backup-service.js";
+import {
+  type BackupInspection,
+  BackupService,
+  type DocumentModifiedInfo,
+} from "../backup/backup-service.js";
 import {
   isChemicalPreviewError,
   rasterizeChemicalStructureAsset,
@@ -223,12 +229,10 @@ import {
   EditorWorkspaceConflictError,
   EditorWorkspaceLeases,
 } from "../design-patent/editor-workspace-leases.js";
-import { processDesignImage } from "../design-patent/image-processor.js";
-import { TemporaryImageBatch } from "../design-patent/temporary-image-batch.js";
-import { TemporaryImageFiles } from "../design-patent/temporary-image-files.js";
+import { analyzeDesignSource, processDesignImage } from "../design-patent/image-processor.js";
+import { createTemporaryImageDialogServices } from "../design-patent/temporary-image-dialog-services.js";
 import { registerTemporaryImageIpc } from "../design-patent/temporary-image-ipc.js";
 import { TemporaryImageJobs } from "../design-patent/temporary-image-jobs.js";
-import { writeTemporaryImageExclusive } from "../design-patent/temporary-image-output.js";
 import createTemporaryImageWorker from "../design-patent/temporary-image-worker?nodeWorker";
 import { DocumentRegistry, normalizeDocumentPath } from "../documents/document-registry.js";
 import { FileService } from "../documents/file-service.js";
@@ -278,7 +282,7 @@ import type { TutorialLauncher } from "../tutorial/launcher.js";
 import type { TutorialSeedService } from "../tutorial/seed.js";
 import { tutorialAllowsChannel } from "../tutorial/session.js";
 import { softwareUpdateConfig, softwareUpdateTestMode } from "../updates/update-config.js";
-import { SoftwareUpdateService } from "../updates/update-service.js";
+import { SoftwareUpdateService, type UpdateInstallRequest } from "../updates/update-service.js";
 import type { UsageStatisticsService } from "../usage-statistics/usage-statistics-service.js";
 import { MUTATING_IPC_CHANNELS } from "./mutating-channels.js";
 import { type OperationContext, OperationCoordinator } from "./operation-coordinator.js";
@@ -420,6 +424,7 @@ export function registerIpcHandlers(
     agreements?: AgreementService;
     openAutomationAuthorization?(): Promise<void>;
     onCloseToTrayChanged(enabled: boolean): void;
+    requestUpdateInstall?(request: UpdateInstallRequest): void;
     recoveryLibrary?: {
       sourceRoot: string;
       activate(root: string): Promise<void>;
@@ -774,6 +779,17 @@ export function registerIpcHandlers(
         (app.isPackaged && process.env.PATENT_WORKBENCH_TEST !== "1")),
     readEnabled: async () => (await readSettings()).autoCheckUpdates,
     openExternal: (url) => shell.openExternal(url),
+    ...(startupOptions?.requestUpdateInstall &&
+    !startupReadOnly &&
+    !startupOptions.tutorial &&
+    process.platform === "win32" &&
+    ((app.isPackaged && process.env.PATENT_WORKBENCH_TEST !== "1") ||
+      softwareUpdateTestMode(app.isPackaged))
+      ? {
+          installerDirectory: join(userDataPath, "software-update-installers"),
+          requestInstall: startupOptions.requestUpdateInstall,
+        }
+      : {}),
     onChanged: (state) => {
       for (const window of BrowserWindow.getAllWindows()) {
         if (!window.isDestroyed() && !window.webContents.isDestroyed()) {
@@ -792,6 +808,9 @@ export function registerIpcHandlers(
     IPC_CHANNELS.updatesCheck,
     IPC_CHANNELS.updatesDismiss,
     IPC_CHANNELS.updatesOpenDownload,
+    IPC_CHANNELS.updatesDownload,
+    IPC_CHANNELS.updatesCancelDownload,
+    IPC_CHANNELS.updatesInstall,
   ]) {
     register(channel, async (event, input) => {
       const sender = event as IpcMainInvokeEvent;
@@ -802,13 +821,23 @@ export function registerIpcHandlers(
       )
         return appFailure("INVALID_INPUT");
       try {
+        const installerAction =
+          channel === IPC_CHANNELS.updatesDownload ||
+          channel === IPC_CHANNELS.updatesCancelDownload ||
+          channel === IPC_CHANNELS.updatesInstall;
+        if (
+          installerAction &&
+          (startupReadOnly || startupOptions?.tutorial || !startupOptions?.requestUpdateInstall)
+        )
+          return appFailure("INVALID_INPUT");
         if (
           (channel === IPC_CHANNELS.updatesStart ||
             channel === IPC_CHANNELS.updatesCheck ||
-            channel === IPC_CHANNELS.updatesOpenDownload) &&
+            channel === IPC_CHANNELS.updatesOpenDownload ||
+            installerAction) &&
           (await startupOptions?.agreements?.read())?.needsConfirmation
         ) {
-          return channel === IPC_CHANNELS.updatesOpenDownload
+          return channel === IPC_CHANNELS.updatesOpenDownload || installerAction
             ? appFailure("INVALID_INPUT")
             : { ok: true, value: updates.state() };
         }
@@ -822,6 +851,13 @@ export function registerIpcHandlers(
         }
         if (channel === IPC_CHANNELS.updatesOpenDownload) {
           await updates.openDownload(StableVersionSchema.parse(input));
+          return { ok: true, value: undefined };
+        }
+        if (installerAction) {
+          const version = StableVersionSchema.parse(input);
+          if (channel === IPC_CHANNELS.updatesDownload) await updates.download(version);
+          if (channel === IPC_CHANNELS.updatesCancelDownload) updates.cancelDownload(version);
+          if (channel === IPC_CHANNELS.updatesInstall) await updates.install(version);
           return { ok: true, value: undefined };
         }
         return { ok: true, value: await updates.read() };
@@ -855,7 +891,7 @@ export function registerIpcHandlers(
   const requireAiPatent = startupOptions?.tutorial
     ? undefined
     : aiPatents?.requireActiveReadSession?.bind(aiPatents);
-  let releaseAiPolishSession: ((sessionId: string, patentId?: string) => void) | undefined;
+  let releaseAiPolishSession: ((sessionId: string, patentId?: string) => Promise<void>) | undefined;
   let automationCredentials: AiCredentialVault | undefined;
   let automationModelProbe: AutomationHubOptions["probeModel"];
   let automationAi: AutomationHubOptions["runAi"];
@@ -1026,7 +1062,7 @@ export function registerIpcHandlers(
           patentPolishService.cancel(jobId);
         }
         textPolishConversationEventRouter.releaseTarget(sender);
-        patentPolishService.releaseOwner(ownerTokenFor(sender));
+        void patentPolishService.releaseOwner(ownerTokenFor(sender));
       });
     };
     registerAiCorrectionIpc(register, {
@@ -1174,59 +1210,8 @@ export function registerIpcHandlers(
   };
   const editorWorkspaceLeases = new EditorWorkspaceLeases();
   const temporaryImageJobs = new TemporaryImageJobs(createTemporaryImageWorker);
-  const temporaryImageFiles = new TemporaryImageFiles({
-    choose: async (name, format) => {
-      const extensions =
-        format === "jpeg" ? ["jpg", "jpeg"] : format === "tiff" ? ["tif", "tiff"] : [format];
-      const selection = await dialog.showSaveDialog({
-        title: "导出编辑后的图片",
-        defaultPath: name,
-        filters: [{ name: `${format.toUpperCase()} 图片`, extensions }],
-      });
-      return selection.canceled ? null : (selection.filePath ?? null);
-    },
-    exists: async (path) => {
-      try {
-        await stat(path);
-        return true;
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
-        throw error;
-      }
-    },
-    confirmOverwrite: async (path) => {
-      const result = await dialog.showMessageBox({
-        type: "warning",
-        title: "覆盖图片",
-        message: "目标图片已存在，是否覆盖？",
-        detail: path,
-        buttons: ["取消", "覆盖"],
-        defaultId: 0,
-        cancelId: 0,
-        noLink: true,
-      });
-      return result.response === 1;
-    },
-    encode: (bytes, options) =>
-      temporaryImageJobs.encode({ bytes: Uint8Array.from(bytes), options, suggestedName: "image" }),
-    encodePsd: (input) => temporaryImageJobs.encodePsd(input),
-    writeAtomic: async (path, bytes) => {
-      await writeFileAtomic(path, Buffer.from(bytes));
-    },
-  });
-  const temporaryImageBatch = new TemporaryImageBatch({
-    chooseDirectory: async () => {
-      const result = await dialog.showOpenDialog({
-        title: "选择批量导出目录",
-        properties: ["openDirectory", "createDirectory"],
-      });
-      return result.canceled ? null : (result.filePaths[0] ?? null);
-    },
-    encode: (bytes, options) =>
-      temporaryImageJobs.encode({ bytes: Uint8Array.from(bytes), options, suggestedName: "image" }),
-    encodePsd: (input) => temporaryImageJobs.encodePsd(input),
-    writeExclusive: writeTemporaryImageExclusive,
-  });
+  const { files: temporaryImageFiles, batch: temporaryImageBatch } =
+    createTemporaryImageDialogServices(temporaryImageJobs);
   registerTemporaryImageIpc(
     register,
     temporaryImageJobs,
@@ -1354,14 +1339,25 @@ export function registerIpcHandlers(
           await importImage({ originalName: image.originalName, bytes: image.bytes }, { bmpToPng }),
         );
       }
-      return {
-        ok: true,
-        value: await assetStore.putPersistentManyStaged(
-          validated.sessionId,
-          stored,
-          validated.operationId,
-        ),
-      };
+      sessions.requireActive(validated.sessionId);
+      const value = await assetStore.putPersistentManyStaged(
+        validated.sessionId,
+        stored,
+        validated.operationId,
+      );
+      try {
+        sessions.requireActive(validated.sessionId);
+      } catch (error) {
+        await assetStore
+          .discardPersistentStages(
+            validated.sessionId,
+            value.map((asset) => asset.descriptor.assetId),
+            validated.operationId,
+          )
+          .catch(() => undefined);
+        throw error;
+      }
+      return { ok: true, value };
     } catch (error) {
       return ipcFailure(error, logger);
     }
@@ -2037,6 +2033,25 @@ export function registerIpcHandlers(
     if (!libraryIpcOptions) return notReady();
     try {
       return { ok: true, value: await getBackupService().list() };
+    } catch (error) {
+      return ipcFailure(error, logger);
+    }
+  });
+
+  register(IPC_CHANNELS.backupOverview, async () => {
+    if (!libraryIpcOptions) return notReady();
+    try {
+      return { ok: true, value: await getBackupService().listOverview() };
+    } catch (error) {
+      return ipcFailure(error, logger);
+    }
+  });
+
+  register(IPC_CHANNELS.backupInspectEntry, async (_event, input) => {
+    if (!libraryIpcOptions) return notReady();
+    try {
+      const fileName = z.string().min(1).max(255).parse(input);
+      return { ok: true, value: await getBackupService().inspectEntry(fileName) };
     } catch (error) {
       return ipcFailure(error, logger);
     }
@@ -2833,6 +2848,10 @@ export function registerIpcHandlers(
     try {
       const { sessionId, assetId } = AssetReferenceRequestSchema.parse(request);
       sessions.requireActive(sessionId);
+      if (designPatentSessions.has(sessionId)) {
+        const preview = await assetStore.designPreview(sessionId, assetId);
+        return preview ? { ok: true, value: preview } : appFailure("NOT_FOUND");
+      }
       const descriptor = await assetStore.descriptorOrLoad(sessionId, assetId);
       if (descriptor?.kind === "design-editor-project") return appFailure("NOT_FOUND");
       const preview = await assetStore.previewOrLoad(sessionId, assetId);
@@ -3158,7 +3177,10 @@ export function registerIpcHandlers(
       }
       return {
         ok: true,
-        value: await processDesignImage(asset.original, request.operations),
+        value:
+          request.analysisOnly && request.operations.length === 0
+            ? await analyzeDesignSource(asset.original)
+            : await processDesignImage(asset.original, request.operations),
       };
     } catch (error) {
       return ipcFailure(error, logger);
@@ -3549,6 +3571,7 @@ export function registerIpcHandlers(
                 outputRoot,
                 assetBytes,
                 zip: request.zip,
+                signal: operation.signal,
                 confirmWarnings: request.confirmWarnings,
               })
             : await exportDesignPatentPdf({
@@ -3556,6 +3579,7 @@ export function registerIpcHandlers(
                 outputRoot,
                 assetBytes,
                 zip: request.zip,
+                signal: operation.signal,
                 confirmWarnings: request.confirmWarnings,
                 createPdf: async (_html, outputPath) => {
                   await printService.saveHtmlPdf(
@@ -3572,20 +3596,23 @@ export function registerIpcHandlers(
         }
         const updateDesignPatent = patentService.updateDesignPatent.bind(patentService);
         const exportedAt = new Date().toISOString();
+        const historyFull = patent.designPatent.exports.length >= MAX_DESIGN_EXPORT_HISTORY;
         const designPatent = {
           ...patent.designPatent,
-          exports: [
-            ...patent.designPatent.exports,
-            {
-              exportedAt,
-              format: request.format,
-              outputDirectory: value.outputDirectory,
-              documentPath: value.documentPath,
-              imagePaths: value.imagePaths,
-              zipped: value.zipPath !== null,
-              warningCodes,
-            },
-          ],
+          exports: historyFull
+            ? patent.designPatent.exports
+            : [
+                ...patent.designPatent.exports,
+                {
+                  exportedAt,
+                  format: request.format,
+                  outputDirectory: value.outputDirectory,
+                  documentPath: value.documentPath,
+                  imagePaths: value.imagePaths,
+                  zipped: value.zipPath !== null,
+                  warningCodes,
+                },
+              ],
         };
         const acknowledgement = await (async () => {
           try {
@@ -3613,7 +3640,12 @@ export function registerIpcHandlers(
         );
         return {
           ok: true,
-          value: { ...value, patent: persistedPatent, savedAt: acknowledgement.savedAt },
+          value: {
+            ...value,
+            patent: persistedPatent,
+            savedAt: acknowledgement.savedAt,
+            historyFull,
+          },
         };
       });
     } catch (error) {
@@ -3847,7 +3879,7 @@ export function registerIpcHandlers(
           await operations.cancelAndWaitScope(sessionId);
         }
         printService.releaseSession(sessionId);
-        releaseAiPolishSession?.(sessionId, retiredPatentId);
+        await releaseAiPolishSession?.(sessionId, retiredPatentId);
         editorWorkspaceLeases.releaseSession(sessionId);
         await assetStore.discardAllPersistentStages(sessionId);
         assetStore.destroySession(sessionId);
@@ -4013,10 +4045,14 @@ export function registerIpcHandlers(
       },
       onPatentSessionOpened: async (opened, event) => {
         sessions.activate(opened.sessionId, opened.patentId);
-        assetStore.createSession(opened.sessionId, {
-          kind: "patent",
-          patentId: opened.patentId,
-        });
+        assetStore.createSession(
+          opened.sessionId,
+          {
+            kind: "patent",
+            patentId: opened.patentId,
+          },
+          opened.patent.patentType !== "design",
+        );
         await trackOpenPatentSession(opened, event);
         // Resource bodies are loaded by the feature or export that consumes them.
         // Keep the complete persisted manifest for undo, snapshots and ownership.
@@ -4063,7 +4099,10 @@ export function registerIpcHandlers(
       const activeSnapshotTimer = new SnapshotTimer({
         snapshots: {
           ...(snapshots.prepareClose
-            ? { prepareClose: (patentId: string) => snapshots.prepareClose!(patentId, true) }
+            ? {
+                prepareClose: (patentId: string, stable?: boolean, signal?: AbortSignal) =>
+                  snapshots.prepareClose!(patentId, stable, signal),
+              }
             : {}),
           lastAutomaticSnapshotAt: () => snapshots.lastAutomaticSnapshotAt(),
           create: async (...args) => {
@@ -4074,10 +4113,10 @@ export function registerIpcHandlers(
               release?.();
             }
           },
-          pruneAll: async () => {
+          pruneAll: async (signal) => {
             const release = libraryIpcOptions.contentSearch?.beginOperation();
             try {
-              return await snapshots.pruneAll();
+              return await snapshots.pruneAll(signal);
             } finally {
               release?.();
             }
@@ -4085,6 +4124,7 @@ export function registerIpcHandlers(
         },
         listOpenPatentIds: openSnapshotPatentIds,
         readSettings: readSnapshotSettings,
+        startupMaintenanceDelayMs: 30_000,
       });
       snapshotTimer = activeSnapshotTimer;
       snapshotSuspendable = activeSnapshotTimer;
@@ -4136,6 +4176,7 @@ export function registerIpcHandlers(
               .object({
                 documentType: z.string().optional(),
                 documentId: z.string().optional(),
+                overview: z.boolean().optional(),
               })
               .optional()
               .parse(input as unknown) ?? {};
@@ -4145,9 +4186,9 @@ export function registerIpcHandlers(
           // Multi-version snapshots are currently implemented for patents only.
           // Do not advertise a library document's live state as a recoverable snapshot.
           if (!filters.documentType || filters.documentType === "patent") {
-            const activePatents = (await patents.list("active")).filter(
-              (patent) => patent.patentType !== "design",
-            );
+            const activePatents = (
+              await patents.list("active", { includeInspection: false })
+            ).filter((patent) => patent.patentType !== "design");
             const targetIds = filters.documentId
               ? [filters.documentId]
               : activePatents.map((p: { patentId: string }) => p.patentId);
@@ -4160,7 +4201,7 @@ export function registerIpcHandlers(
 
             for (const patentId of targetIds) {
               try {
-                const history = await snapshots.list?.(patentId);
+                const history = await snapshots.list?.(patentId, filters.overview);
                 if (!history) continue;
                 for (const snapshot of history) {
                   result.entries.push({
@@ -4582,7 +4623,7 @@ export function registerIpcHandlers(
         (sessionId) => () => retireTemplateEditorSession(sessionId),
       ),
       () => disposeDataTransfer?.(),
-      () => Promise.resolve(backupServiceInitialization).finally(() => backupService?.shutdown()),
+      () => backupService?.shutdown(),
       () => disposeSnapshotTimer?.(),
     ]);
   };
@@ -4736,6 +4777,29 @@ const BackupSourceMetadataSchema = BackupTargetSchema.extend({
   revision: z.number().int().nonnegative(),
 });
 
+function backupInspection(
+  opened: Awaited<ReturnType<FileService["inspectBackupArchive"]>>,
+): BackupInspection {
+  if ("patent" in opened)
+    return {
+      documentType: "patent",
+      documentId: opened.patent.patentId,
+      displayName: opened.patent.name ?? "未命名专利",
+      revision: opened.patent.revision,
+      createdAt: opened.patent.createdAt,
+    };
+  const source = BackupSourceMetadataSchema.safeParse(opened.settings.backupSource);
+  return source.success
+    ? { ...source.data, createdAt: opened.document.createdAt }
+    : {
+        documentType: "library_document",
+        documentId: opened.document.documentId,
+        displayName: opened.document.title,
+        revision: 0,
+        createdAt: opened.document.createdAt,
+      };
+}
+
 function createBackupService(
   settingsService: SettingsService,
   libOpts: {
@@ -4745,7 +4809,7 @@ function createBackupService(
       "list" | "open" | "flush" | "importDocument" | "release" | "rename"
     >;
     patents: NonNullable<RegisterLibraryIpcOptions["patents"]>;
-    fileService: Pick<FileService, "openDocument" | "openPatent" | "saveDocument" | "savePatent">;
+    fileService: RegisterLibraryIpcOptions["fileService"];
     assetStore: PersistentAssetStore;
     flowcharts?: RegisterLibraryIpcOptions["flowcharts"];
   },
@@ -4790,7 +4854,8 @@ function createBackupService(
         return result;
       },
 
-      async backupOne(info: DocumentModifiedInfo, filePath: string): Promise<void> {
+      async backupOne(info: DocumentModifiedInfo, filePath: string) {
+        const loadAsset = (assetId: string) => assetStore.readAsset(assetId);
         if (info.documentType === "patent") {
           const patentOpened = await patents.open(info.documentId);
           try {
@@ -4799,6 +4864,18 @@ function createBackupService(
             try {
               if (reopened.patent.flowchartProjects.length > 0 && !flowcharts) {
                 throw new Error("流程图归档服务不可用，已取消备份以避免数据丢失。");
+              }
+              if (fileService.writeBackupArchive) {
+                const loadFlowchart = flowcharts
+                  ? (projectId: string) =>
+                      flowcharts.exportBackup(reopened.patent.patentId, projectId)
+                  : undefined;
+                const proof = await fileService.writeBackupArchive(
+                  filePath,
+                  { patent: reopened.patent, assets: [] },
+                  { loadAsset, ...(loadFlowchart && { loadFlowchart }) },
+                );
+                return { inspection: backupInspection(proof.payload), sha256: proof.sha256 };
               }
               const archivedFlowcharts = flowcharts
                 ? await Promise.all(
@@ -4844,10 +4921,7 @@ function createBackupService(
             await library.flush(info.documentId, docOpened.revision);
             const reopened = await library.open(info.documentId);
             try {
-              const assets = await Promise.all(
-                reopened.document.assets.map((a) => assetStore.readAsset(a.assetId)),
-              );
-              const result = await fileService.saveDocument(filePath, {
+              const payload = {
                 document: reopened.document,
                 settings: {
                   backupSource: {
@@ -4858,6 +4932,20 @@ function createBackupService(
                   },
                 },
                 editorState: reopened.editorState,
+              };
+              if (fileService.writeBackupArchive) {
+                const proof = await fileService.writeBackupArchive(
+                  filePath,
+                  { ...payload, assets: [] },
+                  { loadAsset },
+                );
+                return { inspection: backupInspection(proof.payload), sha256: proof.sha256 };
+              }
+              const assets = await Promise.all(
+                reopened.document.assets.map((a) => assetStore.readAsset(a.assetId)),
+              );
+              const result = await fileService.saveDocument(filePath, {
+                ...payload,
                 assets,
               });
               if (!result.ok) throw new Error(result.error.message);
@@ -4865,16 +4953,7 @@ function createBackupService(
               const verify = await fileService.openDocument(filePath);
               if (!verify.ok) {
                 const retryResult = await fileService.saveDocument(filePath, {
-                  document: reopened.document,
-                  settings: {
-                    backupSource: {
-                      documentType: info.documentType,
-                      documentId: info.documentId,
-                      displayName: reopened.document.title,
-                      revision: reopened.revision,
-                    },
-                  },
-                  editorState: reopened.editorState,
+                  ...payload,
                   assets,
                 });
                 if (!retryResult.ok) throw new Error("备份重试写入失败");
@@ -4891,37 +4970,34 @@ function createBackupService(
       },
 
       async inspect(filePath: string) {
+        if (fileService.inspectBackupArchive)
+          return backupInspection(await fileService.inspectBackupArchive(filePath));
         const patentOpened = await fileService.openPatent(filePath);
-
-        if (patentOpened.ok) {
-          return {
-            documentType: "patent" as const,
-            documentId: patentOpened.value.patent.patentId,
-            displayName: patentOpened.value.patent.name ?? "未命名专利",
-            revision: patentOpened.value.patent.revision,
-            createdAt: patentOpened.value.patent.createdAt,
-          };
-        }
+        if (patentOpened.ok) return backupInspection(patentOpened.value);
         const documentOpened = await fileService.openDocument(filePath);
-        if (documentOpened.ok) {
-          const source = BackupSourceMetadataSchema.safeParse(
-            documentOpened.value.settings.backupSource,
-          );
-          if (source.success) {
-            return { ...source.data, createdAt: documentOpened.value.document.createdAt };
-          }
-          return {
-            documentType: "library_document" as const,
-            documentId: documentOpened.value.document.documentId,
-            displayName: documentOpened.value.document.title,
-            revision: 0,
-            createdAt: documentOpened.value.document.createdAt,
-          };
-        }
+        if (documentOpened.ok) return backupInspection(documentOpened.value);
         throw new Error(`无法读取备份文件: ${documentOpened.error.message}`);
       },
 
       async restoreOne(filePath: string) {
+        if (fileService.openArchive) {
+          const payload = await fileService.openArchive(filePath);
+          if ("patent" in payload)
+            return restorePatentFromBackup(
+              payload,
+              patents,
+              assetStore,
+              settingsService,
+              flowcharts,
+            );
+          const opened = await importPatdocPayload(library as never, assetStore, payload);
+          await library.release(opened.sessionId).catch(() => {});
+          return {
+            documentType: "library_document" as const,
+            documentId: opened.libraryDocumentId,
+            displayName: opened.document.title,
+          };
+        }
         // FileService validates the archive manifest before returning either payload.
         // A patent payload has a mandatory patent manifest; document archives do not.
         const patentOpened = await fileService.openPatent(filePath);

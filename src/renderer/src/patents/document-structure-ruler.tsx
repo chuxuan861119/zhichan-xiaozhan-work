@@ -16,6 +16,7 @@ import type { PatentFigure } from "../../../shared/patent/model";
 import type { EditorCommandBus } from "../app/command-bus";
 import { CONTENT_PAINT_FRAME } from "../editor/extensions/content-layout-paint";
 import { prefersReducedMotion as isMotionReduced } from "../shared/motion-preference";
+import { hasOptimizedTouch, isTabletInteraction } from "../shared/tablet-input";
 import { AdaptiveRulerScheduler, isComplexRulerDocument } from "./adaptive-ruler-scheduler";
 import {
   clampDocumentStructureRulerOffset,
@@ -121,6 +122,7 @@ export function DocumentStructureRuler(props: DocumentStructureRulerProps) {
   const hostRef = useRef<HTMLElement | null>(null);
   const scheduleMeasurementRef = useRef<(() => void) | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
+  const touchPopoverRef = useRef<HTMLElement | null>(null);
   const locatedBlocksRef = useRef(new Map<string, LocatedBlock>());
   const flashedElementRef = useRef<HTMLElement | null>(null);
   const flashTimerRef = useRef<number | null>(null);
@@ -160,6 +162,14 @@ export function DocumentStructureRuler(props: DocumentStructureRulerProps) {
     const close = (event: Event) => {
       if (event.target instanceof Element && event.target.closest(".ruler-navigation-popover"))
         return;
+      if (hasOptimizedTouch() && (event as PointerEvent).pointerType === "touch") {
+        if (event.target instanceof Node && hostRef.current?.contains(event.target)) return;
+        navigationRef.current = null;
+        retainedNavigationRef.current = null;
+        centerMarkerIdRef.current = null;
+        setNavigation(null);
+        setCenterMarkerId(null);
+      }
       cancelNavigationHover();
       setPopover(null);
     };
@@ -479,7 +489,7 @@ export function DocumentStructureRuler(props: DocumentStructureRulerProps) {
         );
       }
       editor.commands.setTextSelection(located.position + 1);
-      editor.commands.focus(undefined, { scrollIntoView: false });
+      if (!isTabletInteraction()) editor.commands.focus(undefined, { scrollIntoView: false });
 
       const workspaceRect = workspace.getBoundingClientRect();
       const pageRect = page.getBoundingClientRect();
@@ -613,8 +623,153 @@ export function DocumentStructureRuler(props: DocumentStructureRulerProps) {
     }, DOCUMENT_STRUCTURE_RULER_RESUME_WINDOW_MS);
   };
 
+  const moveNavigationRef = useRef<(delta: number) => void>(() => {});
+  moveNavigationRef.current = (delta: number) => {
+    const activeNavigation = navigationRef.current;
+    if (!activeNavigation) {
+      const list = touchPopoverRef.current?.querySelector<HTMLElement>(
+        ".ruler-navigation-popover__list",
+      );
+      if (list) list.scrollTop += delta;
+      return;
+    }
+    const anchorIndex = navigationIndexById.get(activeNavigation.anchorMarkerId);
+    if (anchorIndex === undefined) return;
+    navigationOffsetRef.current = clampDocumentStructureRulerOffset(
+      navigationOffsetRef.current + delta,
+      anchorIndex,
+      navigableMarkerIds.length,
+    );
+    const panel = panelRef.current;
+    if (panel) {
+      panel.dataset.wheelActive = "true";
+      if (wheelActiveTimerRef.current !== null) window.clearTimeout(wheelActiveTimerRef.current);
+      wheelActiveTimerRef.current = window.setTimeout(() => {
+        wheelActiveTimerRef.current = null;
+        delete panel.dataset.wheelActive;
+      }, 140);
+    }
+    if (wheelFrameRef.current !== null) return;
+    wheelFrameRef.current = requestAnimationFrame(() => {
+      wheelFrameRef.current = null;
+      const currentNavigation = navigationRef.current;
+      if (!currentNavigation) return;
+      panelRef.current?.style.setProperty(
+        "--ruler-navigation-offset",
+        `${navigationOffsetRef.current}px`,
+      );
+      const currentAnchorIndex = navigationIndexById.get(currentNavigation.anchorMarkerId);
+      if (currentAnchorIndex === undefined) return;
+      const nextCenterIndex = documentStructureRulerCenterIndex(
+        currentAnchorIndex,
+        navigationOffsetRef.current,
+        navigableMarkerIds.length,
+      );
+      const nextCenterMarkerId =
+        nextCenterIndex === null ? null : (navigableMarkerIds[nextCenterIndex] ?? null);
+      if (nextCenterMarkerId === centerMarkerIdRef.current) return;
+      centerMarkerIdRef.current = nextCenterMarkerId;
+      setCenterMarkerId(nextCenterMarkerId);
+    });
+  };
+
   const enterNavigationRef = useRef(enterNavigation);
   enterNavigationRef.current = enterNavigation;
+
+  useEffect(() => {
+    let contact: {
+      id: number;
+      x: number;
+      y: number;
+      lastY: number;
+      moved: boolean;
+      blank: boolean;
+    } | null = null;
+    let suppressClick = false;
+    const consume = (event: Event) => {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    };
+    const down = (event: PointerEvent) => {
+      if (!hasOptimizedTouch() || event.pointerType !== "touch") return;
+      if (event.isPrimary === false) {
+        contact = null;
+        suppressClick = true;
+        return;
+      }
+      suppressClick = false;
+      const host = hostRef.current;
+      const target = event.target instanceof Element ? event.target : null;
+      const layout = host?.closest(".patent-page-with-rail");
+      if (!host || !target) return;
+      let hit: Element | null = target;
+      if (!host.contains(target)) {
+        // Harmony may report the adjacent selection gutter for a transparent ruler hit.
+        if (!target.closest(".patent-text-selection-gutter") || !layout?.contains(target)) return;
+        const bounds = host.getBoundingClientRect();
+        if (
+          bounds.width <= 0 ||
+          event.clientX < bounds.left ||
+          event.clientX > bounds.right ||
+          event.clientY < bounds.top ||
+          event.clientY > bounds.bottom
+        )
+          return;
+        hit = document.elementFromPoint(event.clientX, event.clientY);
+        if (!hit || !host.contains(hit) || hit.closest("button")) return;
+      }
+      const blank = !hit.closest("button");
+      contact = {
+        id: event.pointerId,
+        x: event.clientX,
+        y: event.clientY,
+        lastY: event.clientY,
+        moved: false,
+        blank,
+      };
+      if (blank) {
+        suppressClick = true;
+        consume(event);
+        if (target.hasPointerCapture?.(event.pointerId))
+          target.releasePointerCapture(event.pointerId);
+        enterNavigationRef.current();
+      }
+    };
+    const move = (event: PointerEvent) => {
+      if (contact?.id !== event.pointerId) return;
+      if (!contact.moved && Math.hypot(event.clientX - contact.x, event.clientY - contact.y) < 8)
+        return;
+      contact.moved = true;
+      suppressClick = true;
+      consume(event);
+      if (!navigationRef.current) enterNavigationRef.current();
+      moveNavigationRef.current(contact.lastY - event.clientY);
+      contact.lastY = event.clientY;
+    };
+    const up = (event: PointerEvent) => {
+      if (contact?.id !== event.pointerId) return;
+      if (event.type === "pointerup") move(event);
+      if (contact.moved || contact.blank) consume(event);
+      contact = null;
+    };
+    const click = (event: MouseEvent) => {
+      if (!suppressClick || event.detail === 0) return;
+      suppressClick = false;
+      consume(event);
+    };
+    document.addEventListener("pointerdown", down, true);
+    document.addEventListener("pointermove", move, { capture: true, passive: false });
+    document.addEventListener("pointerup", up, true);
+    document.addEventListener("pointercancel", up, true);
+    document.addEventListener("click", click, true);
+    return () => {
+      document.removeEventListener("pointerdown", down, true);
+      document.removeEventListener("pointermove", move, true);
+      document.removeEventListener("pointerup", up, true);
+      document.removeEventListener("pointercancel", up, true);
+      document.removeEventListener("click", click, true);
+    };
+  }, []);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -636,49 +791,12 @@ export function DocumentStructureRuler(props: DocumentStructureRulerProps) {
           : event.deltaMode === 1
             ? event.deltaY * DOCUMENT_STRUCTURE_RULER_NAVIGATION_STEP
             : event.deltaY;
-      const anchorIndex = navigationIndexById.get(activeNavigation.anchorMarkerId);
-      if (anchorIndex === undefined) return;
-      navigationOffsetRef.current = clampDocumentStructureRulerOffset(
-        navigationOffsetRef.current + delta,
-        anchorIndex,
-        navigableMarkerIds.length,
-      );
-      const panel = panelRef.current;
-      if (panel) {
-        panel.dataset.wheelActive = "true";
-        if (wheelActiveTimerRef.current !== null) window.clearTimeout(wheelActiveTimerRef.current);
-        wheelActiveTimerRef.current = window.setTimeout(() => {
-          wheelActiveTimerRef.current = null;
-          delete panel.dataset.wheelActive;
-        }, 140);
-      }
-      if (wheelFrameRef.current !== null) return;
-      wheelFrameRef.current = requestAnimationFrame(() => {
-        wheelFrameRef.current = null;
-        const currentNavigation = navigationRef.current;
-        if (!currentNavigation) return;
-        panelRef.current?.style.setProperty(
-          "--ruler-navigation-offset",
-          `${navigationOffsetRef.current}px`,
-        );
-        const currentAnchorIndex = navigationIndexById.get(currentNavigation.anchorMarkerId);
-        if (currentAnchorIndex === undefined) return;
-        const nextCenterIndex = documentStructureRulerCenterIndex(
-          currentAnchorIndex,
-          navigationOffsetRef.current,
-          navigableMarkerIds.length,
-        );
-        const nextCenterMarkerId =
-          nextCenterIndex === null ? null : (navigableMarkerIds[nextCenterIndex] ?? null);
-        if (nextCenterMarkerId === centerMarkerIdRef.current) return;
-        centerMarkerIdRef.current = nextCenterMarkerId;
-        setCenterMarkerId(nextCenterMarkerId);
-      });
+      moveNavigationRef.current(delta);
     };
 
     host.addEventListener("wheel", handleNavigationWheel, { passive: false });
     return () => host.removeEventListener("wheel", handleNavigationWheel);
-  }, [navigationIndexById, navigableMarkerIds, cancelNavigationHover]);
+  }, [cancelNavigationHover]);
 
   const activateMarkerRef = useRef(activateMarker);
   activateMarkerRef.current = activateMarker;
@@ -727,8 +845,19 @@ export function DocumentStructureRuler(props: DocumentStructureRulerProps) {
         data-anchor-marker={navigation?.anchorMarkerId}
         data-center-marker={centerMarkerId ?? undefined}
         style={{ height: `${pageHeight}px` }}
-        onPointerEnter={hoverNavigation}
-        onPointerLeave={() => {
+        onPointerEnter={(event) => {
+          if (hasOptimizedTouch() && event.pointerType === "touch") return;
+          hoverNavigation();
+        }}
+        onPointerDown={(event) => {
+          if (!hasOptimizedTouch() || event.pointerType !== "touch") return;
+          if (event.target instanceof Element && event.target.closest("button")) return;
+          // Reflowing under this contact must not turn its release into a marker click.
+          event.preventDefault();
+          enterNavigationRef.current();
+        }}
+        onPointerLeave={(event) => {
+          if (hasOptimizedTouch() && event.pointerType === "touch") return;
           cancelNavigationHover();
           closePopoverLater();
           setHoveredMarkerId(null);
@@ -771,6 +900,7 @@ export function DocumentStructureRuler(props: DocumentStructureRulerProps) {
         currentId={popover?.currentId ?? null}
         onEnter={keepPopover}
         onLeave={closePopoverLater}
+        navigationRef={touchPopoverRef}
         onActivate={(marker) => {
           setPopover(null);
           onActivateMarker(marker);

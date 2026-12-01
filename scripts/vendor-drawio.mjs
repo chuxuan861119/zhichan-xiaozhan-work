@@ -3,16 +3,18 @@ import { createHash } from "node:crypto";
 import { cp, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-
 import {
   allowedUpstreamPaths,
   CIRCUIT_RUNTIME_FILES,
   classifyDrawioPath,
   DRAWIO_POLICY,
 } from "./drawio-bundle-policy.mjs";
+import { pruneHiddenDrawioPalettes } from "./drawio-startup-runtime.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const drawioSessionStoreSource = (await readFile(join(ROOT, "scripts", "drawio-editor-sessions.mjs"), "utf8")).replace("export function", "function");
+const drawioSessionStoreSource = (
+  await readFile(join(ROOT, "scripts", "drawio-editor-sessions.mjs"), "utf8")
+).replace("export function", "function");
 const OUTPUT_ROOT = join(ROOT, "resources", "drawio");
 const LICENSE_ROOT = join(ROOT, "resources", "licenses", "drawio");
 const LOCALIZATION_SOURCE = join(OUTPUT_ROOT, "localization", "zh-cn-overrides.txt");
@@ -200,6 +202,15 @@ export async function vendorDrawio({ sourceDirectory = process.env.DRAWIO_SOURCE
       await cp(from, to);
     }
     const stagedBootstrap = join(stageAppRoot, "js", "bootstrap.js");
+    const stagedApplication = join(stageAppRoot, "js", "app.min.js");
+    await writeFile(
+      stagedApplication,
+      markDrawioModification(
+        pruneHiddenDrawioPalettes(await readFile(stagedApplication, "utf8")),
+        "js",
+      ),
+      "utf8",
+    );
     await writeFile(
       stagedBootstrap,
       forceSimplifiedChineseBootstrap(await readFile(stagedBootstrap, "utf8")),
@@ -375,6 +386,94 @@ this.addSubmenu("patentAdvanced",menu,parent,"高级功能");
 };
 }
 if(typeof Sidebar!=="undefined"){
+// Keep shape/stencil registries for imported drawings, but do not construct
+// library UI that the product already hides.
+for(const name of Object.getOwnPropertyNames(Sidebar.prototype)){
+if(/^add(?:AWS|GCP|Azure|Cisco|Cumulus|Citrix|IBM|Kubernetes|Office|OpenStack|Salesforce|Atlassian|Alibaba|AlliedTelesis|Veeam|Vvd|ActiveDirectory|MSCAE|Dynamics365|SAP|Ios|Mockup).*Palette$/i.test(name)){
+Sidebar.prototype[name]=function patentSkipHiddenPalette(){};
+}
+}
+// Preserve native collapsed headings, but build their templates only when used.
+const collapsedPalettes={Er:["er","entityRelation"],Uml:["uml","uml"],Flowchart:["flowchart","flowchart"]};
+for(const [name,[id,title]] of Object.entries(collapsedPalettes)){
+const method="add"+name+"Palette",original=Sidebar.prototype[method];
+if(typeof original!=="function")continue;
+Sidebar.prototype[method]=function(){
+if(!this.patentCollectingPalettes)return original.apply(this,arguments);
+const sidebar=this,args=Array.from(arguments),previousLibrary=this.currentSearchEntryLibrary;
+let content,populate,built=false,rendered=false;
+const ensure=()=>{
+if(built)return;
+const addPalette=sidebar.addPalette;
+sidebar.addPalette=function(key,label,expanded,fill){
+if(key===id){populate=fill;return content;}
+return addPalette.apply(this,arguments);
+};
+const current=sidebar.currentSearchEntryLibrary;
+sidebar.currentSearchEntryLibrary=previousLibrary;
+try{original.apply(sidebar,args);built=true;}finally{
+sidebar.addPalette=addPalette;
+sidebar.currentSearchEntryLibrary=current;
+}
+};
+(this.patentCollapsedPalettes||(this.patentCollapsedPalettes={}))[id]=ensure;
+content=this.addPalette(id,mxResources.get(title),false,(target)=>{
+ensure();
+if(!rendered&&populate){populate(target);rendered=true;}
+});
+return content;
+};
+}
+const originalSearchEntries=Sidebar.prototype.searchEntries;
+if(typeof originalSearchEntries==="function")Sidebar.prototype.searchEntries=function(){
+for(const ensure of Object.values(this.patentCollapsedPalettes||{}))ensure();
+return originalSearchEntries.apply(this,arguments);
+};
+// Optional libraries retain their original constructors and arguments. Build
+// them on first visibility/openLibrary, not during the initial flowchart load.
+const optionalPalettes={
+patent_extensions:["Misc","Advanced"],android:["Android"],bootstrap:["Bootstrap"],
+dfd:["DFD"],sitemap:["Sitemap"],uml25:["Uml25"],c4:["C4"],
+network2:["Network2"],network:["Network"],rack:["Rack"],
+archimate3:["Archimate3"],archimate:["ArchiMate"],bpmn2:["Bpmn2"],
+sysml:["SysML"],lean_mapping:["LeanMapping"],cabinets:["Cabinets"],
+infographic:["Infographic"],eip:["Eip"],electrical:["Electrical"],
+floorplan:["Floorplan"],fluid_power:["FluidPower"],gmdl:["GMDL"],
+pid:["Pid"],threatModeling:["ThreatModeling"],webicons:["WebIcons","WebLogos"],signs:["Signs"]
+};
+for(const [id,names] of Object.entries(optionalPalettes)){
+for(const name of names){
+const method="add"+name+"Palette",original=Sidebar.prototype[method];
+if(typeof original!=="function")continue;
+Sidebar.prototype[method]=function(){
+if(!this.patentCollectingPalettes)return original.apply(this,arguments);
+const args=Array.from(arguments),library=this.currentSearchEntryLibrary;
+(this.patentDeferredPalettes||(this.patentDeferredPalettes={}))[method]={id,run:()=>{
+const previous=this.currentSearchEntryLibrary;
+this.currentSearchEntryLibrary=library;
+try{return original.apply(this,args);}finally{this.currentSearchEntryLibrary=previous;}
+}};
+};
+}
+}
+const originalInitPalettes=Sidebar.prototype.initPalettes;
+Sidebar.prototype.initPalettes=function(){
+this.patentCollectingPalettes=true;
+try{return originalInitPalettes.apply(this,arguments);}finally{this.patentCollectingPalettes=false;}
+};
+const originalShowPalette=Sidebar.prototype.showPalette;
+Sidebar.prototype.showPalette=function(palette,visible){
+if(visible!==false&&this.patentDeferredPalettes){
+for(const [method,entry] of Object.entries(this.patentDeferredPalettes)){
+const config=this.configuration.find((item)=>item.id===entry.id);
+if(config&&(config.libs||[config.id]).some((lib)=>(config.prefix||"")+lib===palette)){
+delete this.patentDeferredPalettes[method];
+try{entry.run();}catch(error){this.patentDeferredPalettes[method]=entry;throw error;}
+}
+}
+}
+return originalShowPalette.apply(this,arguments);
+};
 Sidebar.prototype.defaultEntries="${PATENT_DEFAULT_LIBRARY_ENTRIES}";
 Sidebar.prototype.configuration=Sidebar.prototype.configuration.map((entry)=>entry.id==="general"?Object.assign({},entry,{libs:["general"]}):entry);
 Sidebar.prototype.configuration.push({id:"patent_extensions",libs:["misc","advanced"]});
@@ -607,6 +706,9 @@ export function forceSimplifiedChineseBootstrap(runtime) {
   );
 }
 
+export const DRAWIO_TABLET_CSS =
+  '\n:root[data-device-form="tablet"] .patent-toolbar{font-size:11px;padding-inline:6px;gap:4px;overflow-x:auto;scrollbar-width:thin}\n:root[data-device-form="tablet"] .patent-toolbar__project{gap:4px;min-width:0;flex-shrink:0}\n:root[data-device-form="tablet"] .patent-toolbar__project-name{max-width:72px;font-size:12px}\n:root[data-device-form="tablet"] .patent-toolbar__page{padding:3px 5px;font-size:10px}\n:root[data-device-form="tablet"] .patent-toolbar__button{height:28px;padding-inline:6px;font-size:11px;white-space:nowrap}\n:root[data-device-form="tablet"] .patent-toolbar__icon{width:28px;padding:0}\n:root[data-device-form="tablet"] .patent-toolbar__mode{height:26px;padding-inline:7px;font-size:11px}\n:root[data-device-form="tablet"] .patent-toolbar__actions{gap:3px;flex-shrink:0}\n:root[data-device-form="tablet"] .patent-toolbar__menus>.geMenubar>.geItem{font-size:11px!important;padding-inline:4px!important}\n:root[data-device-form="tablet"] .patent-toolbar__divider{margin-inline:2px;height:18px}\n:root[data-device-form="tablet"] .geDialog{box-sizing:border-box;max-width:calc(100vw - 24px);max-height:calc(100vh - 24px);overflow:auto;font-size:12px}\n:root[data-device-form="tablet"] .geDialog :is(input,select,textarea){box-sizing:border-box;max-width:100%;font-size:12px}\n\n@media(max-width:760px){:root[data-device-form="tablet"] .patent-toolbar__save{font-size:0;width:28px;flex-shrink:0}}\n';
+
 export async function writeDrawioAdapter(appRoot) {
   const circuitRuntime = await Promise.all(
     CIRCUIT_RUNTIME_FILES.map(async (file) => [
@@ -639,7 +741,10 @@ export async function writeDrawioAdapter(appRoot) {
   await writeFile(join(appRoot, "embed-bridge.js"), DRAWIO_EMBED_BRIDGE_SOURCE, "utf8");
   await writeFile(
     join(appRoot, "patent-toolbar.css"),
-    DRAWIO_PATENT_TOOLBAR_CSS + DRAWIO_CIRCUIT_TOOLBAR_CSS + DRAWIO_POPUP_SURFACE_CSS,
+    DRAWIO_PATENT_TOOLBAR_CSS +
+      DRAWIO_CIRCUIT_TOOLBAR_CSS +
+      DRAWIO_TABLET_CSS +
+      DRAWIO_POPUP_SURFACE_CSS,
     "utf8",
   );
   await writeFile(
@@ -654,6 +759,7 @@ export const DRAWIO_EMBED_BRIDGE_SOURCE = `(() => {
   const adapterOrigin = "patent-diagram://editor";
   let editorUi = null;
   let sessionStore = null;
+  let tabletNavigation = null;
   const createSessionStore = ${drawioSessionStoreSource};
   const editorModes = new Set(["flowchart", "circuit"]);
   const modeLibraries = { flowchart: "${PATENT_DEFAULT_LIBRARY_ENTRIES}", circuit: "${PATENT_CIRCUIT_LIBRARY_ENTRIES}" };
@@ -756,6 +862,33 @@ export const DRAWIO_EMBED_BRIDGE_SOURCE = `(() => {
     event.stopPropagation();
     emitToolbarAction("save");
   }, true);
+  let tabletNarrowLayout = null;
+  let tabletWideSidebarWidth = 232;
+  const applyTabletPortraitLayout = () => {
+    if (!editorUi) return;
+    const compact = document.documentElement.dataset.deviceForm === "tablet";
+    if (!compact && tabletNarrowLayout === null) return;
+    const narrow = compact && window.innerWidth <= 760;
+    if (tabletNarrowLayout === narrow) return;
+    if (narrow && editorUi.hsplitPosition > 0) tabletWideSidebarWidth = editorUi.hsplitPosition;
+    const wasNarrow = tabletNarrowLayout;
+    tabletNarrowLayout = narrow;
+    // Keep manual collapse and width choices until the layout breakpoint changes.
+    if (editorUi.hsplitPosition > 0 && (narrow || wasNarrow)) {
+      editorUi.hsplitPosition = narrow ? 160 : tabletWideSidebarWidth;
+      editorUi.refresh();
+    }
+  };
+  window.addEventListener("resize", applyTabletPortraitLayout);
+  const openTabletShapesPanel = () => {
+    if (document.documentElement.dataset.deviceForm !== "tablet" || !editorUi) return;
+    const floating = editorUi.sidebarWindow && editorUi.sidebarWindow.window;
+    if (floating) {
+      if (!floating.isVisible()) floating.setVisible(true);
+    } else if (!editorUi.isShapesPanelVisible()) {
+      editorUi.toggleShapesPanel(true);
+    }
+  };
   const renderEditorMode = () => {
     if (!toolbarElements) return;
     for (const [mode, button] of Object.entries(toolbarElements.modes)) {
@@ -863,6 +996,16 @@ export const DRAWIO_EMBED_BRIDGE_SOURCE = `(() => {
     if (typeof EditorUi.prototype.isPageInsertTabVisible === "function") {
       EditorUi.prototype.isPageInsertTabVisible = () => false;
     }
+    const originalWindowResized = EditorUi.prototype.windowResized;
+    if (typeof originalWindowResized === "function") {
+      EditorUi.prototype.windowResized = function () {
+        // Kennedy's desktop breakpoint otherwise closes/reopens user panels on rotation.
+        if (document.documentElement.dataset.deviceForm === "tablet") this.lastWindowWidth = window.innerWidth;
+        const result = originalWindowResized.apply(this, arguments);
+        applyTabletPortraitLayout();
+        return result;
+      };
+    }
     const originalInit = EditorUi.prototype.init;
     EditorUi.prototype.init = function () {
       const result = originalInit.apply(this, arguments);
@@ -880,6 +1023,8 @@ export const DRAWIO_EMBED_BRIDGE_SOURCE = `(() => {
       editorUi = this;
       sessionStore = createSessionStore(this);
       installPatentToolbar(this);
+      openTabletShapesPanel();
+      applyTabletPortraitLayout();
       if (drawingTools) drawingTools.dispose();
       drawingTools = null;
       if (quickWiring) quickWiring.dispose();
@@ -894,6 +1039,9 @@ export const DRAWIO_EMBED_BRIDGE_SOURCE = `(() => {
         if (toolbarElements) toolbarElements.circuitTools.hidden = true;
         window.parent.postMessage(JSON.stringify({ event: "editor-mode-error", code: "LIBRARY_MODE_FAILED" }), adapterOrigin);
       }
+      if (tabletNavigation) tabletNavigation.dispose();
+      tabletNavigation = PatentTabletNavigation.install({ editorUi: this, document, window,
+        canNavigate: () => !(quickWiring && quickWiring.isActive()) && !(this.editor.graph.freehand && this.editor.graph.freehand.isDrawing()) });
       applyEditorMode("flowchart");
       const graph = this.editor && this.editor.graph;
       const reportHistory = () => {
@@ -936,7 +1084,7 @@ export const DRAWIO_EMBED_BRIDGE_SOURCE = `(() => {
     return true;
   };
   if (!installBridge()) window.addEventListener("load", installBridge, { once: true });
-  window.addEventListener("beforeunload", () => { hideToolbarTooltip(); window.removeEventListener("blur", hideToolbarTooltip); window.removeEventListener("resize", hideToolbarTooltip); for (const pending of pendingToolbarActions.values()) window.clearTimeout(pending.timer); pendingToolbarActions.clear(); if (drawingTools) drawingTools.dispose(); if (quickWiring) quickWiring.dispose(); if (componentPolicy) componentPolicy.dispose(); drawingTools = null; quickWiring = null; componentPolicy = null; });
+  window.addEventListener("beforeunload", () => { hideToolbarTooltip(); if (tabletNavigation) tabletNavigation.dispose(); window.removeEventListener("blur", hideToolbarTooltip); window.removeEventListener("resize", hideToolbarTooltip); window.removeEventListener("resize", applyTabletPortraitLayout); for (const pending of pendingToolbarActions.values()) window.clearTimeout(pending.timer); pendingToolbarActions.clear(); if (drawingTools) drawingTools.dispose(); if (quickWiring) quickWiring.dispose(); if (componentPolicy) componentPolicy.dispose(); drawingTools = null; quickWiring = null; componentPolicy = null; });
   const exportSelectionSource = () => {
     const graph = editorUi && editorUi.editor && editorUi.editor.graph;
     let cells = graph && graph.getSelectionCells ? graph.getSelectionCells() : [];
@@ -1003,6 +1151,22 @@ export const DRAWIO_EMBED_BRIDGE_SOURCE = `(() => {
         // mxText.configureCanvas resets this flag from each cell's style. Export must
         // retain conversion even for ordinary editable HTML labels, without editing cells.
         Object.defineProperty(canvas, "allowConvertHtmlToSvg", { get: () => true, set: () => {} });
+        const convertHtmlToSvg = canvas.convertHtmlToSvg;
+        canvas.convertHtmlToSvg = function (label, ...args) {
+          const hasTransparentBackground = (element) => {
+            const color = element.style?.backgroundColor.replace(/rgba\\([^()]*,\\s*0\\)/gu, "transparent");
+            return color === "transparent" || (color && /^light-dark\\(transparent,\\s*transparent\\)$/u.test(color));
+          };
+          if (label && Array.from(label.querySelectorAll("[style]")).some(hasTransparentBackground)) {
+            // draw.io rejects any explicit background color, including transparent ones.
+            // Normalize only the export copy so editable labels and visible colors are preserved.
+            label = label.cloneNode(true);
+            for (const element of label.querySelectorAll("[style]")) {
+              if (hasTransparentBackground(element)) element.style.removeProperty("background-color");
+            }
+          }
+          return convertHtmlToSvg.call(this, label, ...args);
+        };
         return canvas;
       };
       const targets = allPages && editorUi.pages && editorUi.pages.length ? editorUi.pages.slice() : [null];
@@ -1034,6 +1198,18 @@ export const DRAWIO_EMBED_BRIDGE_SOURCE = `(() => {
       pendingToolbarActions.delete(message.actionId);
       return;
     }
+    if(message.action === "patent-set-device-form"){
+      if(message.deviceForm === "tablet" || message.deviceForm === "desktop"){
+        const root = document.documentElement;
+        const changed = root.dataset.deviceForm !== message.deviceForm;
+        root.dataset.deviceForm = message.deviceForm;
+        if (message.touchOptimized) root.dataset.touchOptimized = "true";
+        else delete root.dataset.touchOptimized;
+        if (changed) openTabletShapesPanel();
+        applyTabletPortraitLayout();
+      }
+      return;
+    }
     if (!editorUi) return;
     if (message.action === "patent-preserve-editing") {
       sessionStore.preserveEditing();
@@ -1046,6 +1222,7 @@ export const DRAWIO_EMBED_BRIDGE_SOURCE = `(() => {
     if (message.action === "patent-activate-session") {
       if (typeof message.sessionId !== "string") return;
       hideToolbarTooltip();
+      if (tabletNavigation) tabletNavigation.reset();
       for (const pending of pendingToolbarActions.values()) window.clearTimeout(pending.timer);
       pendingToolbarActions.clear();
       editorUi.hideCurrentMenu();
@@ -1054,6 +1231,8 @@ export const DRAWIO_EMBED_BRIDGE_SOURCE = `(() => {
       graph.stopEditing(false);
       try {
         const restored = sessionStore.activate(message.sessionId);
+        openTabletShapesPanel();
+        applyTabletPortraitLayout();
         const manager = editorUi.editor.undoManager;
         window.parent.postMessage(JSON.stringify({
           event: "session-activated", sessionId: message.sessionId, restored,
@@ -1136,6 +1315,7 @@ export const DRAWIO_ADAPTER_SOURCE = `(() => {
   const maxSourceBytes = 20 * 1024 * 1024;
   let context = null;
   let ready = false;
+  let configured = false;
   let documentLoaded = false;
   let activating = null;
   let deferredMode = null;
@@ -1173,7 +1353,7 @@ export const DRAWIO_ADAPTER_SOURCE = `(() => {
   const validCommand = (message) => {
     if (!validEnvelope(message) || typeof message.type !== "string") return false;
     if (message.type === "motion-preference") return exact(message, ["sessionId", "projectId", "projectRevision", "requestId", "type", "reducedMotion"]) && typeof message.reducedMotion === "boolean";
-    if (message.type === "configure") return exact(message, ["sessionId", "projectId", "projectRevision", "requestId", "type", "locale", "policy"]) && ["zh_CN", "en"].includes(message.locale) && message.policy && exact(message.policy, ["cloud", "templates", "help", "updates", "plugins", "grid", "shadow"]) && Object.values(message.policy).every((value) => value === false);
+    if (message.type === "configure") return exact(message, ["sessionId", "projectId", "projectRevision", "requestId", "type", "locale", "policy", ...(message.deviceForm === undefined ? [] : ["deviceForm"]), ...(message.touchOptimized === undefined ? [] : ["touchOptimized"])]) && (message.touchOptimized === undefined || typeof message.touchOptimized === "boolean") && (message.deviceForm === undefined || ["tablet","desktop"].includes(message.deviceForm)) && ["zh_CN", "en"].includes(message.locale) && message.policy && exact(message.policy, ["cloud", "templates", "help", "updates", "plugins", "grid", "shadow"]) && Object.values(message.policy).every((value) => value === false);
     if (message.type === "load") return exact(message, ["sessionId", "projectId", "projectRevision", "requestId", "type", "source"]) && typeof message.source === "string" && bytes(message.source) <= maxSourceBytes;
     if (message.type === "activate-session") return exact(message, ["sessionId", "projectId", "projectRevision", "requestId", "type", "source"]) && typeof message.source === "string" && bytes(message.source) <= maxSourceBytes;
     if (message.type === "request-save") return exact(message, ["sessionId", "projectId", "projectRevision", "requestId", "type", ...(message.finishEditing === undefined ? [] : ["finishEditing"]), ...(message.preserveEditing === undefined ? [] : ["preserveEditing"])]) && (message.finishEditing === undefined || typeof message.finishEditing === "boolean") && (message.preserveEditing === undefined || typeof message.preserveEditing === "boolean");
@@ -1194,6 +1374,11 @@ export const DRAWIO_ADAPTER_SOURCE = `(() => {
     if (!ready) { pendingRaw.push(message); return; }
     editor.contentWindow?.postMessage(JSON.stringify(message), editorOrigin);
   };
+  const applyDeviceProfile = (message) => raw({
+    action: "patent-set-device-form",
+    deviceForm: message.deviceForm === "tablet" ? "tablet" : "desktop",
+    touchOptimized: message.touchOptimized === true,
+  });
   const pumpExport = () => {
     if (!ready || activeExport || exportQueue.length === 0) return;
     activeExport = exportQueue.shift();
@@ -1220,6 +1405,11 @@ export const DRAWIO_ADAPTER_SOURCE = `(() => {
       }
       if (!validCommand(message) || bytes(message) > maxMessageBytes) return;
       parentOrigin ||= event.origin;
+      // Density is shared by parked sessions. Do not reconfigure the editor or change its active session.
+      if (configured && message.type === "configure") {
+        applyDeviceProfile(message);
+        return;
+      }
       if (!sameContext(message) && (message.type !== "activate-session" || activeExport || exportQueue.length)) { window.parent.postMessage({ sessionId: message.sessionId, projectId: message.projectId, projectRevision: message.projectRevision, requestId: message.requestId, type: "error", code: "CONTEXT_MISMATCH", message: "流程图会话已失效。" }, parentOrigin); return; }
       context = { sessionId: message.sessionId, projectId: message.projectId, projectRevision: message.projectRevision, requestId: message.requestId };
       if (message.type === "activate-session") {
@@ -1230,6 +1420,8 @@ export const DRAWIO_ADAPTER_SOURCE = `(() => {
       } else if (message.type === "motion-preference") {
         reducedMotion = message.reducedMotion; applyMotionPreference();
       } else if (message.type === "configure") {
+        configured = true;
+        applyDeviceProfile(message);
         raw({ action: "configure", config: { grid: false, plugins: [], templates: [], help: false, updates: false, cloud: false } });
       } else if (message.type === "load" && typeof message.source === "string" && bytes(message.source) <= maxSourceBytes) {
         documentLoaded = false;

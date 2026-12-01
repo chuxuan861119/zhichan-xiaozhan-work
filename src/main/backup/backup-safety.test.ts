@@ -1,9 +1,20 @@
 // @vitest-environment node
-import { mkdir, mkdtemp, readdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rename,
+  unlink,
+  utimes,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BackupRunResultSchema, BackupStatusSchema } from "../../shared/backup/model.js";
 import { DEFAULT_APP_SETTINGS } from "../../shared/settings/model.js";
+import { SettingsService } from "../settings/settings-service.js";
 import { type BackupDelegate, BackupService } from "./backup-service.js";
 
 const info = {
@@ -47,6 +58,54 @@ async function fixture() {
 }
 afterEach(() => vi.useRealTimers());
 
+test("startup verifies only the latest backup; the overview shows unchecked files without opening them", async () => {
+  const f = await fixture();
+  await mkdir(f.folder);
+  const older = `PWB-AUTO-PAT-${info.documentId}-r1-10000000-0000-4000-8000-000000000003.patdoc`;
+  const newer = older.replace("-r1-", "-r2-");
+  await writeFile(join(f.folder, older), JSON.stringify(info));
+  await utimes(join(f.folder, older), new Date(2026, 0, 1), new Date(2026, 0, 1));
+  await writeFile(join(f.folder, newer), JSON.stringify({ ...info, revision: 2 }));
+  const inspect = vi.spyOn(f.delegate, "inspect");
+  try {
+    await f.service.initialize();
+    expect(inspect).toHaveBeenCalledExactlyOnceWith(join(f.folder, newer));
+    expect(await f.service.listOverview()).toMatchObject([
+      { fileName: newer, status: "healthy" },
+      { fileName: older, status: "unchecked" },
+    ]);
+    expect(inspect).toHaveBeenCalledTimes(1);
+    await expect(f.service.inspectEntry(older)).resolves.toMatchObject({ status: "healthy" });
+    expect(inspect).toHaveBeenCalledTimes(2);
+  } finally {
+    await f.service.shutdown();
+  }
+});
+
+test.each([false, true])(
+  "publishes only the verified archive bytes (mutated: %s)",
+  async (mutated) => {
+    const f = await fixture();
+    const inspect = vi.spyOn(f.delegate, "inspect");
+    f.delegate.backupOne = async (source, target) => {
+      const bytes = JSON.stringify(source);
+      await writeFile(target, mutated ? bytes + " " : bytes);
+      return { inspection: source, sha256: createHash("sha256").update(bytes).digest("hex") };
+    };
+    try {
+      const result = await f.service.finalize();
+      expect(result.successCount).toBe(mutated ? 0 : 1);
+      expect(result.failures.length).toBe(mutated ? 1 : 0);
+      expect(inspect).not.toHaveBeenCalled();
+      expect((await readdir(f.folder)).filter((name) => name.endsWith(".patdoc"))).toHaveLength(
+        mutated ? 0 : 1,
+      );
+    } finally {
+      await f.service.shutdown();
+    }
+  },
+);
+
 test("exit reuses verified unchanged backups without scanning archives", async () => {
   const f = await fixture();
   f.delegate.listModified = async () => [{ ...info, createdAt: "2026-09-01T00:00:00.000Z" }];
@@ -58,15 +117,188 @@ test("exit reuses verified unchanged backups without scanning archives", async (
   expect(write).not.toHaveBeenCalled();
 });
 
-test("background checks still inspect archives and exit backs up a newer revision", async () => {
+test("background checks reuse verified archives and exit backs up a newer revision", async () => {
   const f = await fixture();
   await f.service.ensureCurrent(info, "idle");
   const inspect = vi.spyOn(f.delegate, "inspect");
   await f.service.ensureCurrent(info, "idle");
-  expect(inspect).toHaveBeenCalled();
+  expect(inspect).not.toHaveBeenCalled();
   f.next();
   expect(await f.service.finalize()).toMatchObject({ successCount: 1, skippedCount: 0 });
   expect((await f.service.list()).some((entry) => entry.revision === 2)).toBe(true);
+});
+
+test("an unchanged revision with a replaced archive is fully checked and repaired", async () => {
+  const f = await fixture();
+  await f.service.runNow();
+  const [entry] = await f.service.list();
+  if (!entry) throw new Error("missing backup");
+  const damaged = join(f.folder, entry.fileName);
+  await writeFile(damaged, "damaged backup");
+  const inspect = vi.spyOn(f.delegate, "inspect");
+  expect(await f.service.ensureCurrent(info, "idle")).toMatchObject({ successCount: 1 });
+  expect(inspect).toHaveBeenCalledWith(damaged);
+  expect(await readFile(damaged, "utf8")).toBe("damaged backup");
+  await f.service.shutdown();
+});
+
+function deferredCheck() {
+  let enter!: () => void;
+  let release!: () => void;
+  const started = new Promise<void>((resolve) => {
+    enter = resolve;
+  });
+  const waiting = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return { enter, release, started, waiting };
+}
+
+test.each(["fast exit", "exit without waiting", "shutdown"])(
+  "%s detaches an unfinished read-only check without starting another write",
+  async (mode) => {
+    const f = await fixture();
+    const gate = deferredCheck();
+    const list = f.delegate.listModified;
+    f.delegate.listModified = async () => {
+      gate.enter();
+      await gate.waiting;
+      return list();
+    };
+    const write = vi.spyOn(f.delegate, "backupOne");
+    if (mode === "fast exit") {
+      await f.service.configure({
+        enabled: true,
+        folder: f.folder,
+        intervalMinutes: 1,
+        waitOnExit: false,
+      });
+    }
+    const run = mode === "exit without waiting" ? f.service.finalize() : f.service.runNow();
+    await gate.started;
+    try {
+      const closing =
+        mode === "shutdown"
+          ? f.service.shutdown()
+          : mode === "fast exit"
+            ? f.service.finalize()
+            : run;
+      if (mode === "exit without waiting") f.service.requestFinalizationCancel();
+      const timeout = Symbol("still checking");
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        const result = await Promise.race([
+          closing,
+          new Promise((resolve) => {
+            timer = setTimeout(() => resolve(timeout), 150);
+          }),
+        ]);
+        expect(result).not.toBe(timeout);
+      } finally {
+        clearTimeout(timer);
+      }
+      expect(write).not.toHaveBeenCalled();
+    } finally {
+      gate.release();
+      await run;
+      await f.service.shutdown();
+    }
+    expect(write).not.toHaveBeenCalled();
+  },
+);
+
+test("repeated scheduled ticks queue at most one catch-up run behind a slow backup", async () => {
+  const f = await fixture();
+  const gate = deferredCheck();
+  const { listModified, backupOne } = f.delegate;
+  f.delegate.listModified = vi.fn(listModified);
+  f.delegate.backupOne = vi.fn(async (source, target) => {
+    gate.enter();
+    await gate.waiting;
+    await backupOne(source, target);
+  });
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
+  await f.service.initialize();
+  const active = f.service.runNow();
+  await gate.started;
+  try {
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    const manual = f.service.runNow();
+    gate.release();
+    await Promise.all([active, manual]);
+    expect(f.delegate.listModified).toHaveBeenCalledTimes(3);
+    expect(f.delegate.backupOne).toHaveBeenCalledTimes(1);
+  } finally {
+    gate.release();
+    await f.service.shutdown();
+  }
+});
+
+test("shutdown stops scanning the initial backup list without waiting for a stalled archive", async () => {
+  const f = await fixture();
+  await mkdir(f.folder);
+  await writeFile(
+    join(
+      f.folder,
+      `PWB-AUTO-PAT-${info.documentId}-r1-10000000-0000-4000-8000-000000000003.patdoc`,
+    ),
+    JSON.stringify(info),
+  );
+  const gate = deferredCheck();
+  const inspect = f.delegate.inspect;
+  f.delegate.inspect = vi.fn(async (path) => {
+    gate.enter();
+    await gate.waiting;
+    return inspect(path);
+  });
+  const startup = f.service.initialize();
+  await gate.started;
+  try {
+    await f.service.shutdown();
+    await startup;
+    expect((await f.service.status()).nextBackupAt).toBeNull();
+    expect(f.delegate.inspect).toHaveBeenCalledTimes(1);
+  } finally {
+    gate.release();
+  }
+});
+
+test("startup and background checks do not write settings recovery files", async () => {
+  const f = await fixture();
+  const path = join(f.root, "settings.json");
+  await mkdir(f.folder);
+  await writeFile(
+    path,
+    JSON.stringify({
+      ...DEFAULT_APP_SETTINGS,
+      backup: { enabled: true, folder: f.folder, intervalMinutes: 1 },
+    }),
+  );
+  const service = new BackupService({ settings: new SettingsService(path), delegate: f.delegate });
+  try {
+    await service.initialize();
+    await service.runNow();
+    expect(
+      await service.list({ enabled: true, folder: f.folder, intervalMinutes: 1 }),
+    ).toHaveLength(1);
+    expect(await readdir(f.root)).not.toContain("settings.json.last-good");
+  } finally {
+    await service.shutdown();
+  }
+});
+
+test("revalidates cached bytes periodically even if file metadata did not change", async () => {
+  const f = await fixture();
+  await f.service.runNow();
+  const inspect = vi.spyOn(f.delegate, "inspect");
+  vi.spyOn(Date, "now").mockReturnValue(Date.now() + 61 * 60_000);
+  try {
+    expect(await f.service.ensureCurrent(info, "idle")).toMatchObject({ skippedCount: 1 });
+    expect(inspect).toHaveBeenCalledOnce();
+  } finally {
+    vi.restoreAllMocks();
+    await f.service.shutdown();
+  }
 });
 
 test("exit repairs a changed or missing verified backup", async () => {

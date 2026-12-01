@@ -22,6 +22,53 @@ import {
 } from "../editor/content-fingerprint";
 import { PatentSaveCoordinator } from "./patent-save-coordinator";
 
+test("combines waiting design brief edits without crossing an acknowledged design save", async () => {
+  const initialPatent = createBlankPatent({ patentType: "design", name: "Batch design edits" });
+  const design = initialPatent.designPatent;
+  if (!design) throw new Error("expected design fixture");
+  const sessionId = initialPatent.patentId;
+  let unblock!: () => void;
+  const busy = new Promise<void>((resolve) => {
+    unblock = resolve;
+  });
+  const writes: string[] = [];
+  const unused = async (): Promise<never> => {
+    throw new Error("unexpected write");
+  };
+  const queue = new PatentSaveCoordinator({
+    patentId: initialPatent.patentId,
+    sessionId,
+    initialPatent,
+    applyBookEdit: unused,
+    applyAuxiliaryDocumentEdit: unused,
+    applyFigureEdit: unused,
+    updateSettings: unused,
+    flush: unused,
+    updateDesignPatent: async (request) => {
+      writes.push(request.designPatent.brief.productUse);
+      if (writes.length === 1) await busy;
+      return {
+        ok: true,
+        value: {
+          patentId: request.patentId,
+          revision: request.expectedRevision + 1,
+          savedAt: "2026-11-27T00:00:00.000Z",
+        },
+      };
+    },
+  });
+  const state = (productUse: string) => ({ ...design, brief: { ...design.brief, productUse } });
+  for (const value of ["first", "intermediate", "latest"])
+    queue.enqueueDesignPatent(state(value), [], true);
+  const confirmed = queue.saveDesignPatent(state("transaction"), []);
+  for (const value of ["typing", "final"]) queue.enqueueDesignPatent(state(value), [], true);
+  expect(writes).toEqual(["first"]);
+  unblock();
+  await confirmed;
+  await queue.flush();
+  expect(writes).toEqual(["first", "latest", "transaction", "final"]);
+});
+
 test("verification repeats when another edit arrives during the backend flush", async () => {
   let finishFlush!: () => void;
   let finishEdit!: () => void;

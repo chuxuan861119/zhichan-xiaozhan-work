@@ -332,6 +332,10 @@ function insertionParagraph(editor: Editor, source: EditorParagraph, plan: Claim
   return source.node.type.create(
     {
       ...source.node.attrs,
+      paragraphIndentMm:
+        source.node.attrs.paragraphIndentMm > 0
+          ? source.node.attrs.paragraphIndentMm
+          : PATENT_FIRST_LINE_INDENT_MM,
       nodeId: randomUuid(),
       semanticRole: "claim",
     },

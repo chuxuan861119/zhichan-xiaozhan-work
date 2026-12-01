@@ -10,12 +10,14 @@ export function TemporaryExportDialog({
   onFinish,
   layered = false,
   batch = false,
+  standalone = false,
 }: {
   name: string;
   size: { width: number; height: number };
   onFinish(options: TemporaryExportOptions | null): void;
   layered?: boolean;
   batch?: boolean;
+  standalone?: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [format, setFormat] = useState<TemporaryExportOptions["format"]>(layered ? "psd" : "png");
@@ -51,7 +53,10 @@ export function TemporaryExportDialog({
       }}
     >
       <h2>导出图片</h2>
-      <p>{name} · 只写入你选择的位置，不保存到专利。</p>
+      <p>
+        {name}
+        {standalone ? "" : " · 只写入你选择的位置，不保存到专利。"}
+      </p>
       <label>
         格式
         <select value={format} onChange={(event) => setFormat(event.target.value as typeof format)}>
@@ -135,7 +140,7 @@ export function TemporaryExportDialog({
       ) : null}
       <p>
         {format === "psd"
-          ? "PSD保留基础栅格图层和画布外像素，不包含操作历史、选区和Photoshop高级功能。"
+          ? "PSD保留基础栅格图层、图层蒙版和画布外像素，不包含操作历史、选区和Photoshop高级功能。"
           : "平面图片不保留可继续编辑的图层。"}
         导出时移除原始隐私元数据。
       </p>

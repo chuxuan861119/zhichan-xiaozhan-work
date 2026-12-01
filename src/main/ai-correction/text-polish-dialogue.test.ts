@@ -45,6 +45,25 @@ const revision = (text: string, deliverableType = "patent-abstract") => ({
   deliverableType,
 });
 
+test("announces phases once and coalesces a burst of reasoning without dropping text", async () => {
+  const phases = vi.fn();
+  const reasoning = vi.fn();
+  const post: PostSse = async (_url, _request, emit) => {
+    for (let i = 0; i < 100; i++) {
+      emit({ choices: [{ delta: { reasoning_content: "思" } }] });
+    }
+    for (const content of ['{"kind":"answer",', '"message":"完成"}']) {
+      emit({ choices: [{ delta: { content } }] });
+    }
+  };
+  const provider = new OpenAiCompatibleProvider(async () => null, post);
+  await expect(
+    provider.converseTextPolish({ ...input, onPhase: phases, onReasoningDelta: reasoning }),
+  ).resolves.toMatchObject({ message: "完成" });
+  expect(phases.mock.calls.flat()).toEqual(["thinking", "structuring"]);
+  expect(reasoning.mock.calls).toEqual([["思".repeat(100)]]);
+});
+
 test("accepts detailed answers and reports excessive text without blaming model compatibility", async () => {
   const { provider } = streamed([
     { kind: "answer", message: "字".repeat(5000) },

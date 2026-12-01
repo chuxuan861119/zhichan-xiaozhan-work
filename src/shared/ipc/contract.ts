@@ -285,6 +285,7 @@ export const IPC_CHANNELS = {
   draftsDelete: "drafts:delete",
   patentsList: "patents:list",
   patentsGetLibraryPreview: "patents:get-library-preview",
+  patentsInspectFormatting: "patents:inspect-formatting",
   patentsCreate: "patents:create",
   patentsOpen: "patents:open",
   patentsOpenPath: "patents:open-path",
@@ -378,8 +379,8 @@ export const IPC_CHANNELS = {
   exportsPatentPdf: "exports:patent-pdf",
   exportsAuxiliaryDocx: "exports:auxiliary-docx",
   exportsAuxiliaryPdf: "exports:auxiliary-pdf",
-  exportsChooseDesignPatentDestination: "exports:choose-design-patent-destination",
   exportsDesignPatent: "exports:design-patent",
+  exportsChooseDesignPatentDestination: "exports:choose-design-patent-destination",
   exportsPdf: "exports:pdf",
   exportsPreview: "exports:preview",
   exportsSavePreviewPdf: "exports:save-preview-pdf",
@@ -397,6 +398,9 @@ export const IPC_CHANNELS = {
   updatesCheck: "updates:check",
   updatesDismiss: "updates:dismiss",
   updatesOpenDownload: "updates:open-download",
+  updatesDownload: "updates:download",
+  updatesCancelDownload: "updates:cancel-download",
+  updatesInstall: "updates:install",
   updatesChanged: "updates:changed",
   applicationCreateDesktopShortcut: "application:create-desktop-shortcut",
   applicationStorageOverview: "application:storage-overview",
@@ -406,9 +410,9 @@ export const IPC_CHANNELS = {
   applicationLegislation: "application:legislation",
   applicationOpenThirdPartyNotices: "application:open-third-party-notices",
   applicationOpenThirdPartyLicensesFolder: "application:open-third-party-licenses-folder",
+  applicationGetWindowLayoutState: "application:get-window-layout-state",
   applicationReadTabletWindow: "application:read-tablet-window",
   applicationSetTabletFocus: "application:set-tablet-focus",
-  applicationGetWindowLayoutState: "application:get-window-layout-state",
   applicationPrepareRecovery: "application:prepare-recovery",
   applicationActivateRecovery: "application:activate-recovery",
   applicationGetStartupRecoveryReport: "application:get-startup-recovery-report",
@@ -432,6 +436,8 @@ export const IPC_CHANNELS = {
   backupStatus: "backup:status",
   backupConfigure: "backup:configure",
   backupList: "backup:list",
+  backupOverview: "backup:overview",
+  backupInspectEntry: "backup:inspect-entry",
   backupRestore: "backup:restore",
   backupDelete: "backup:delete",
   backupSelectFolder: "backup:select-folder",
@@ -526,6 +532,7 @@ export const PRELOAD_INVOKE_CHANNELS = [
   IPC_CHANNELS.patentsList,
   IPC_CHANNELS.patentsExportFolder,
   IPC_CHANNELS.patentsGetLibraryPreview,
+  IPC_CHANNELS.patentsInspectFormatting,
   IPC_CHANNELS.patentsCreate,
   IPC_CHANNELS.patentsOpen,
   IPC_CHANNELS.patentsOpenPath,
@@ -616,8 +623,8 @@ export const PRELOAD_INVOKE_CHANNELS = [
   IPC_CHANNELS.exportsPatentPdf,
   IPC_CHANNELS.exportsAuxiliaryDocx,
   IPC_CHANNELS.exportsAuxiliaryPdf,
-  IPC_CHANNELS.exportsChooseDesignPatentDestination,
   IPC_CHANNELS.exportsDesignPatent,
+  IPC_CHANNELS.exportsChooseDesignPatentDestination,
   IPC_CHANNELS.exportsPdf,
   IPC_CHANNELS.exportsPreview,
   IPC_CHANNELS.exportsSavePreviewPdf,
@@ -634,6 +641,9 @@ export const PRELOAD_INVOKE_CHANNELS = [
   IPC_CHANNELS.updatesCheck,
   IPC_CHANNELS.updatesDismiss,
   IPC_CHANNELS.updatesOpenDownload,
+  IPC_CHANNELS.updatesDownload,
+  IPC_CHANNELS.updatesCancelDownload,
+  IPC_CHANNELS.updatesInstall,
   IPC_CHANNELS.applicationCreateDesktopShortcut,
   IPC_CHANNELS.applicationStorageOverview,
   IPC_CHANNELS.applicationRelocateLibrary,
@@ -642,9 +652,9 @@ export const PRELOAD_INVOKE_CHANNELS = [
   IPC_CHANNELS.applicationLegislation,
   IPC_CHANNELS.applicationOpenThirdPartyNotices,
   IPC_CHANNELS.applicationOpenThirdPartyLicensesFolder,
+  IPC_CHANNELS.applicationGetWindowLayoutState,
   IPC_CHANNELS.applicationReadTabletWindow,
   IPC_CHANNELS.applicationSetTabletFocus,
-  IPC_CHANNELS.applicationGetWindowLayoutState,
   IPC_CHANNELS.applicationGetStartupRecoveryReport,
   IPC_CHANNELS.applicationMaximizeWindow,
   IPC_CHANNELS.applicationCloseResult,
@@ -656,6 +666,8 @@ export const PRELOAD_INVOKE_CHANNELS = [
   IPC_CHANNELS.backupStatus,
   IPC_CHANNELS.backupConfigure,
   IPC_CHANNELS.backupList,
+  IPC_CHANNELS.backupOverview,
+  IPC_CHANNELS.backupInspectEntry,
   IPC_CHANNELS.backupRestore,
   IPC_CHANNELS.backupDelete,
   IPC_CHANNELS.backupSelectFolder,
@@ -909,6 +921,7 @@ export const DesignImageProcessRequestSchema = z
     sessionId: SessionIdSchema,
     assetId: StableIdSchema,
     operations: z.array(DesignPatentImageOperationSchema).max(100),
+    analysisOnly: z.literal(true).optional(),
   })
   .strict();
 export type DesignImageProcessRequest = z.infer<typeof DesignImageProcessRequestSchema>;
@@ -964,6 +977,7 @@ export type DesignEditorWorkspaceLease = z.infer<typeof DesignEditorWorkspaceLea
 export const StageDesignEditorProjectRequestSchema = z
   .object({
     sessionId: SessionIdSchema,
+    operationId: z.string().uuid().optional(),
     project: z
       .object({
         metadata: DesignEditorMetadataSchema,
@@ -1908,6 +1922,7 @@ export const DesignPatentExportReportSchema = z
     documentPath: LocalPathSchema,
     imagePaths: z.array(LocalPathSchema),
     zipPath: LocalPathSchema.nullable(),
+    historyFull: z.boolean().optional(),
     patent: CanonicalPatentSchema,
     savedAt: z.string().datetime(),
   })
@@ -1987,6 +2002,22 @@ export const WindowLayoutStateSchema = z
   .strict();
 export type WindowLayoutState = z.infer<typeof WindowLayoutStateSchema>;
 
+export const TabletWindowStateSchema = z
+  .object({
+    available: z.boolean(),
+    focusMode: z.boolean(),
+    deviceForm: z.enum(["tablet", "desktop"]).optional(),
+    displayDiagonalInches: z.number().finite().min(3).max(150).optional(),
+    keyboardVisible: z.boolean().optional(),
+    windowed: z.boolean().default(false),
+    contentHeightPx: z.number().finite().min(0).max(20000).default(0),
+    portrait: z.boolean().optional(),
+    topInsetPx: z.number().finite().min(0).max(10000),
+    bottomInsetPx: z.number().finite().min(0).max(10000),
+  })
+  .strict();
+export type TabletWindowState = z.infer<typeof TabletWindowStateSchema>;
+export const TabletWindowStateResultSchema = appResultSchema(TabletWindowStateSchema);
 
 export const NullableOpenedDocumentResultSchema = appResultSchema(OpenedDocumentSchema.nullable());
 export const OpenedDocumentResultSchema = appResultSchema(OpenedDocumentSchema);
@@ -2122,6 +2153,7 @@ export const BackupConfigureResultSchema = appResultSchema(
   z.union([z.undefined(), BackupMigrationReportSchema]),
 );
 export const BackupEntryListResultSchema = appResultSchema(z.array(BackupEntrySchema));
+export const BackupEntryResultSchema = appResultSchema(BackupEntrySchema.nullable());
 export const BackupRestoreResultResultSchema = appResultSchema(BackupRestoreResultSchema);
 export const BackupRunResultResultSchema = appResultSchema(BackupRunResultSchema);
 export const BackupOperationStatusResultSchema = appResultSchema(BackupOperationStatusSchema);
@@ -2176,20 +2208,6 @@ export const FullDataImportCommitResultSchema = appResultSchema(
     .readonly(),
 );
 
-export const TabletWindowStateSchema = z
-  .object({
-    available: z.boolean(),
-    focusMode: z.boolean(),
-    windowed: z.boolean().default(false),
-    contentHeightPx: z.number().finite().min(0).max(20000).default(0),
-    portrait: z.boolean().optional(),
-    topInsetPx: z.number().finite().min(0).max(10000),
-    bottomInsetPx: z.number().finite().min(0).max(10000),
-  })
-  .strict();
-export type TabletWindowState = z.infer<typeof TabletWindowStateSchema>;
-export const TabletWindowStateResultSchema = appResultSchema(TabletWindowStateSchema);
-
 export interface PatentApi {
   tutorial?: {
     isSession: boolean;
@@ -2218,6 +2236,9 @@ export interface PatentApi {
       action: "later" | "skip";
     }): Promise<AppResult<UpdateState>>;
     openDownload(version: string): Promise<AppResult<void>>;
+    download?(version: string): Promise<AppResult<void>>;
+    cancelDownload?(version: string): Promise<AppResult<void>>;
+    install?(version: string): Promise<AppResult<void>>;
     onChanged(listener: (state: UpdateState) => void): () => void;
   };
   automation?: {
@@ -2340,6 +2361,9 @@ export interface PatentApi {
     ): Promise<AppResult<string | null>>;
     list(scope: z.infer<typeof LibraryScopeSchema>): Promise<AppResult<LibraryPatentSummary[]>>;
     getLibraryPreview?(patentId: string): Promise<AppResult<Uint8Array>>;
+    inspectFormatting?(
+      patentId: string,
+    ): Promise<AppResult<z.infer<typeof PatentBookKindSchema>[]>>;
     create(request: PatentCreateRequest): Promise<AppResult<OpenedPatent>>;
     open(patentId: string): Promise<AppResult<OpenedPatent>>;
     openPath(path: string): Promise<AppResult<OpenedPatent>>;
@@ -2517,9 +2541,9 @@ export interface PatentApi {
     }): Promise<AppResult<void>>;
     openThirdPartyNotices?(): Promise<AppResult<void>>;
     openThirdPartyLicensesFolder?(): Promise<AppResult<void>>;
+    getWindowLayoutState(): Promise<AppResult<WindowLayoutState>>;
     readTabletWindow?(): Promise<AppResult<TabletWindowState>>;
     setTabletFocusMode?(enabled: boolean): Promise<AppResult<TabletWindowState>>;
-    getWindowLayoutState(): Promise<AppResult<WindowLayoutState>>;
     prepareRecovery?(source: RecoverySource): Promise<AppResult<PreparedRecovery | null>>;
     activateRecovery?(token: string): Promise<AppResult<void>>;
     getStartupRecoveryReport?(): Promise<AppResult<StartupRecoveryReport>>;
@@ -2553,6 +2577,8 @@ export interface PatentApi {
       settings: BackupConfigureRequest,
     ): Promise<AppResult<undefined | BackupMigrationReport>>;
     list(): Promise<AppResult<BackupEntry[]>>;
+    overview(): Promise<AppResult<BackupEntry[]>>;
+    inspectEntry(fileName: string): Promise<AppResult<BackupEntry | null>>;
     restore(fileName: string): Promise<AppResult<BackupRestoreResult>>;
     delete(fileName: string): Promise<AppResult<void>>;
     selectFolder(): Promise<AppResult<string | null>>;
@@ -2564,7 +2590,11 @@ export interface PatentApi {
   snapshot: {
     status(): Promise<AppResult<SnapshotStatus>>;
     configure(settings: SnapshotSettings): Promise<AppResult<void>>;
-    list(documentType?: string, documentId?: string): Promise<AppResult<SnapshotListResult>>;
+    list(
+      documentType?: string,
+      documentId?: string,
+      overview?: boolean,
+    ): Promise<AppResult<SnapshotListResult>>;
     create(request: SnapshotCreateRequest): Promise<AppResult<SnapshotCreationResult>>;
     preview(request: SnapshotContentPreviewRequest): Promise<AppResult<SnapshotContentPreview>>;
     previewAsset(request: SnapshotPreviewAssetRequest): Promise<AppResult<Uint8Array>>;

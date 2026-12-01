@@ -11,6 +11,7 @@ import type { AssetDescriptor } from "../../../shared/document/model";
 import { randomUuid } from "../../../shared/id";
 import { type EditorCommand, runEditorCommand } from "../editor/commands";
 import { canToggleFlatList } from "../editor/extensions/flat-list-commands";
+import { formatPainterKey, hasPaintableText } from "../editor/extensions/format-painter";
 import { isInsideStructuredContainer } from "../editor/extensions/patent-paragraph-rules";
 import {
   EMPTY_FIGURE_SELECTION,
@@ -65,6 +66,8 @@ const ALL_CAPABILITIES: RichTextEditorCapabilities = {
 };
 
 export type EditorFormatState = {
+  canUseFormatPainter?: boolean;
+  formatPainterMode?: "single" | "repeat" | null;
   hasBracketTextSelection?: boolean;
   bold: boolean;
   italic: boolean;
@@ -118,6 +121,8 @@ function formatStatesEqual(
 ): boolean {
   return (
     previous !== undefined &&
+    previous.canUseFormatPainter === next.canUseFormatPainter &&
+    previous.formatPainterMode === next.formatPainterMode &&
     previous.hasBracketTextSelection === next.hasBracketTextSelection &&
     previous.bold === next.bold &&
     previous.italic === next.italic &&
@@ -648,14 +653,18 @@ export class EditorCommandBus {
     return () => this.#focusListeners.delete(listener);
   }
 
-  restoreSelection(sessionId: string, bookmark: EditorSelectionBookmark | null): boolean {
+  restoreSelection(
+    sessionId: string,
+    bookmark: EditorSelectionBookmark | null,
+    focus = true,
+  ): boolean {
     const editor = this.#editors.get(sessionId)?.editor;
     if (!editor || editor.isDestroyed || !bookmark) return false;
     const maximum = editor.state.doc.content.size;
     const from = Math.min(maximum, Math.max(1, bookmark.from));
     const to = Math.min(maximum, Math.max(from, bookmark.to));
     if (!editor.commands.setTextSelection({ from, to })) return false;
-    return editor.commands.focus(undefined, { scrollIntoView: false });
+    return focus ? editor.commands.focus(undefined, { scrollIntoView: false }) : true;
   }
 
   has(sessionId: string): boolean {
@@ -727,7 +736,14 @@ export class EditorCommandBus {
           ? headingAttrs.defaultFontSizePt
           : defaultDocumentFontSizePt();
 
+    const painter = formatPainterKey.getState(editor.state);
     return {
+      ...(painter === undefined
+        ? {}
+        : {
+            canUseFormatPainter: editor.isEditable && hasPaintableText(editor.state),
+            formatPainterMode: painter?.mode ?? null,
+          }),
       bold: hasTextSelection && editor.isActive("bold"),
       hasBracketTextSelection: editor.isEditable && hasBracketTextSelection(editor.state),
       italic: hasTextSelection && editor.isActive("italic"),

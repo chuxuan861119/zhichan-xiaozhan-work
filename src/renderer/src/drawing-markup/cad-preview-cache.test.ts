@@ -8,6 +8,17 @@ import {
 beforeEach(() => vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {}));
 afterEach(() => vi.restoreAllMocks());
 const bytes = new Uint8Array([1]);
+
+test("a different CSS viewport cannot reuse a tile with a different stroke culling margin", async () => {
+  const cache = new CadPreviewCache();
+  const input = { ...request(), viewportWidth: 1000, viewportHeight: 800 };
+  const job = decode("viewport");
+  const lease = cache.acquire(input, () => job.resource);
+  job.finish();
+  await lease.promise;
+  expect(cache.find({ ...input, viewportWidth: 600 }, input.region)).toBeNull();
+  lease.release();
+});
 function request(x = 0, source = bytes): CadPreviewRequest {
   return {
     bytes: source,

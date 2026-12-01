@@ -60,7 +60,7 @@ import { canonicalSystemPath } from "./platform/system-path.js";
 import { UsageActivity } from "./platform/usage-activity.js";
 import { RunStateFile } from "./recovery/run-state-file.js";
 import { SettingsService } from "./settings/settings-service.js";
-import { isStartupIsolated, STARTUP_TRAY_ARGUMENT } from "./settings/startup-service.js";
+import { STARTUP_TRAY_ARGUMENT } from "./settings/startup-service.js";
 import { findFirstPatdocArgument, sendPatdocOpenCommand } from "./single-instance.js";
 import { reportStartupFailure } from "./startup.js";
 import { installSystemTray } from "./system-tray.js";
@@ -69,6 +69,9 @@ import { TutorialLauncher } from "./tutorial/launcher.js";
 import { TutorialSeedService } from "./tutorial/seed.js";
 import { readTutorialSession } from "./tutorial/session.js";
 import { markTutorialReady, watchTutorialCommands } from "./tutorial/transport.js";
+import { launchWindowsUpdate } from "./updates/launch-windows-update.js";
+import type { UpdateInstallRequest } from "./updates/update-service.js";
+import { usageRuntimeAllowed } from "./usage-statistics/usage-runtime-policy.js";
 import { usageStatisticsConfig } from "./usage-statistics/usage-statistics-config.js";
 import { UsageStatisticsService } from "./usage-statistics/usage-statistics-service.js";
 import { sendUsageAggregate } from "./usage-statistics/usage-statistics-transport.js";
@@ -359,6 +362,7 @@ if (!tutorialSession && !allowMultipleTestInstances && !app.requestSingleInstanc
   let disposeTutorialCommands: (() => void) | undefined;
   let restartForLibraryMove = false;
   let relocationCloseApproved = false;
+  let pendingSoftwareInstall: UpdateInstallRequest | undefined;
   let cancelRelocation = Promise.resolve();
   installLibraryServiceShutdown(
     app,
@@ -397,6 +401,11 @@ if (!tutorialSession && !allowMultipleTestInstances && !app.requestSingleInstanc
             { relaunch: (options) => app.relaunch(options) },
           );
         } else if (restartForLibraryMove) await libraryLocation?.cancel();
+        else if (pendingSoftwareInstall && exitSaveConfirmed && !forcedCloseOccurred) {
+          const installer = await pendingSoftwareInstall.verify();
+          if (app.isPackaged && process.env.PATENT_WORKBENCH_TEST !== "1")
+            await launchWindowsUpdate(installer);
+        }
       } catch (error) {
         if (restartForLibraryMove) {
           await libraryLocation?.cancel().catch(() => undefined);
@@ -410,7 +419,12 @@ if (!tutorialSession && !allowMultipleTestInstances && !app.requestSingleInstanc
     },
     async () => {
       await logger.log("error", { event: "app.error", errorCode: "INTERNAL" });
-      if (!restartForLibraryMove)
+      if (pendingSoftwareInstall)
+        dialog.showErrorBox(
+          "更新未开始",
+          "退出处理或安装准备未完成。请重新打开软件，从软件更新继续。",
+        );
+      else if (!restartForLibraryMove)
         dialog.showErrorBox(
           "退出收尾未完成",
           "部分后台任务未能正常结束，已保留恢复标记。请重新启动软件，查看恢复检查结果。",
@@ -442,6 +456,8 @@ if (!tutorialSession && !allowMultipleTestInstances && !app.requestSingleInstanc
         (openedAtLogin() && !findFirstPatdocArgument(process.argv) && !startupReadOnly),
       tryHide: () => trayController?.tryHide() ?? false,
       onCancelled: () => {
+        pendingSoftwareInstall?.cancel();
+        pendingSoftwareInstall = undefined;
         deferredQuit.cancel();
         trayController?.cancelQuit();
         if (restartForLibraryMove) {
@@ -460,6 +476,8 @@ if (!tutorialSession && !allowMultipleTestInstances && !app.requestSingleInstanc
         relocationCloseApproved = restartForLibraryMove;
       },
       onForcedClose: () => {
+        pendingSoftwareInstall?.cancel();
+        pendingSoftwareInstall = undefined;
         forcedCloseOccurred = true;
         exitSaveConfirmed = false;
       },
@@ -603,6 +621,7 @@ if (!tutorialSession && !allowMultipleTestInstances && !app.requestSingleInstanc
       closeLibraryServices = libraryServices.close;
       try {
         const usageConfig = usageStatisticsConfig();
+        const usageHarmony = createHarmonySystem(systemPreferences as HarmonyBridge, 2_000);
         usageActivity = new UsageActivity(
           () => mainWindow,
           powerMonitor,
@@ -610,7 +629,7 @@ if (!tutorialSession && !allowMultipleTestInstances && !app.requestSingleInstanc
             void usageStatistics?.observe(active);
           },
           process.platform,
-          () => createHarmonySystem(systemPreferences as HarmonyBridge, 2_000).readUsageActivity(),
+          () => usageHarmony.readUsageActivity(),
         );
         usageStatistics = new UsageStatisticsService({
           statePath: join(app.getPath("userData"), "usage-statistics.json"),
@@ -621,11 +640,12 @@ if (!tutorialSession && !allowMultipleTestInstances && !app.requestSingleInstanc
           allowed:
             !tutorialSession &&
             !startupReadOnly &&
-            app.isPackaged &&
-            !isStartupIsolated(process.platform, process.argv, process.env) &&
+            usageRuntimeAllowed(process.platform, app.isPackaged) &&
             /^\d+\.\d+\.\d+$/.test(APPLICATION_VERSION),
           sessionAllowed: false,
           foreground: () => usageActivity?.foreground() ?? false,
+          awake: () => usageActivity?.isAwake() ?? false,
+          deviceForm: () => usageHarmony.readUsageDeviceForm(),
           send: (payload, signal) => sendUsageAggregate(usageConfig.endpoint, payload, signal),
           onChanged: (state) => {
             if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed())
@@ -674,6 +694,20 @@ if (!tutorialSession && !allowMultipleTestInstances && !app.requestSingleInstanc
             app.focus();
           },
           onCloseToTrayChanged: (enabled) => trayController?.setEnabled(enabled),
+          requestUpdateInstall: (request) => {
+            if (
+              !mainWindow ||
+              mainWindow.isDestroyed() ||
+              restartForLibraryMove ||
+              forcedCloseOccurred ||
+              pendingSoftwareInstall
+            )
+              throw new Error("Application is not ready to install an update");
+            pendingSoftwareInstall = request;
+            setImmediate(() => {
+              if (pendingSoftwareInstall === request) app.quit();
+            });
+          },
           ...(recoverySourceRoot
             ? {
                 recoveryLibrary: {

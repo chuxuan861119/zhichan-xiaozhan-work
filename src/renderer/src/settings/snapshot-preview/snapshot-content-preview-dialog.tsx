@@ -7,13 +7,17 @@ import {
 import type { SnapshotContentPreview } from "../../../../shared/snapshot/model";
 import { DialogCloseIcon } from "../../shared/dialog-close-icon";
 import { StandardDialog } from "../../shared/standard-dialog";
+import { isTabletLayout } from "../../shared/tablet-input";
 import { useSpatialViewMotion } from "../../shared/use-spatial-view-motion";
+import { useTabletHorizontalSelection } from "../../shared/use-tablet-horizontal-selection";
 import { SnapshotAuxiliaryPreview } from "./snapshot-auxiliary-preview";
 import type { SnapshotBookChange, SnapshotBookDiff } from "./snapshot-book-diff";
 import { SnapshotBookPreview } from "./snapshot-book-preview";
 import { SnapshotFiguresPreview } from "./snapshot-figures-preview";
 import { figuresForBook } from "./snapshot-preview-calculation";
 import { useSnapshotPreviewCalculation } from "./use-snapshot-preview-calculation";
+
+import { useSnapshotTouchZoom } from "./use-snapshot-touch-zoom";
 
 const EMPTY_DIFFS: SnapshotBookDiff[] = [];
 
@@ -35,6 +39,7 @@ export function SnapshotContentPreviewDialog({
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const workspaceRef = useRef<HTMLDivElement>(null);
+  const changesRef = useRef<HTMLElement>(null);
   const scrollTopByBook = useRef(new Map<PatentBookKind, number>());
   const selectedChangeByBook = useRef(new Map<PatentBookKind, string>());
   const resetIdentityRef = useRef("");
@@ -57,7 +62,16 @@ export function SnapshotContentPreviewDialog({
     ).values(),
   ];
   const [selectedChangeId, setSelectedChangeId] = useState<string | null>(firstChangeId);
+  useTabletHorizontalSelection(
+    changesRef,
+    `${activeBookKind}:${activeAuxiliaryId}:${selectedChangeId ?? ""}`,
+    ".is-selected",
+  );
   const [locateRequest, setLocateRequest] = useState({ id: firstChangeId });
+  useSnapshotTouchZoom(
+    workspaceRef,
+    `${previewIdentity}:${activeBookKind}:${activeAuxiliaryId}:${Boolean(calculation.value)}`,
+  );
   const selectedChange = allChanges.find((change) => change.id === selectedChangeId) ?? null;
   const detailRef = useRef<HTMLElement>(null);
   useSpatialViewMotion(workspaceRef, `${activeBookKind}:${activeAuxiliaryId}`);
@@ -222,7 +236,7 @@ export function SnapshotContentPreviewDialog({
         />
       ) : (
         <div className="snapshot-content-preview__body spatial-view">
-          <aside className="snapshot-content-preview__rail" aria-label="变化位置">
+          <aside ref={changesRef} className="snapshot-content-preview__rail" aria-label="变化位置">
             {activeDiff.changes.length === 0 ? (
               <p>该文档没有可标记的内容变化。</p>
             ) : (
@@ -243,25 +257,28 @@ export function SnapshotContentPreviewDialog({
             )}
           </aside>
           <main ref={workspaceRef} className="snapshot-content-preview__workspace">
-            {activeBookKind === "description-drawings" || activeBookKind === "abstract-drawing" ? (
-              <SnapshotFiguresPreview
-                title={PATENT_BOOK_LABELS[activeBookKind]}
-                figures={figuresForBook(preview.current, activeBookKind)}
-                baselineFigures={figuresForBook(preview.baseline, activeBookKind)}
+            <div data-snapshot-zoom-content>
+              {activeBookKind === "description-drawings" ||
+              activeBookKind === "abstract-drawing" ? (
+                <SnapshotFiguresPreview
+                  title={PATENT_BOOK_LABELS[activeBookKind]}
+                  figures={figuresForBook(preview.current, activeBookKind)}
+                  baselineFigures={figuresForBook(preview.baseline, activeBookKind)}
+                  documentId={documentId}
+                  currentRevision={preview.current.revision}
+                  baselineRevision={preview.baseline?.revision ?? null}
+                />
+              ) : null}
+              <SnapshotBookPreview
+                diff={activeDiff}
                 documentId={documentId}
                 currentRevision={preview.current.revision}
-                baselineRevision={preview.baseline?.revision ?? null}
+                onChangeSelected={(id) => {
+                  const change = allChanges.find((item) => item.id === id);
+                  if (change) selectChange(change);
+                }}
               />
-            ) : null}
-            <SnapshotBookPreview
-              diff={activeDiff}
-              documentId={documentId}
-              currentRevision={preview.current.revision}
-              onChangeSelected={(id) => {
-                const change = allChanges.find((item) => item.id === id);
-                if (change) selectChange(change);
-              }}
-            />
+            </div>
           </main>
           <section
             ref={detailRef}
@@ -307,9 +324,10 @@ export function SnapshotContentPreviewDialog({
         subtitle={comparisonText(preview)}
         size="xl"
         onCancel={onClose}
-        movable
-        resizable
-        topInset={38}
+        portal={isTabletLayout()}
+        movable={!isTabletLayout()}
+        resizable={!isTabletLayout()}
+        topInset={isTabletLayout() ? 0 : 38}
         closeLabel="关闭内容预览"
         dialogRef={dialogRef}
         className="snapshot-content-preview__surface"

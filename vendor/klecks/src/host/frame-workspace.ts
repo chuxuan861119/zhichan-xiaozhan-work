@@ -41,10 +41,10 @@ export class HostFrameWorkspace {
     }
     bind(port: MessagePort): () => void {
         if (this.closed) throw new Error('Frame workspace is closed');
-        const fileDrop = bindKlecksFileDrop(port, document);
+        const fileDrop = bindKlecksFileDrop(port, document, () => this.activeIdentity);
         const projects = bindKlecksProjectPort(port, { isCurrent: this.isCurrent, ...runtimeProjectCommands(this.runtime) });
         const clipboard=bindKlecksClipboardPort(port,{current:()=>{const identity=this.activeIdentity;return identity?{identity,revision:this.runtime.state.checkpointRevision}:null;},
-            copy:(cut,merged)=>this.runtime.copyForSystem(cut,merged),paste:(image,inPlace,revision,signal)=>this.runtime.pasteForSystem(image,inPlace,revision,signal)});
+            copy:(cut,merged)=>this.runtime.copyForSystem(cut,merged),paste:(image,inPlace,revision,signal,layerName)=>this.runtime.pasteForSystem(image,inPlace,revision,signal,layerName)});
         const clipboardMode=(event:MessageEvent<unknown>)=>{const data=event.data as Record<string,unknown>|null;if(!data||typeof data!=='object'||Array.isArray(data)||Object.keys(data).length!==4||data.type!=='klecks:clipboard:mode'||data.version!==1||data.sessionId!==this.sessionId||typeof data.enabled!=='boolean')return;this.runtime.setExternalClipboard(data.enabled);};
         port.addEventListener('message',clipboardMode);let clipboardSequence=0;
         const clipboardRequests=this.runtime.onClipboardRequested(action=>{const identity=this.activeIdentity;if(identity)port.postMessage({type:'klecks:clipboard-request',version:1,sequence:++clipboardSequence,identity,action});});
@@ -96,6 +96,7 @@ export class HostFrameWorkspace {
             else if (command.action === 'layer') this.runtime.layer(command);
             else if(command.action==='sampleSource')this.runtime.setSampleSource(command.source);
             else if(command.action==='autoSelect')this.runtime.setAutoSelect(command.enabled);
+            else if(command.action==='showTransformControls')this.runtime.setShowTransformControls(command.enabled);
               else if(command.action==='transformLinked')this.runtime.setTransformLinked(command.enabled);
             else if(command.action==='colors')this.runtime.setColors(command.foreground,command.background);
             else if(command.action==='cursor')this.runtime.setCursorPreferences(command);

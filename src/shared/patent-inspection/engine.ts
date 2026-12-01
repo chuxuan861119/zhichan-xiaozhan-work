@@ -30,7 +30,9 @@ export function runPatentInspection(
 ): PatentInspectionReport {
   const mode = options.mode ?? "full";
   const context = { patent, mode } as const;
-  const issues: InspectionIssue[] = [];
+  const buckets = Array.from({ length: 6 }, () => new Map<string, InspectionIssue>());
+  const truncated = new Set<string>();
+  const limit = 1000;
   const degradedRules: Array<{ ruleId: string; message: string }> = [];
   const applicableRules: PatentInspectionRule[] = [];
 
@@ -60,14 +62,12 @@ export function runPatentInspection(
   for (const rule of applicableRules) {
     try {
       for (const draft of rule.inspect(context, facts)) {
-        if (issues.length >= 1000) {
-          degradedRules.push({
-            ruleId: rule.id,
-            message: "检查结果达到1000项上限，请先修正已列出的问题，再重新检查。",
-          });
-          break;
-        }
-        issues.push(toInspectionIssue(rule, draft));
+        const structural = rule.category === "claim-structure" || rule.category === "formal";
+        const bucket = buckets[severityOrder[draft.severity] * 2 + (structural ? 0 : 1)]!;
+        const issue = toInspectionIssue(rule, draft);
+        if (bucket.size < limit || bucket.has(issue.fingerprint))
+          bucket.set(issue.fingerprint, issue);
+        else truncated.add(rule.id);
       }
     } catch (error) {
       degradedRules.push({
@@ -77,7 +77,21 @@ export function runPatentInspection(
     }
   }
 
-  const uniqueIssues = [...new Map(issues.map((issue) => [issue.fingerprint, issue])).values()];
+  const selected = new Map<string, InspectionIssue>();
+  for (const bucket of buckets) {
+    for (const issue of bucket.values()) {
+      if (selected.has(issue.fingerprint)) continue;
+      if (selected.size < limit) selected.set(issue.fingerprint, issue);
+      else truncated.add(issue.ruleId);
+    }
+  }
+  for (const ruleId of truncated) {
+    degradedRules.push({
+      ruleId,
+      message: "检查结果达到1000项展示上限，已优先保留严重问题和结构问题，部分位置未展示。",
+    });
+  }
+  const uniqueIssues = [...selected.values()];
   uniqueIssues.sort(compareIssues);
   degradedRules.sort((left, right) => left.ruleId.localeCompare(right.ruleId));
 

@@ -11,11 +11,12 @@ import Underline from "@tiptap/extension-underline";
 import UniqueID from "@tiptap/extension-unique-id";
 import StarterKit from "@tiptap/starter-kit";
 import { displayDocumentFont } from "../../../shared/document/font-policy";
-import { effectiveParagraphFontSizePt } from "../../../shared/document/line-spacing";
+import { renderedParagraphFontSize } from "./extensions/inline-formula-size";
 import { ListBehavior } from "./extensions/list-behavior";
 import "katex/contrib/mhchem";
 import "katex/dist/katex.min.css";
 import { FindReplaceHighlights } from "./extensions/find-replace-highlights";
+import { FormatPainter } from "./extensions/format-painter";
 import { InspectionSelection } from "./extensions/inspection-selection";
 import {
   PATENT_BODY_TIPTAP_ATTRIBUTES,
@@ -26,6 +27,7 @@ import { ReferenceMarkIssueHighlights } from "./extensions/reference-mark-issue-
 import { ReferenceMarkKeywordDecorations } from "./extensions/reference-mark-keyword-decorations";
 import { ReferenceMarkReviewHighlights } from "./extensions/reference-mark-review-highlights";
 import { ScriptInputMode } from "./extensions/script-input-mode";
+import { SelectedTextDrag } from "./extensions/selected-text-drag";
 import {
   ChemicalStructure,
   type ChemicalStructureEditRequest,
@@ -76,15 +78,7 @@ const FlatListStarterKit = StarterKit.extend({
       extension.type === "node" && extension.name === "paragraph"
         ? (extension as TiptapNode).extend({
             renderHTML({ node, HTMLAttributes }) {
-              const sizes: number[] = [];
-              node.forEach((child) => {
-                if (child.isText)
-                  sizes.push(
-                    child.marks.find((mark) => mark.type.name === "textStyle")?.attrs.fontSizePt ??
-                      node.attrs.defaultFontSizePt,
-                  );
-              });
-              const size = effectiveParagraphFontSizePt(node.attrs.defaultFontSizePt, sizes);
+              const size = renderedParagraphFontSize(node);
               return this.parent!({
                 node,
                 HTMLAttributes: mergeAttributes(HTMLAttributes, { style: `font-size: ${size}pt` }),
@@ -173,6 +167,7 @@ export function createPatentExtensions(
     PlatformSubscript,
     Superscript.extend({ excludes: "subscript" }),
     ScriptInputMode,
+    ...(options.readOnly ? [] : [FormatPainter, SelectedTextDrag]),
     CharacterCount,
     Placeholder.configure({ placeholder: "开始撰写专利文档" }),
     UniqueID.configure({ attributeName: "nodeId", types: BLOCK_TYPES_WITH_IDS }),

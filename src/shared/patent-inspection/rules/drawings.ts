@@ -4,6 +4,7 @@ import {
 } from "../../patent/drawing-explanations.js";
 import { hasDrawingExplanationHeading } from "../../patent/reference-mark-legend.js";
 import { visibleBlockText } from "../../patent/text.js";
+import { inspectionTextBlocks } from "../blocks.js";
 import { descriptionInput } from "../description-input.js";
 import { drawingReferences } from "../drawing-references.js";
 import { OFFICIAL_RULE, OFFICIAL_SOURCES } from "../rule-provenance.js";
@@ -17,14 +18,23 @@ import type {
 } from "../types.js";
 import { createInspectionRule, type LegacyIssueShape } from "./helpers.js";
 
-function drawingAvailabilityIssues(
-  ...[context, facts]: Parameters<ReturnType<typeof createInspectionRule>["inspect"]>
-): LegacyIssueShape[] {
+const drawingAvailabilityCache = new WeakMap<PatentInspectionContext, LegacyIssueShape[]>();
+
+function drawingAvailabilityIssues(context: PatentInspectionContext): LegacyIssueShape[] {
+  const cached = drawingAvailabilityCache.get(context);
+  if (cached) return cached;
+  const issues = collectDrawingAvailabilityIssues(context);
+  drawingAvailabilityCache.set(context, issues);
+  return issues;
+}
+
+function collectDrawingAvailabilityIssues(context: PatentInspectionContext): LegacyIssueShape[] {
   const description = context.patent.books.find((book) => book.kind === "description");
   if (!description) return [];
   if (!context.patent.drawingBooksEnabled) {
-    const descriptionText = facts.books.get("description")?.visibleText ?? "";
-    const hasDrawingReference = drawingReferences(descriptionText).length > 0;
+    const hasDrawingReference = inspectionTextBlocks(description.document.content).some(
+      ({ text }) => drawingReferences(text).length > 0,
+    );
     return hasDrawingReference
       ? [
           {
@@ -294,10 +304,9 @@ function missingFigureIssues(context: PatentInspectionContext): readonly Inspect
   const description = context.patent.books.find((book) => book.kind === "description");
   const explanations = drawingExplanations(context);
   const explanationBlockIds = new Set(explanations.map((explanation) => explanation.blockId));
-  for (const block of description?.document.content ?? []) {
+  for (const block of inspectionTextBlocks(description?.document.content ?? [])) {
     if (explanationBlockIds.has(block.id)) continue;
-    const text = visibleBlockText(block);
-    for (const match of drawingReferences(text)) {
+    for (const match of drawingReferences(block.text)) {
       if (figureNumbers.has(match.first) && figureNumbers.has(match.last)) continue;
       const start = match.start;
       const location = drawingLocation("description", block.id, start, match.end);

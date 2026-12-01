@@ -20,6 +20,36 @@ export async function processDesignImage(
   source: Uint8Array,
   operations: readonly DesignPatentImageOperation[],
 ): Promise<ProcessedDesignImage> {
+  const pipeline = await designImagePipeline(source, operations);
+  const { data: bytes, info } = await pipeline.png().toBuffer({ resolveWithObject: true });
+  assertSafeSourceDimensions(info.width, info.height);
+  return {
+    bytes,
+    widthPx: info.width,
+    heightPx: info.height,
+    subjectBounds: await detectSubjectBounds(bytes),
+  };
+}
+
+export async function renderDesignExportJpeg(
+  source: Uint8Array,
+  operations: readonly DesignPatentImageOperation[],
+  signal?: AbortSignal,
+): Promise<Buffer> {
+  const pipeline = await designImagePipeline(source, operations, signal);
+  signal?.throwIfAborted();
+  return pipeline
+    .flatten({ background: "#ffffff" })
+    .jpeg({ quality: 100, chromaSubsampling: "4:4:4" })
+    .toBuffer();
+}
+
+async function designImagePipeline(
+  source: Uint8Array,
+  operations: readonly DesignPatentImageOperation[],
+  signal?: AbortSignal,
+) {
+  signal?.throwIfAborted();
   if (source.byteLength > MAX_DESIGN_IMAGE_SOURCE_BYTES) {
     throw new Error("Design image source exceeds the safe byte limit.");
   }
@@ -31,8 +61,9 @@ export async function processDesignImage(
   assertSafeSourceDimensions(metadata.width, metadata.height);
   let estimatedWidth = metadata.width;
   let estimatedHeight = metadata.height;
-  let pipeline = input.clone();
-  for (const operation of operations) {
+  let pipeline = operations.length ? input : input.autoOrient();
+  for (const [index, operation] of operations.entries()) {
+    signal?.throwIfAborted();
     if (operation.kind === "trim") {
       estimatedWidth = operation.width;
       estimatedHeight = operation.height;
@@ -76,20 +107,17 @@ export async function processDesignImage(
       });
     }
     assertSafeProcessingDimensions(estimatedWidth, estimatedHeight);
+    // Sharp may reorder operations or replace earlier transforms of the same kind.
+    // Only lossless intermediates, and use their actual dimensions for the next step.
+    if (index + 1 < operations.length) {
+      const { data, info } = await pipeline.png().toBuffer({ resolveWithObject: true });
+      assertSafeSourceDimensions(info.width, info.height);
+      estimatedWidth = info.width;
+      estimatedHeight = info.height;
+      pipeline = sharp(data, { failOn: "error" });
+    }
   }
-  const output = metadata.format === "jpeg" ? pipeline.jpeg() : pipeline.png();
-  const bytes = await output.toBuffer();
-  const outputMetadata = await sharp(bytes).metadata();
-  if (!outputMetadata.width || !outputMetadata.height) {
-    throw new Error("Processed design image dimensions are unavailable.");
-  }
-  assertSafeProcessingDimensions(outputMetadata.width, outputMetadata.height);
-  return {
-    bytes,
-    widthPx: outputMetadata.width,
-    heightPx: outputMetadata.height,
-    subjectBounds: await detectSubjectBounds(bytes),
-  };
+  return pipeline;
 }
 
 function assertSafeSourceDimensions(width: number, height: number): void {
@@ -108,18 +136,22 @@ function assertSafeProcessingDimensions(width: number, height: number): void {
 
 async function detectSubjectBounds(
   bytes: Uint8Array,
+  orient = false,
 ): Promise<{ leftPx: number; topPx: number; widthPx: number; heightPx: number } | null> {
-  const metadata = await sharp(bytes).metadata();
-  if (!metadata.width || !metadata.height) return null;
+  const input = sharp(bytes, { failOn: "error" });
+  const metadata = await input.metadata();
+  const { width, height } = orient ? metadata.autoOrient : metadata;
+  if (!width || !height) return null;
+  assertSafeSourceDimensions(width, height);
   const scale = Math.min(
     1,
-    MAX_DESIGN_IMAGE_EDGE_PX / metadata.width,
-    MAX_DESIGN_IMAGE_EDGE_PX / metadata.height,
-    Math.sqrt(MAX_DESIGN_IMAGE_PIXELS / (metadata.width * metadata.height)),
+    MAX_DESIGN_IMAGE_EDGE_PX / width,
+    MAX_DESIGN_IMAGE_EDGE_PX / height,
+    Math.sqrt(MAX_DESIGN_IMAGE_PIXELS / (width * height)),
   );
-  const analysisWidth = Math.max(1, Math.floor(metadata.width * scale));
-  const analysisHeight = Math.max(1, Math.floor(metadata.height * scale));
-  const { data, info } = await sharp(bytes)
+  const analysisWidth = Math.max(1, Math.floor(width * scale));
+  const analysisHeight = Math.max(1, Math.floor(height * scale));
+  const { data, info } = await (orient ? input.autoOrient() : input)
     .resize(analysisWidth, analysisHeight, { fit: "fill" })
     .ensureAlpha()
     .raw()
@@ -129,6 +161,7 @@ async function detectSubjectBounds(
   let right = -1;
   let bottom = -1;
   for (let y = 0; y < info.height; y += 1) {
+    if (y > 0 && y % 64 === 0) await new Promise<void>((resolve) => setImmediate(resolve));
     for (let x = 0; x < info.width; x += 1) {
       const offset = (y * info.width + x) * info.channels;
       const red = data[offset] ?? 255;
@@ -144,16 +177,28 @@ async function detectSubjectBounds(
     }
   }
   if (right < left || bottom < top) return null;
-  const scaleX = metadata.width / info.width;
-  const scaleY = metadata.height / info.height;
+  const scaleX = width / info.width;
+  const scaleY = height / info.height;
   const sourceLeft = Math.floor(left * scaleX);
   const sourceTop = Math.floor(top * scaleY);
-  const sourceRight = Math.min(metadata.width, Math.ceil((right + 1) * scaleX));
-  const sourceBottom = Math.min(metadata.height, Math.ceil((bottom + 1) * scaleY));
+  const sourceRight = Math.min(width, Math.ceil((right + 1) * scaleX));
+  const sourceBottom = Math.min(height, Math.ceil((bottom + 1) * scaleY));
   return {
     leftPx: sourceLeft,
     topPx: sourceTop,
     widthPx: sourceRight - sourceLeft,
     heightPx: sourceBottom - sourceTop,
+  };
+}
+
+export async function analyzeDesignSource(source: Uint8Array): Promise<ProcessedDesignImage> {
+  if (source.byteLength > MAX_DESIGN_IMAGE_SOURCE_BYTES)
+    throw new Error("Design image source exceeds the safe byte limit.");
+  const { width, height } = (await sharp(source, { failOn: "error" }).metadata()).autoOrient;
+  return {
+    bytes: new Uint8Array(),
+    widthPx: width,
+    heightPx: height,
+    subjectBounds: await detectSubjectBounds(source, true),
   };
 }

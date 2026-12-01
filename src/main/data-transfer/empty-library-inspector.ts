@@ -665,6 +665,7 @@ export class EmptyLibraryInspector {
       for (const row of stateKeys) {
         if (typeof row.key !== "string") throw new Error("Invalid library state key");
         if (
+          row.key === "snapshot-asset-index-v1" ||
           row.key === "automation:library-id" ||
           row.key.startsWith("automation:baseline:") ||
           row.key.startsWith("automation:task:")

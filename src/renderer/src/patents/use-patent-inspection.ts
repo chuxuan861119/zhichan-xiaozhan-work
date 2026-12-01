@@ -5,10 +5,12 @@ import {
   PATENT_INSPECTION_ENGINE_VERSION,
   type PatentInspectionReport,
 } from "../../../shared/patent-inspection/types";
+import type { InspectionProgress } from "./resource-inspection-runner";
 
 type PatentInspector = (
   patent: CanonicalPatent,
   mode?: InspectionMode,
+  onProgress?: (stage: InspectionProgress) => void,
 ) => PatentInspectionReport | Promise<PatentInspectionReport>;
 
 type UsePatentInspectionOptions = Readonly<{
@@ -26,7 +28,7 @@ export type PatentInspectionState = Readonly<{
   fullReportStale: boolean;
   stale: boolean;
   running: boolean;
-  recheck(): Promise<void>;
+  recheck(onProgress?: (stage: InspectionProgress) => void): Promise<void>;
   cancel(): void;
 }>;
 
@@ -63,13 +65,19 @@ export function usePatentInspection(
   }, []);
 
   const run = useCallback(
-    async (target: CanonicalPatent, mode: InspectionMode = "full") => {
+    async (
+      target: CanonicalPatent,
+      mode: InspectionMode = "full",
+      onProgress?: (stage: InspectionProgress) => void,
+    ) => {
       const generation = ++generationRef.current;
       const targetKey = reportCacheKey(target);
       runningTargetRef.current = targetKey;
       setRunning(true);
       try {
-        const nextReport = await inspect(target, mode);
+        const nextReport = await (onProgress
+          ? inspect(target, mode, onProgress)
+          : inspect(target, mode));
         if (mountedRef.current && generation === generationRef.current) {
           reportKeysRef.current.set(nextReport, targetKey);
           const patentPrefix = `${target.patentId}:`;
@@ -165,12 +173,15 @@ export function usePatentInspection(
     return clearTimer;
   }, [clearTimer, delayMs, patent, report, fullReport, run, automaticMode, cancel]);
 
-  const recheck = useCallback(async () => {
-    clearTimer();
-    const current = patentRef.current;
-    if (!current) return;
-    await run(current);
-  }, [clearTimer, run]);
+  const recheck = useCallback(
+    async (onProgress?: (stage: InspectionProgress) => void) => {
+      clearTimer();
+      const current = patentRef.current;
+      if (!current) return;
+      await run(current, "full", onProgress);
+    },
+    [clearTimer, run],
+  );
 
   const cancelInspection = useCallback(() => {
     clearTimer();

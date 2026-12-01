@@ -4,6 +4,7 @@ import {
   type UsageChoice,
   type UsageState,
 } from "../../../shared/usage-statistics/model";
+import { INSTALLATION_TERMS } from "../../../shared/usage-statistics/installation";
 import { SpatialCollapse } from "../shared/spatial-collapse";
 import "./preference-pages.css";
 import "./usage-statistics-settings.css";
@@ -93,6 +94,7 @@ const resultLabels = {
 export function UsageStatisticsSettings({ embedded = false }: { embedded?: boolean }) {
   const usage = useContext(Context);
   const state = usage?.state;
+  const installationMode = state?.protocol === 6;
   const [notice, setNotice] = useState<"choice" | "terms" | "privacy" | null>(null);
   const title =
     notice === "privacy"
@@ -120,9 +122,11 @@ export function UsageStatisticsSettings({ embedded = false }: { embedded?: boole
     >
       {!embedded ? (
         <>
-          <h4>帮助了解软件的大致使用情况</h4>
+          <h4>帮助了解软件的使用情况</h4>
           <p>
-            统计前台可见时长的区间次数和参与统计的活跃安装贡献。阅读也算使用，前台静置可能计入；这些数字不等同实际工作时长或精确人数。
+            {installationMode
+              ? "按随机安装编号统计每日前台活跃和软件开启时长。"
+              : "统计前台可见时长的区间次数和参与统计的活跃安装贡献。阅读也算使用，前台静置可能计入；这些数字不等同实际工作时长或精确人数。"}
           </p>
         </>
       ) : null}
@@ -172,7 +176,7 @@ export function UsageStatisticsSettings({ embedded = false }: { embedded?: boole
         <p>尚未尝试上报。</p>
       )}
       <p>
-        关闭立即停止统计并丢弃未发送计数；已进入汇总的贡献无法按个人定位删除。您可在此查看完整告知并选择是否参与，已有关闭选择不会因查看或确认协议而自动恢复。
+        {installationMode ? INSTALLATION_TERMS[4] : "关闭立即停止统计并丢弃未发送计数；已进入汇总的贡献无法按个人定位删除。您可在此查看完整告知并选择是否参与，已有关闭选择不会因查看或确认协议而自动恢复。"}
       </p>
       <div className="usage-policy-links">
         {embedded ? (
@@ -194,7 +198,7 @@ export function UsageStatisticsSettings({ embedded = false }: { embedded?: boole
         <section className="usage-policy" aria-label={title}>
           <h4>{title}</h4>
           <h3>明确选择，确认后才运行</h3>
-          {USAGE_TERMS.map((paragraph) => (
+          {(installationMode ? INSTALLATION_TERMS : USAGE_TERMS).map((paragraph) => (
             <p key={paragraph}>{paragraph}</p>
           ))}
           <h3>接收与保存</h3>
@@ -205,7 +209,7 @@ export function UsageStatisticsSettings({ embedded = false }: { embedded?: boole
               </p>
               <p>
                 接收方：{state.disclosure.recipient}；存储地域：{state.disclosure.region}。
-                汇总数据保留 {state.disclosure.retentionMonths} 个月。
+                {installationMode ? '安装明细保留 90 天。' : `汇总数据保留 ${state.disclosure.retentionMonths} 个月。`}
               </p>
               <p>{state.disclosure.securityLogNotice}</p>
             </>
@@ -215,7 +219,7 @@ export function UsageStatisticsSettings({ embedded = false }: { embedded?: boole
             </p>
           )}
           <p>
-            本机仅保存选择、告知版本、当前日计数、7天待补发日报、最多32个已结算日期及最近尝试结果；关闭统计会清除未发送计数。告知范围更新后重新确认前不运行。
+            本机保存选择、告知版本、当前日计数、7 天待补发日报、已结算日期及最近尝试结果。{installationMode ? "参与时也会保存随机安装编号。" : ""} 告知范围更新后需重新确认。
           </p>
           <div className="usage-policy-links">
             {notice === "choice" ? (

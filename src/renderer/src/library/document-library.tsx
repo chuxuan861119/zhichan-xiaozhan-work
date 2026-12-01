@@ -35,6 +35,7 @@ import { SaveStateBadge } from "../documents/save-state-badge";
 import { BrandLogo } from "../shared/brand-logo";
 import { SpatialCollapse } from "../shared/spatial-collapse";
 import { SpatialPresence } from "../shared/spatial-presence";
+import { useOptimizedTouch } from "../shared/use-tablet-portrait";
 import { ContentSearchIndexDialog } from "./content-search-index-dialog";
 import {
   ContentSearchResults,
@@ -344,7 +345,12 @@ function PatentCardMenu({
                 设置
               </button>
               {onFolder ? (
-                <button type="button" role="menuitem" disabled={quarantined} onClick={() => run(onFolder)}>
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={quarantined}
+                  onClick={() => run(onFolder)}
+                >
                   打开文件夹
                 </button>
               ) : null}
@@ -836,6 +842,7 @@ export function DocumentLibrary({
   patentLibraryViewMode = "single",
   onPatentLibraryViewModeChange,
 }: DocumentLibraryProps) {
+  const touchControls = useOptimizedTouch();
   const initialNavigation = useRef(navigationStateRef?.current);
   const libraryRef = useRef<HTMLElement>(null);
   const [selectingForExport, setSelectingForExport] = useState(false);
@@ -1169,7 +1176,20 @@ export function DocumentLibrary({
                     {resultNumber}.
                   </span>
                 ) : null}
-                <h2 title={title}>{title}</h2>
+                <h2 title={title}>
+                  {touchControls ? (
+                    <button
+                      type="button"
+                      className="patent-tablet-card-title"
+                      disabled={quarantined}
+                      onClick={() => onOpenPatent?.(patent)}
+                    >
+                      {title}
+                    </button>
+                  ) : (
+                    title
+                  )}
+                </h2>
                 <span className={`patent-type-badge patent-type-badge--${patent.patentType}`}>
                   {PATENT_TYPE_LABELS[patent.patentType]}
                 </span>
@@ -1312,12 +1332,14 @@ export function DocumentLibrary({
           onContextMenu={openContextMenu}
           onMouseDown={preventDoubleClickTextSelection}
           aria-label={title}
-          title="双击卡片继续编辑"
+          title={touchControls ? undefined : "双击卡片继续编辑"}
           key={patent.patentId}
           data-library-item-key={patent.patentId}
           onDoubleClick={(event) => {
             if (quarantined) return;
-            if ((event.target as HTMLElement).closest(".library-card-actions")) return;
+            if (
+              (event.target as HTMLElement).closest(".library-card-actions, .patent-tablet-card-title")
+            ) return;
             onOpenPatent?.(patent);
           }}
         >
@@ -1334,7 +1356,20 @@ export function DocumentLibrary({
                     {resultNumber}.
                   </span>
                 ) : null}
-                <h2 title={title}>{title}</h2>
+                <h2 title={title}>
+                  {touchControls ? (
+                    <button
+                      type="button"
+                      className="patent-tablet-card-title"
+                      disabled={quarantined}
+                      onClick={() => onOpenPatent?.(patent)}
+                    >
+                      {title}
+                    </button>
+                  ) : (
+                    title
+                  )}
+                </h2>
                 <span className={`patent-type-badge patent-type-badge--${patent.patentType}`}>
                   {PATENT_TYPE_LABELS[patent.patentType]}
                 </span>
@@ -1381,6 +1416,7 @@ export function DocumentLibrary({
     patentGroups,
     patentQuery,
     illustrated,
+    touchControls,
     single,
     searchContent,
     selectedIds,
@@ -1503,6 +1539,8 @@ export function DocumentLibrary({
             ).map(([value, label]) => (
               <button
                 key={value}
+                aria-label={label}
+                title={label}
                 type="button"
                 aria-current={patentTypeFilter === value ? "page" : undefined}
                 onClick={() => {
@@ -1520,7 +1558,13 @@ export function DocumentLibrary({
               </button>
             ))}
             <div className="library-sidebar__divider" />
-            <button type="button" data-cancel-patent-selection onClick={onOpenTrash}>
+            <button
+              type="button"
+              aria-label="回收站"
+              title="回收站"
+              data-cancel-patent-selection
+              onClick={onOpenTrash}
+            >
               <Trash2 size={21} strokeWidth={1.7} aria-hidden="true" />
               <span>回收站</span>
             </button>
@@ -1757,7 +1801,9 @@ export function DocumentLibrary({
             ) : null}
           </SpatialPresence>
           <SpatialPresence>
-            {loading && patents.length === 0 ? <p className="library-empty">正在读取专利库…</p> : null}
+            {loading && patents.length === 0 ? (
+              <p className="library-empty">正在读取专利库…</p>
+            ) : null}
           </SpatialPresence>
           <SpatialPresence>
             {!loading && !activeError && patents.length === 0 ? (

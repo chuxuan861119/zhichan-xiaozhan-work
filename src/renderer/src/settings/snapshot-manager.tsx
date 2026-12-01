@@ -83,44 +83,50 @@ export function SnapshotManager({
     initialFocusRef: closeButtonRef,
   });
 
-  const loadEntries = useCallback(async (preserveMessages = false, background = false) => {
-    const requestId = ++listRequestIdRef.current;
-    listPendingRef.current = true;
-    if (!background) setLoading(true);
-    if (!background) setError(null);
-    if (!preserveMessages) {
-      setSuccess(null);
-      setOperationWarnings([]);
-    }
-    try {
-      const result = await window.patentApi.snapshot.list();
-      if (requestId !== listRequestIdRef.current) return false;
-      if (!result.ok) {
-        setError(formatAppError(result.error));
+  const loadEntries = useCallback(
+    async (preserveMessages = false, background = false) => {
+      const requestId = ++listRequestIdRef.current;
+      listPendingRef.current = true;
+      if (!background) setLoading(true);
+      if (!background) setError(null);
+      if (!preserveMessages) {
+        setSuccess(null);
+        setOperationWarnings([]);
+      }
+      try {
+        const targetId = selectedPatentId ?? patentId;
+        const result = targetId
+          ? await window.patentApi.snapshot.list("patent", targetId)
+          : await window.patentApi.snapshot.list("patent", undefined, true);
+        if (requestId !== listRequestIdRef.current) return false;
+        if (!result.ok) {
+          setError(formatAppError(result.error));
+          return false;
+        }
+        setEntries(result.value.entries);
+        setListWarnings(result.value.warnings);
+        const patents = await window.patentApi.patents.list("active");
+        if (requestId !== listRequestIdRef.current) return false;
+        if (!patents.ok) {
+          setError(formatAppError(patents.error));
+          return false;
+        }
+        setLibraryPatents(patents.value);
+        setError(null);
+        return true;
+      } catch (caught) {
+        if (requestId !== listRequestIdRef.current) return false;
+        setError(`加载快照列表失败：${errorMessage(caught)}`);
         return false;
+      } finally {
+        if (requestId === listRequestIdRef.current) {
+          listPendingRef.current = false;
+          setLoading(false);
+        }
       }
-      setEntries(result.value.entries);
-      setListWarnings(result.value.warnings);
-      const patents = await window.patentApi.patents.list("active");
-      if (requestId !== listRequestIdRef.current) return false;
-      if (!patents.ok) {
-        setError(formatAppError(patents.error));
-        return false;
-      }
-      setLibraryPatents(patents.value);
-      setError(null);
-      return true;
-    } catch (caught) {
-      if (requestId !== listRequestIdRef.current) return false;
-      setError(`加载快照列表失败：${errorMessage(caught)}`);
-      return false;
-    } finally {
-      if (requestId === listRequestIdRef.current) {
-        listPendingRef.current = false;
-        setLoading(false);
-      }
-    }
-  }, []);
+    },
+    [selectedPatentId, patentId],
+  );
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: changing view identity cancels pending previews, even if the request callback outlives the view.
   useEffect(() => {
@@ -575,7 +581,7 @@ export function SnapshotManager({
                               flexWrap: "wrap",
                             }}
                           >
-                            {entry.status !== "damaged" ? (
+                            {entry.status !== "damaged" && entry.status !== "unchecked" ? (
                               <button
                                 type="button"
                                 aria-label={`查看 v${entry.revision} 内容预览`}
@@ -616,9 +622,9 @@ export function SnapshotManager({
                         }
                         {
                           <SpatialPresence>
-                            {!entry.deletable ? (
+                            {!entry.deletable && entry.status !== "unchecked" ? (
                               <p style={{ margin: "6px 0 0", color: "#4b5563", fontSize: 12 }}>
-                                最后一个可恢复到当前内容的有效快照，暂不可删除。完成后续修改并生成新的有效快照后，可再删除此版本。
+                                这是最后一个可用于恢复的有效快照，暂不可删除。创建新的有效快照后，可再删除此版本。
                               </p>
                             ) : null}
                           </SpatialPresence>
@@ -827,11 +833,12 @@ function sourceLabel(source: SnapshotEntry["source"]): string {
 function statusLabel(status: SnapshotEntry["status"]): string {
   if (status === "healthy") return "正常";
   if (status === "resource-missing") return "资源缺失";
+  if (status === "unchecked") return "待校验";
   return "损坏";
 }
 
 function statusColor(status: SnapshotEntry["status"]): string {
-  return status === "healthy" ? "#166534" : "#b91c1c";
+  return status === "healthy" ? "#166534" : status === "unchecked" ? "#4b5563" : "#b91c1c";
 }
 
 const overlayStyle = {

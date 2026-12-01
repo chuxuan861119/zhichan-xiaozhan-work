@@ -13,6 +13,7 @@ import { DialogCloseIcon } from "../shared/dialog-close-icon";
 import { prefersReducedMotion as isMotionReduced } from "../shared/motion-preference";
 import { FIXED_MOTION_DURATIONS } from "../shared/spatial-motion";
 import { useDialogDrag } from "../shared/use-dialog-drag";
+import { hasOptimizedTouch, isTabletInteraction, isTextEntry } from "../shared/tablet-input";
 import "../shared/standard-dialog.css";
 import type { PatentBookKind } from "../../../shared/patent/model";
 import {
@@ -48,6 +49,11 @@ const FUNCTION_RAIL_ENTRY_KEYFRAMES = [
   },
 ];
 const FUNCTION_RAIL_EXIT_RETENTION_MS = FIXED_MOTION_DURATIONS.functionRail + 20;
+
+// Portaled canvas hints/editors remain React children of the rail, but are not
+// inside its hit area. Their bubbled events must not reveal or retain the rail.
+const isRenderedInside = (event: { currentTarget: HTMLElement; target: EventTarget }) =>
+  event.target instanceof Node && event.currentTarget.contains(event.target);
 
 export function PatentGlobalFunctionRail({
   bookKind,
@@ -161,15 +167,16 @@ function ControlledPatentGlobalFunctionRail({
     return () => clearTimeout(timer);
   }, [expanded]);
   const measurementAnchorRef = useRef<HTMLSpanElement>(null);
+  const [visibleInWorkspace, setVisibleInWorkspace] = useState(true);
   useRailVisibleHeight(
     slotRef,
-    `${controller.presentation.layout}:${controller.presentation.expanded}`,
+    `${controller.presentation.layout}:${expanded && visibleInWorkspace}`,
     controller.edgeHostElement,
   );
-  const [visibleInWorkspace, setVisibleInWorkspace] = useState(true);
   const wasVisibleInWorkspace = useRef(true);
   const hoverOpenTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hoverCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const touchOpened = useRef(false);
   useFunctionRailMeasurement(measurementAnchorRef, measurementKey, () => {
     if (!expanded) return;
     const rail = slotRef.current?.querySelector<HTMLElement>(".patent-global-function-rail");
@@ -243,6 +250,7 @@ function ControlledPatentGlobalFunctionRail({
     }, 150);
   };
   const scheduleHoverClose = () => {
+    if (touchOpened.current) return;
     clearHoverOpenTimer();
     clearHoverCloseTimer();
     hoverCloseTimer.current = setTimeout(() => {
@@ -251,6 +259,7 @@ function ControlledPatentGlobalFunctionRail({
     }, 250);
   };
   const scheduleHoverCloseAfterPointerOut = (event: React.PointerEvent<HTMLElement>) => {
+    if (!isRenderedInside(event)) return;
     const nextTarget = event.relatedTarget;
     if (nextTarget instanceof Node && event.currentTarget.contains(nextTarget)) return;
     scheduleHoverClose();
@@ -261,6 +270,7 @@ function ControlledPatentGlobalFunctionRail({
     controller.setHovered(true);
   };
   const releaseInteractionAfterFocusLeaves = (event: FocusEvent<HTMLElement>) => {
+    if (!isRenderedInside(event)) return;
     const nextTarget = event.relatedTarget;
     if (nextTarget instanceof Node && event.currentTarget.contains(nextTarget)) {
       return;
@@ -268,6 +278,10 @@ function ControlledPatentGlobalFunctionRail({
     controller.setInteractionActive(false);
   };
   const collapse = () => {
+    touchOpened.current = false;
+    const active = document.activeElement;
+    if (isTabletInteraction() && isTextEntry(active) && slotRef.current?.contains(active))
+      active.blur();
     clearHoverOpenTimer();
     clearHoverCloseTimer();
     if (draggableWhenPinned && expanded) {
@@ -311,6 +325,7 @@ function ControlledPatentGlobalFunctionRail({
       }, 250);
     };
     const trackRailPointer = (event: PointerEvent) => {
+      if (event.pointerType === "touch" || touchOpened.current) return;
       const target = event.target;
       if (
         target instanceof Node &&
@@ -321,9 +336,30 @@ function ControlledPatentGlobalFunctionRail({
       }
       scheduleTrackedHoverClose();
     };
+    const dismissTouchOverlay = (event: PointerEvent) => {
+      if (!touchOpened.current || event.pointerType !== "touch") return;
+      const target = event.target;
+      if (
+        target instanceof Node &&
+        (slotRef.current?.contains(target) || edgeToggleRef.current?.contains(target))
+      )
+        return;
+      touchOpened.current = false;
+      controller.setHovered(false);
+      controller.setInteractionActive(false);
+    };
     document.addEventListener("pointermove", trackRailPointer, true);
-    return () => document.removeEventListener("pointermove", trackRailPointer, true);
-  }, [controller.presentation.expanded, controller.setHovered, visibleInWorkspace]);
+    document.addEventListener("pointerdown", dismissTouchOverlay, true);
+    return () => {
+      document.removeEventListener("pointermove", trackRailPointer, true);
+      document.removeEventListener("pointerdown", dismissTouchOverlay, true);
+    };
+  }, [
+    controller.presentation.expanded,
+    controller.setHovered,
+    controller.setInteractionActive,
+    visibleInWorkspace,
+  ]);
 
   const toggle = (
     <button
@@ -331,7 +367,16 @@ function ControlledPatentGlobalFunctionRail({
       className="patent-global-function-rail__collapsed-toggle"
       aria-label="展开功能栏"
       aria-expanded={expanded}
-      onClick={keepHoverOpen}
+      onPointerEnter={(event) => {
+        if (event.pointerType !== "touch") scheduleHoverOpen();
+      }}
+      onPointerLeave={(event) => {
+        if (event.pointerType !== "touch") scheduleHoverClose();
+      }}
+      onClick={() => {
+        touchOpened.current = isTabletInteraction();
+        keepHoverOpen();
+      }}
     >
       <span aria-hidden="true">‹</span>
       <span>功能栏</span>
@@ -383,8 +428,12 @@ function ControlledPatentGlobalFunctionRail({
       data-reason={controller.presentation.reason}
       hidden={!visibleInWorkspace}
       inert={!visibleInWorkspace}
-      onPointerEnter={scheduleHoverOpen}
-      onPointerLeave={scheduleHoverClose}
+      onPointerEnter={(event) => {
+        if (isRenderedInside(event)) scheduleHoverOpen();
+      }}
+      onPointerLeave={(event) => {
+        if (isRenderedInside(event)) scheduleHoverClose();
+      }}
       onPointerOut={scheduleHoverCloseAfterPointerOut}
     >
       {!edgeToggle && (!expanded || showHeaderActions) ? toggle : null}
@@ -424,11 +473,23 @@ function ControlledPatentGlobalFunctionRail({
         aria-hidden={!expanded}
         aria-label={`${title}全局功能栏`}
         data-book-kind={bookKind}
-        onPointerEnter={keepHoverOpen}
-        onPointerLeave={scheduleHoverClose}
-        onFocusCapture={() => controller.setInteractionActive(true)}
+        onPointerEnter={(event) => {
+          if (event.pointerType !== "touch" && isRenderedInside(event)) keepHoverOpen();
+        }}
+        onPointerLeave={(event) => {
+          if (event.pointerType !== "touch" && isRenderedInside(event)) scheduleHoverClose();
+        }}
+        onFocusCapture={(event) => {
+          if (isRenderedInside(event)) controller.setInteractionActive(true);
+        }}
         onBlurCapture={releaseInteractionAfterFocusLeaves}
-        onPointerDownCapture={draggableWhenPinned ? drag.onPointerDownCapture : undefined}
+        onPointerDownCapture={(event) => {
+          if (hasOptimizedTouch() && event.pointerType === "touch" && isRenderedInside(event)) {
+            touchOpened.current = true;
+            keepHoverOpen();
+          }
+          if (draggableWhenPinned) drag.onPointerDownCapture();
+        }}
         onClickCapture={draggableWhenPinned ? drag.onClickCapture : undefined}
       >
         {showHeaderActions || headerContent ? (
@@ -503,9 +564,7 @@ function ControlledPatentGlobalFunctionRail({
         className="patent-function-rail-measurement-anchor"
         aria-hidden="true"
       />
-      {controller.presentation.layout === "overlay" &&
-      !dualColumn &&
-      controller.edgeHostElement
+      {controller.presentation.layout === "overlay" && !dualColumn && controller.edgeHostElement
         ? createPortal(slot, controller.edgeHostElement)
         : slot}
     </>

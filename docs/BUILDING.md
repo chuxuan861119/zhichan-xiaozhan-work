@@ -1,6 +1,6 @@
-# 2.2.0 源码构建
+# 2.2.1 源码构建
 
-本指南适用于 GitHub 的 2.2.0 源码发行。另见[发行说明](releases/2.2.0-open-source.md)和[官网使用手册](official-user-guide.md)。
+本指南适用于 GitHub 的 2.2.1 源码发行。另见[发行说明](releases/2.2.1-open-source.md)和[官网使用手册](official-user-guide.md)。
 
 ## Windows 开发环境
 
@@ -16,7 +16,7 @@
 ```powershell
 git clone https://github.com/chuxuan861119/zhichan-xiaozhan-work.git
 cd zhichan-xiaozhan-work
-git checkout v2.2.0
+git checkout v2.2.1
 npm ci
 npm ci --prefix vendor/klecks
 node node_modules/electron/install.js
@@ -57,6 +57,10 @@ typecheck 与完整 CAD 测试需要先准备 CAD WASM。dev 还会核验本工�
 
 `npm run build:app` 生成主进程、预加载脚本、界面和 CLI，并在 `out/design-editor` 生成小栈修图页面与许可证。`npm run build:design-editor` 可单独构建修图页面。开发启动会使用本机数据目录，建议通过测试数据和独立用户数据目录进行验收，勿直接操作正式业务文稿。
 
+## 单独开发小栈修图
+
+完成根目录和 `vendor/klecks` 的依赖安装后，运行 `npm run dev:retouch` 启动独立修图开发实例。Windows 独立构建入口为 `npm run dist:retouch:win`。
+
 ## 安装包与发行渠道
 
 仓库保留了基线的 dist:win、dist:mac 等发行脚本。它们包含原官方发行的组件审计、签名和源码分发校验，不等同于通用的一键发布流程。
@@ -80,4 +84,4 @@ typecheck 与完整 CAD 测试需要先准备 CAD WASM。dev 还会核验本工�
 - macOS：阅读 [对应构建说明](changes/macos-migration/build-and-acceptance.md)。原生依赖与目标架构、签名、系统权限需在 macOS 上验证，不能通过 Windows 构建代替。
 - HarmonyOS：阅读 [平台说明](../platforms/harmony/README.md)，使用相应工具链与设备完成验证。官方签名材料不在仓库中。
 
-2.2.0 的核验范围见[本次发行说明](releases/2.2.0-open-source.md)。历史构建记录见 [1.1.8 发行记录](releases/1.1.8-open-source.md)。`npm run verify:source-release` 用于核验历史 1.1.8 快照，请在 `v1.1.8` 标签运行。
+2.2.1 的核验范围见[本次发行说明](releases/2.2.1-open-source.md)。历史构建记录见 [1.1.8 发行记录](releases/1.1.8-open-source.md)。`npm run verify:source-release` 用于核验历史 1.1.8 快照，请在 `v1.1.8` 标签运行。

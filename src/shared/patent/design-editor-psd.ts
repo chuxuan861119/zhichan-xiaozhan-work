@@ -103,7 +103,7 @@ export function validateEditorPsdLayout(
     const extraEnd = section(infoEnd);
     if (extraEnd - p > 16384) fail();
     const maskEnd = section(extraEnd),
-      expected = masks?.[count - 1 - layer];
+      expected = masks?.[layer];
     if (maskEnd !== p) {
       if (!expected) throw new Error("工程包含未声明的蒙版通道。");
       if (maskEnd - p < 18 || maskEnd - p > 20 || !ids.has(-2)) fail();

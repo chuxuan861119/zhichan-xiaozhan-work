@@ -3,8 +3,48 @@ import { CadSvgPreviewClient } from "./cad-svg-preview-client";
 import type { PreviewGeometry } from "./fixed-line-preview";
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+});
+
+test("a silent preview worker releases queued renders and falls back to the SVG source", async () => {
+  vi.useFakeTimers();
+  const terminate = vi.fn();
+  vi.stubGlobal(
+    "Worker",
+    class {
+      postMessage() {}
+      terminate = terminate;
+    },
+  );
+  const client = new CadSvgPreviewClient();
+  const bytes = new TextEncoder().encode(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 80"><path d="M0 0L100 80"/></svg>',
+  );
+  const size = { width: 100, height: 80 };
+  const geometry = {
+    ...size,
+    zoom: 1,
+    scale: 1,
+    offsetX: 0,
+    offsetY: 0,
+    visible: { x: 0, y: 0, ...size },
+  };
+  try {
+    const ready = Promise.all([
+      client.prepare(bytes, size),
+      client.render(bytes, size, geometry, false, 1),
+      client.render(bytes, size, geometry, false, 1),
+    ]);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(terminate).toHaveBeenCalledOnce();
+    const [, first, second] = await ready;
+    expect(ArrayBuffer.isView(first)).toBe(true);
+    expect(second).toEqual(first);
+  } finally {
+    client.dispose();
+  }
 });
 
 test("CAD SVG preparation and viewport generation run through a worker", async () => {

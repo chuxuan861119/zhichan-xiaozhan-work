@@ -1,7 +1,11 @@
 import { createKlecksClipboardClient } from "./klecks-clipboard-port";
 import type { KlecksPortIdentity, PortCode } from "./klecks-command-port";
 import { createKlecksDocumentClient } from "./klecks-document-port";
-import { isKlecksDroppedImages, type KlecksDroppedImage } from "./klecks-file-drop-port";
+import {
+  isKlecksDroppedImages,
+  isKlecksDropTarget,
+  type KlecksDroppedImage,
+} from "./klecks-file-drop-port";
 import type { KlecksKeyboardCommand } from "./klecks-keyboard";
 import type { KlecksClipboardAction } from "./klecks-native-clipboard";
 import { createKlecksProjectClient } from "./klecks-project-port";
@@ -13,7 +17,7 @@ export type KlecksFrameClient = {
   isActive?(): boolean;
   canvasOverlayHost?: HTMLElement;
   onFilesDropped?(
-    listener: (files: KlecksDroppedImage[]) => void,
+    listener: (files: KlecksDroppedImage[], target: KlecksPortIdentity) => void,
     error: (message: string) => void,
   ): () => void;
   onClipboardRequested?(
@@ -71,7 +75,7 @@ export async function connectKlecksFrame(
   const clipboard = createKlecksClipboardClient(port, timeoutMs);
   const saveListeners = new Set<(identity: KlecksPortIdentity) => void>();
   const dropListeners = new Set<{
-    files(files: KlecksDroppedImage[]): void;
+    files(files: KlecksDroppedImage[], target: KlecksPortIdentity): void;
     error(message: string): void;
   }>();
   let dropSequence = 0;
@@ -185,15 +189,19 @@ export async function connectKlecksFrame(
       ) {
         const payload = data as Record<string, unknown>;
         if (
-          Object.keys(payload).length !== 4 ||
+          Object.keys(payload).length !== (payload.type === "klecks:files-dropped" ? 5 : 4) ||
           payload.version !== 1 ||
           !Number.isSafeInteger(payload.sequence) ||
           (payload.sequence as number) <= dropSequence
         )
           return;
-        if (payload.type === "klecks:files-dropped" && isKlecksDroppedImages(payload.files)) {
+        if (
+          payload.type === "klecks:files-dropped" &&
+          isKlecksDroppedImages(payload.files) &&
+          isKlecksDropTarget(payload.target)
+        ) {
           dropSequence = payload.sequence as number;
-          for (const listener of dropListeners) listener.files(payload.files);
+          for (const listener of dropListeners) listener.files(payload.files, payload.target);
         } else if (
           payload.type === "klecks:files-dropped-error" &&
           typeof payload.message === "string" &&

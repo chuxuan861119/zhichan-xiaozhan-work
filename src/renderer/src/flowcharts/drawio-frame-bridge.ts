@@ -8,6 +8,7 @@ import {
 } from "../../../shared/flowcharts/bridge.js";
 import { FLOWCHART_MAX_FRAME_MESSAGE_BYTES } from "../../../shared/flowcharts/limits.js";
 import { prefersReducedMotion, subscribeMotionPreference } from "../shared/motion-preference";
+import { isTabletLayout } from "../shared/tablet-input";
 
 export const DRAWIO_FRAME_ORIGIN = "patent-diagram://editor";
 export type DrawioBridgeErrorCode =
@@ -59,6 +60,20 @@ export class DrawioFrameBridge {
   private disposed = false;
   private readonly unsubscribeMotion: () => void;
   private sequence = 0;
+  private deviceProfile?: string;
+  private readDeviceProfile() {
+    return {
+      ...(isTabletLayout() ? { deviceForm: "tablet" as const } : {}),
+      ...(document.documentElement.dataset.touchOptimized === "true"
+        ? { touchOptimized: true }
+        : {}),
+    };
+  }
+  private readonly refreshDeviceProfile = () => {
+    if (this.deviceProfile === undefined) return;
+    const profile = this.readDeviceProfile();
+    if (this.deviceProfile !== JSON.stringify(profile)) this.sendDeviceProfile(profile);
+  };
   private readonly timeoutMs: number;
   private readonly receive = (event: MessageEvent<unknown>) => this.onMessage(event);
   constructor(
@@ -66,8 +81,9 @@ export class DrawioFrameBridge {
     private readonly context: Context,
     options: { timeoutMs?: number } = {},
   ) {
-    this.timeoutMs = options.timeoutMs ?? 15_000;
+    this.timeoutMs = options.timeoutMs ?? 30_000;
     window.addEventListener("message", this.receive);
+    window.addEventListener("workbench-tablet-metrics", this.refreshDeviceProfile);
     this.unsubscribeMotion = subscribeMotionPreference(() => {
       this.send("motion-preference", { reducedMotion: prefersReducedMotion() });
     });
@@ -79,8 +95,16 @@ export class DrawioFrameBridge {
     this.send("activate-session", { source });
   }
   configure(): void {
-    this.send("configure", { locale: "zh_CN", policy: OFFLINE_EDITOR_POLICY });
+    this.sendDeviceProfile(this.readDeviceProfile());
     this.send("motion-preference", { reducedMotion: prefersReducedMotion() });
+  }
+  private sendDeviceProfile(profile: ReturnType<DrawioFrameBridge["readDeviceProfile"]>): void {
+    this.deviceProfile = JSON.stringify(profile);
+    this.send("configure", {
+      locale: "zh_CN",
+      policy: OFFLINE_EDITOR_POLICY,
+      ...profile,
+    });
   }
   setPage(pageId: string): void {
     this.send("set-page", { pageId });
@@ -110,12 +134,16 @@ export class DrawioFrameBridge {
     this.iframe.contentWindow.postMessage(parsed.data, DRAWIO_FRAME_ORIGIN);
   }
   requestSave(finishEditing = true, preserveEditing = false): Promise<string> {
-    return this.request("request-save", { finishEditing, ...(preserveEditing ? { preserveEditing } : {}) });
+    return this.request("request-save", {
+      finishEditing,
+      ...(preserveEditing ? { preserveEditing } : {}),
+    });
   }
   requestExport(request: DrawioExportRequest): Promise<string> {
     return this.request("request-export", request);
   }
   dispose(): void {
+    window.removeEventListener("workbench-tablet-metrics", this.refreshDeviceProfile);
     if (this.disposed) return;
     this.disposed = true;
     this.unsubscribeMotion();

@@ -11,6 +11,9 @@ import "./app-dialog.css";
 type DialogRequest = {
   kind: "alert" | "confirm" | "prompt";
   message: string;
+  title?: string;
+  confirmLabel?: string;
+  cancelLabel?: string;
   initialValue?: string;
   resolve(value: string | boolean | null): void;
 };
@@ -43,7 +46,7 @@ function AppDialog({
   return (
     <StandardDialog
       open
-      title={isAlert ? "提示" : isPrompt ? "修改名称" : "请确认"}
+      title={request.title ?? (isAlert ? "提示" : isPrompt ? "修改名称" : "请确认")}
       size="s"
       onCancel={cancel}
       initialFocusRef={isPrompt ? inputRef : cancelRef}
@@ -51,7 +54,7 @@ function AppDialog({
         <>
           {!isAlert && (
             <button ref={cancelRef} type="button" onClick={cancel}>
-              取消
+              {request.cancelLabel ?? "取消"}
             </button>
           )}
           <button
@@ -60,7 +63,7 @@ function AppDialog({
             type="button"
             onClick={accept}
           >
-            {isAlert ? "知道了" : "确定"}
+            {request.confirmLabel ?? (isAlert ? "知道了" : "确定")}
           </button>
         </>
       }
@@ -145,12 +148,16 @@ export function showAppAlert(message: string): void {
   });
 }
 
-export function confirmAppAction(message: string): Promise<boolean> {
+export function confirmAppAction(
+  message: string,
+  labels?: { title?: string; confirmLabel?: string; cancelLabel?: string },
+): Promise<boolean> {
   // Concurrent requests must not share an affirmative result and execute twice.
   if (active) return Promise.resolve(false);
   return new Promise((resolve) =>
     openDialog({
       kind: "confirm",
+      ...labels,
       message,
       resolve: (value) => resolve(value === true),
     }),

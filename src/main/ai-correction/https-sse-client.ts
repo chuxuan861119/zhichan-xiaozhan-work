@@ -5,6 +5,8 @@ import { AiRequestError, aiHttpError } from "./https-json-client.js";
 
 const MAX_RESPONSE_BYTES = 32 * 1024 * 1024;
 const MAX_EVENT_BYTES = 1024 * 1024;
+const MAX_CONNECT_MS = 90_000;
+const MAX_SILENCE_MS = 90_000;
 
 export type SseResolvedEndpoint = { hostname: string; addresses: string[] };
 export type SseTransportInput = {
@@ -27,6 +29,7 @@ export type PostSse = (
   request: {
     authorization: string;
     timeoutMs: number;
+    requireProgress?: boolean;
     signal: AbortSignal;
     body: Record<string, unknown>;
   },
@@ -145,10 +148,17 @@ export function createHttpsSseClient({
     if (request.signal.aborted) abortFromCaller();
     else request.signal.addEventListener("abort", abortFromCaller, { once: true });
     let deadline: ReturnType<typeof setTimeout> | undefined;
+    let inactivityDeadline: ReturnType<typeof setTimeout> | undefined;
+    const armInactivityDeadline = (ms: number, message: string) => {
+      clearTimeout(inactivityDeadline);
+      if (request.requireProgress && request.timeoutMs > ms) {
+        inactivityDeadline = setTimeout(() => controller.abort(new AiRequestError(message)), ms);
+      }
+    };
     const duration =
       request.timeoutMs >= 60_000
-        ? `${request.timeoutMs / 60_000} 分钟`
-        : `${request.timeoutMs / 1000} 秒`;
+        ? `${Math.ceil(request.timeoutMs / 60_000)} 分钟`
+        : `${Math.ceil(request.timeoutMs / 1000)} 秒`;
     const timeoutMessage = `AI 本次请求已超过 ${duration}，请缩短任务或稍后重试。`;
     let rejectOnAbort: (() => void) | undefined;
     try {
@@ -162,27 +172,47 @@ export function createHttpsSseClient({
         timedOut = true;
         controller.abort(new AiRequestError(timeoutMessage));
       }, request.timeoutMs);
+      armInactivityDeadline(MAX_CONNECT_MS, "连接 AI 服务超时，未收到响应，请检查网络后重试。");
       const endpoint = await Promise.race([resolveEndpoint(targetUrl), aborted]);
       controller.signal.throwIfAborted();
-      const response = await transport({
-        url: targetUrl,
-        ...endpoint,
-        authorization: request.authorization,
-        signal: controller.signal,
-        body: JSON.stringify(request.body),
-      });
+      const response = await Promise.race([
+        transport({
+          url: targetUrl,
+          ...endpoint,
+          authorization: request.authorization,
+          signal: controller.signal,
+          body: JSON.stringify(request.body),
+        }),
+        aborted,
+      ]);
+      const awaitOutput = () =>
+        armInactivityDeadline(MAX_SILENCE_MS, "长时间未收到 AI 输出，请检查网络或稍后重试。");
+      awaitOutput();
       if (response.statusCode < 200 || response.statusCode >= 300) {
         let body = "";
         if ([400, 413, 422].includes(response.statusCode)) {
-          for await (const chunk of response.body) {
-            body += chunk.toString("utf8");
-            if (Buffer.byteLength(body, "utf8") >= 16_384) break;
-          }
+          await Promise.race([
+            (async () => {
+              for await (const chunk of response.body) {
+                body += chunk.toString("utf8");
+                if (Buffer.byteLength(body, "utf8") >= 16_384) break;
+              }
+            })(),
+            aborted,
+          ]);
         }
         throw aiHttpError(response.statusCode, body);
       }
-      await readEventStream(response, onData);
+      await Promise.race([
+        readEventStream(response, (data) => {
+          controller.signal.throwIfAborted();
+          onData(data);
+          awaitOutput();
+        }),
+        aborted,
+      ]);
     } catch (error) {
+      if (!controller.signal.aborted) controller.abort(error);
       if (timedOut) throw new AiRequestError(timeoutMessage);
       if (request.signal.aborted) {
         throw request.signal.reason instanceof Error ? request.signal.reason : error;
@@ -190,6 +220,7 @@ export function createHttpsSseClient({
       throw error instanceof Error ? error : new AiRequestError();
     } finally {
       if (deadline) clearTimeout(deadline);
+      clearTimeout(inactivityDeadline);
       if (rejectOnAbort) controller.signal.removeEventListener("abort", rejectOnAbort);
       request.signal.removeEventListener("abort", abortFromCaller);
     }

@@ -318,12 +318,12 @@
   }
 }
 
-:root[data-device-form="tablet"] .window-shell.is-library-active:has(.library-shell) {
+:root:is([data-device-form="tablet"], [data-touch-optimized="true"])
+  .window-shell.is-library-active:has(.library-shell) {
   .patent-tablet-card-title {
     display: -webkit-box;
     width: 100%;
     min-width: 0;
-    min-height: 32px;
     padding: 0;
     border: 0;
     background: transparent;
@@ -339,6 +339,11 @@
     outline: 2px solid #93bfff;
     outline-offset: 2px;
     border-radius: 4px;
+  }
+}
+:root[data-device-form="tablet"] .window-shell.is-library-active:has(.library-shell) {
+  .patent-tablet-card-title {
+    min-height: 32px;
   }
   .patent-library-month-cards[data-view-mode="double"] {
     gap: 10px;

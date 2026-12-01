@@ -1,7 +1,11 @@
 import { describe, expect, test } from "vitest";
 import { createBlankPatent } from "../../patent/defaults.js";
 import { runPatentInspection } from "../engine.js";
-import { DRAWING_RULE_IDS, structuredDrawingRules } from "./drawings.js";
+import {
+  DRAWING_RULE_IDS,
+  drawingDisabledReferenceRule,
+  structuredDrawingRules,
+} from "./drawings.js";
 
 const ID = (suffix: number) => `00000000-0000-4000-8000-${suffix.toString().padStart(12, "0")}`;
 
@@ -36,6 +40,19 @@ function patentWithDrawingText(bodyText: string, explanations: readonly string[]
 }
 
 describe("structured drawing consistency rules", () => {
+  test("does not join a flowchart word and a number in different paragraphs", () => {
+    const patent = patentWithDrawingText("", []);
+    patent.drawingBooksEnabled = false;
+    patent.figures = [];
+    const description = patent.books.find((book) => book.kind === "description")!;
+    description.document.content = [
+      paragraph(ID(301), "读取流程图"),
+      paragraph(ID(302), "2. 输出结果。"),
+    ];
+    const before = structuredClone(patent);
+    expect(runPatentInspection(patent, [drawingDisabledReferenceRule]).issues).toEqual([]);
+    expect(patent).toEqual(before);
+  });
   test("publishes the stable drawing rule ids", () => {
     expect(DRAWING_RULE_IDS).toEqual([
       "core.drawings.missing-figure",

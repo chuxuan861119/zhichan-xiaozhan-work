@@ -89,3 +89,16 @@ test("tablet window bridge validates native geometry and reports rejected focus 
   response = '{"available":true,"focusMode":false,"topInsetPx":-1,"bottomInsetPx":0}';
   await expect(system.readTabletWindow()).rejects.toThrow();
 });
+
+test("reads only a supported physical Harmony device category", async () => {
+  const call = vi.fn((_name: string, _type: string, args: unknown[]) =>
+    (args[0] as (value: string) => void)(value));
+  let value = "tablet";
+  const system = createHarmonySystem({ callArkTSFunction: call });
+  expect(await system.readUsageDeviceForm()).toBe("tablet");
+  expect(call).toHaveBeenCalledWith("Workbench.ReadUsageDeviceForm", "void", [expect.any(Function)]);
+  value = "desktop";
+  expect(await system.readUsageDeviceForm()).toBe("desktop");
+  value = "unknown";
+  expect(await system.readUsageDeviceForm()).toBeUndefined();
+});

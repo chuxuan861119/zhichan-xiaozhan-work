@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import type { PatentApi } from "../../../../shared/ipc/contract";
 import { CorrectionUnsavedDialog } from "./correction-unsaved-dialog";
 import type { KlecksCaseDocuments } from "./klecks-case-documents";
+import type { KlecksPortIdentity } from "./klecks-command-port";
+import { canReadKlecksDrop, KLECKS_DROP_LIMIT_MESSAGE } from "./klecks-file-drop-port";
 import type { KlecksFrameClient } from "./klecks-frame-client";
 import {
   TemporaryExportDialog,
@@ -10,6 +13,16 @@ import {
 } from "./klecks-temporary-dialogs";
 import { exportKlecksTemporaryPsd, exportKlecksTemporaryRaster } from "./klecks-temporary-export";
 import { TemporaryImageRevisions } from "./klecks-temporary-revisions";
+
+type ImportFile = { name: string; size: number; read(): Promise<Uint8Array<ArrayBuffer>> };
+// An undefined target opens each file in a tab. Null starts an empty canvas with the first file.
+type ImportBatch = { files: ImportFile[]; target: KlecksPortIdentity | null | undefined };
+const localFiles = (files: readonly File[]): ImportFile[] =>
+  files.map((file) => ({
+    name: file.name,
+    size: file.size,
+    read: async () => new Uint8Array(await file.arrayBuffer()),
+  }));
 
 type CloseChoice = "export" | "discard" | "cancel";
 type Dialog =
@@ -33,6 +46,7 @@ export function useKlecksTemporaryImages(
   controller: KlecksCaseDocuments | null,
   frame: KlecksFrameClient | null,
   ensureStarted: () => void,
+  standaloneApi?: PatentApi["imageEditor"],
 ) {
   const input = useRef<HTMLInputElement>(null);
   const revisions = useRef(new TemporaryImageRevisions());
@@ -42,7 +56,7 @@ export function useKlecksTemporaryImages(
     [busy, setBusy] = useState(false);
   const busyRef = useRef(false),
     alive = useRef(true),
-    files = useRef<File[]>([]);
+    imports = useRef<ImportBatch[]>([]);
   const [batchActive, setBatchActive] = useState(false),
     [batchCancelRequested, setBatchCancelRequested] = useState(false);
   const batchCancel = useRef(false);
@@ -54,7 +68,8 @@ export function useKlecksTemporaryImages(
     exportOne: async (_id: string): Promise<boolean> => false,
     closeAll: async (): Promise<boolean> => false,
   });
-  const importRef = useRef<(files: readonly File[]) => void>(() => {});
+  const importRef = useRef<(batch: ImportBatch) => void>(() => {});
+  const imageApi = standaloneApi ?? window.patentApi?.imageEditor;
   const present = useCallback((entry: Dialog) => {
     dialogRef.current = entry;
     setDialog(entry);
@@ -75,7 +90,7 @@ export function useKlecksTemporaryImages(
       dialogRef.current = null;
       if (entry?.kind === "close") entry.resolve("cancel");
       else entry?.resolve(null);
-      files.current = [];
+      imports.current = [];
     };
   }, []);
   useEffect(() => {
@@ -90,10 +105,15 @@ export function useKlecksTemporaryImages(
   useEffect(
     () =>
       frame?.onFilesDropped?.(
-        (dropped) =>
-          importRef.current(
-            dropped.map((item) => new File([Uint8Array.from(item.bytes).buffer], item.name)),
-          ),
+        (dropped, target) =>
+          importRef.current({
+            target,
+            files: dropped.map(({ name, bytes }) => ({
+              name,
+              size: bytes.byteLength,
+              read: async () => bytes,
+            })),
+          }),
         (text) => setMessage(text),
       ),
     [frame],
@@ -106,87 +126,168 @@ export function useKlecksTemporaryImages(
     });
   }, [controller]);
 
-  const importFiles = (incoming: readonly File[]) => {
-    if (!incoming.length) return;
-    const available =
-      16 - (current.current.controller?.temporaryDocuments().length ?? 0) - files.current.length;
-    if (incoming.length > available) {
+  const enqueue = (batch: ImportBatch) => {
+    if (!batch.files.length) return;
+    const newTabs = (item: ImportBatch) =>
+      item.target === undefined ? item.files.length : item.target === null ? 1 : 0;
+    const queuedTabs = imports.current.reduce((count, item) => count + newTabs(item), 0);
+    if (
+      queuedTabs + newTabs(batch) + (current.current.controller?.temporaryDocuments().length ?? 0) >
+      16
+    ) {
       setMessage("最多同时打开16张临时图片，请先关闭部分图片。");
       return;
     }
-    files.current.push(...incoming);
+    if (batch.target !== undefined && imports.current.some((item) => item.target !== undefined)) {
+      setMessage("正在处理拖入的图片，请稍后重试。");
+      return;
+    }
+    imports.current.push(batch);
     current.current.ensureStarted();
     queueChanged((value) => value + 1);
   };
-  importRef.current = importFiles;
+  importRef.current = enqueue;
+  const dropFiles = (files: readonly File[], destination: "tabs" | "canvas") => {
+    if (!canReadKlecksDrop(files)) {
+      setMessage(KLECKS_DROP_LIMIT_MESSAGE);
+      return;
+    }
+    enqueue({
+      files: localFiles(files),
+      target:
+        destination === "canvas"
+          ? (current.current.frame?.state.snapshot()?.identity ?? null)
+          : undefined,
+    });
+  };
   // biome-ignore lint/correctness/useExhaustiveDependencies: Appending to the mutable import queue explicitly wakes the drain.
   useEffect(() => {
-    if (!controller || !frame || busyRef.current || !files.current.length) return;
+    if (!controller || !frame || busyRef.current || !imports.current.length) return;
     const selectedController = controller;
+    const stillAttached = () =>
+      alive.current &&
+      current.current.controller === selectedController &&
+      current.current.frame === frame &&
+      (frame.isActive?.() ?? true);
+    const assertTarget = (target: KlecksPortIdentity | null | undefined) => {
+      const editing = frame.state.snapshot();
+      if (
+        !stillAttached() ||
+        (target &&
+          (editing?.identity?.sessionId !== target.sessionId ||
+            editing.identity.viewId !== target.viewId ||
+            editing.identity.generation !== target.generation ||
+            !controller.isCurrent(target)))
+      )
+        throw new Error("拖入时的画布已切换，请在目标画布重新拖入。");
+      if (editing?.pending || editing?.locked) throw new Error("请先完成当前图片操作再导入。");
+      return editing;
+    };
+    const paste = async (
+      target: KlecksPortIdentity,
+      name: string,
+      bytes: Uint8Array<ArrayBuffer>,
+      width: number,
+      height: number,
+    ) => {
+      const editing = assertTarget(target);
+      if (!editing || !frame.clipboard) throw new Error("图片编辑器尚未准备好接收图层。");
+      if (
+        !(await frame.clipboard.paste(
+          target,
+          editing.checkpointRevision,
+          { bytes, width, height },
+          name,
+        ))
+      )
+        throw new Error("图层未放入画布，请在目标画布重新拖入。");
+    };
     busyRef.current = true;
     setBusy(true);
     setMessage(null);
     void (async () => {
       const errors: string[] = [];
-      while (
-        alive.current &&
-        current.current.controller === selectedController &&
-        files.current.length
-      ) {
-        const file = files.current.shift()!;
-        try {
-          const editing = frame.state.snapshot();
-          if (editing?.pending || editing?.locked) throw new Error("请先完成当前图片操作再导入。");
-          if (!file.size || file.size > 50 * 1024 ** 2) throw new Error("图片为空或超过50 MiB。");
-          const api = window.patentApi.imageEditor;
-          if (!api) throw new Error("当前实例尚未加载新的导入接口，请保存后重新启动实例。");
-          const bytes = new Uint8Array(await file.arrayBuffer());
-          if (bytes[0] === 0x38 && bytes[1] === 0x42 && bytes[2] === 0x50 && bytes[3] === 0x53) {
-            if (!api.decodePsd) throw new Error("当前实例尚未加载PSD接口，请保存后重新启动。");
-            const project = await api.decodePsd({ bytes });
-            if (!project.ok) throw project.error;
-            if (!alive.current || current.current.controller !== selectedController) break;
-            await selectedController.addTemporaryProject(file.name.slice(0, 200) || "image.psd", {
-              metadata: project.value.metadata,
-              psd: project.value.psd,
-              backings: project.value.backings,
-            });
-            continue;
+      let opened = false;
+      while (stillAttached()) {
+        const batch = imports.current.shift();
+        if (!batch) break;
+        let target = batch.target;
+        for (const file of batch.files) {
+          if (!stillAttached()) break;
+          try {
+            assertTarget(target);
+            if (!file.size || file.size > 50 * 1024 ** 2) throw new Error("图片为空或超过50 MiB。");
+            const api = imageApi;
+            if (!api) throw new Error("当前实例尚未加载导入接口，请保存后重新启动实例。");
+            const bytes = await file.read();
+            const name = file.name.trim().slice(0, 200) || "图片";
+            let id: string | undefined;
+            if (bytes[0] === 0x38 && bytes[1] === 0x42 && bytes[2] === 0x50 && bytes[3] === 0x53) {
+              if (!api.decodePsd) throw new Error("当前实例尚未加载PSD接口，请保存后重新启动。");
+              const project = await api.decodePsd({ bytes });
+              if (!project.ok) throw project.error;
+              assertTarget(target);
+              const { composite, metadata, psd, backings } = project.value;
+              if (target) {
+                if (!composite) throw new Error("无法提取PSD的合成图层。");
+                await paste(target, name, composite, metadata.size.width, metadata.size.height);
+              } else {
+                id = await controller.addTemporaryProject(name, { metadata, psd, backings });
+              }
+            } else {
+              let decoded = await api.decodeRaster({ bytes });
+              if (!decoded.ok) throw decoded.error;
+              assertTarget(target);
+              if (decoded.value.pageCount > 1) {
+                const count = decoded.value.pageCount;
+                const page = await new Promise<number | null>((resolve) =>
+                  present({ kind: "frame", name, count, resolve }),
+                );
+                if (page === null) continue;
+                assertTarget(target);
+                if (page !== 0) decoded = await api.decodeRaster({ bytes, page });
+                if (!decoded.ok) throw decoded.error;
+              }
+              assertTarget(target);
+              const { bytes: raster, widthPx, heightPx } = decoded.value;
+              if (target) await paste(target, name, raster, widthPx, heightPx);
+              else
+                id = await controller.addTemporaryRaster(name, {
+                  ...decoded.value,
+                  initialLayerKind: "regular",
+                });
+            }
+            if (id) {
+              opened = true;
+              if (target === null) {
+                const openedTarget = controller.identity(id);
+                if (!openedTarget) break;
+                target = openedTarget;
+              }
+            }
+          } catch (error) {
+            errors.push(`${file.name}：${errorText(error)}`);
           }
-          let decoded = await api.decodeRaster({ bytes });
-          if (!decoded.ok) throw decoded.error;
-          if (decoded.value.pageCount > 1) {
-            const count = decoded.value.pageCount;
-            const page = await new Promise<number | null>((resolve) =>
-              present({ kind: "frame", name: file.name, count, resolve }),
-            );
-            if (page === null) continue;
-            if (page !== 0) decoded = await api.decodeRaster({ bytes, page });
-            if (!decoded.ok) throw decoded.error;
-          }
-          if (!alive.current || current.current.controller !== selectedController) break;
-          await selectedController.addTemporaryRaster(file.name.slice(0, 200) || "image", {
-            ...decoded.value,
-            initialLayerKind: "regular",
-          });
-        } catch (error) {
-          errors.push(`${file.name}：${errorText(error)}`);
         }
       }
       if (alive.current)
         setMessage(
           errors.length
             ? errors.join("；")
-            : "已作为临时图片打开，不会自动保存到专利。请通过导出保留修改。",
+            : opened && !standaloneApi
+              ? "已作为临时图片打开，不会自动保存到专利。请通过导出保留修改。"
+              : null,
         );
     })().finally(() => {
       busyRef.current = false;
       if (alive.current) {
         setBusy(false);
+        // An inactive shared case must not replay queued drops after switching back.
+        if (!stillAttached()) imports.current = [];
         queueChanged((value) => value + 1);
       }
     });
-  }, [controller, frame, queueVersion, present]);
+  }, [controller, frame, queueVersion, present, imageApi, standaloneApi]);
 
   const exportOne = async (id: string): Promise<boolean> => {
     if (busyRef.current) {
@@ -194,7 +295,7 @@ export function useKlecksTemporaryImages(
       return false;
     }
     const { controller: owner, frame: editor } = current.current;
-    const api = window.patentApi.imageEditor;
+    const api = imageApi;
     if (!owner || !editor || !api) {
       setMessage("当前实例尚未加载导出接口，请保存后重新启动实例。");
       return false;
@@ -233,7 +334,7 @@ export function useKlecksTemporaryImages(
       revisions.current.exported(id, revision, options.format === "psd" ? "psd" : "raster");
       redraw((value) => value + 1);
       setMessage(
-        `已导出：${result.outputPath}。${options.format === "psd" ? "PSD保留基础栅格图层，不包含操作历史和选区。" : "平面图片不保留图层。"}`,
+        `已导出：${result.outputPath}。${options.format === "psd" ? "PSD保留基础栅格图层和图层蒙版，不包含操作历史和选区。" : "平面图片不保留图层。"}`,
       );
       return true;
     } catch (error) {
@@ -252,7 +353,7 @@ export function useKlecksTemporaryImages(
   const exportSet = async (ids: readonly string[]): Promise<boolean> => {
     if (busyRef.current || !ids.length) return false;
     const { controller: owner, frame: editor } = current.current,
-      api = window.patentApi.imageEditor;
+      api = imageApi;
     if (!owner || !editor || !api?.beginBatch) {
       setMessage("当前实例尚未加载批量导出接口，请保存后重新启动。");
       return false;
@@ -281,7 +382,7 @@ export function useKlecksTemporaryImages(
           kind: "export",
           batch: true,
           layered: selected.some((item) => revisions.current.isLayered(item.viewId)),
-          name: `${selected.length} 张临时图片`,
+          name: `${selected.length} 张${standaloneApi ? "" : "临时"}图片`,
           size: basis,
           resolve,
         }),
@@ -429,7 +530,7 @@ export function useKlecksTemporaryImages(
     }
   };
   const closeAll = async (): Promise<boolean> => {
-    if (busyRef.current || files.current.length || dialogRef.current) {
+    if (busyRef.current || imports.current.length || dialogRef.current) {
       setMessage("请先完成或取消当前图片处理。");
       return false;
     }
@@ -462,9 +563,10 @@ export function useKlecksTemporaryImages(
       setBatchCancelRequested(true);
     },
     message,
-    importFiles,
+    dropFiles,
     exportOne,
     closeOne,
+    closeAll,
     chooseImport: () => input.current?.click(),
     exportAll: async () => {
       await exportSet(
@@ -481,7 +583,7 @@ export function useKlecksTemporaryImages(
           hidden
           accept=".png,.jpg,.jpeg,.webp,.avif,.tif,.tiff,.bmp,.gif,.svg,.psd"
           onChange={(event) => {
-            importFiles(Array.from(event.target.files ?? []));
+            enqueue({ files: localFiles(Array.from(event.target.files ?? [])), target: undefined });
             event.target.value = "";
           }}
         />
@@ -493,6 +595,7 @@ export function useKlecksTemporaryImages(
                   size={dialog.size}
                   layered={dialog.layered}
                   batch={dialog.batch ?? false}
+                  standalone={!!standaloneApi}
                   onFinish={finish}
                 />
               ) : dialog.kind === "frame" ? (
@@ -500,8 +603,10 @@ export function useKlecksTemporaryImages(
               ) : (
                 <CorrectionUnsavedDialog
                   presentation={{
-                    title: "临时图片尚未导出",
-                    description: `${dialog.count} 张临时图片有尚未保留的修改。它们不会自动保存到专利；平面导出不会保留多图层。`,
+                    title: standaloneApi ? "图片尚未导出" : "临时图片尚未导出",
+                    description: standaloneApi
+                      ? `${dialog.count} 张图片有尚未导出的修改。需要保留图层时请选择 PSD。`
+                      : `${dialog.count} 张临时图片有尚未保留的修改。它们不会自动保存到专利；平面导出不会保留多图层。`,
                     stay: "取消",
                     discard: "放弃并关闭",
                     apply: "导出后关闭",

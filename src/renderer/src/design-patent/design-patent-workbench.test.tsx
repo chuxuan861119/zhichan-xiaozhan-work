@@ -329,7 +329,7 @@ test("uses one workflow main region and opens the actual brief editor from its w
   expect(workflowTab(/简要说明/u).getAttribute("aria-selected")).toBe("true");
 });
 
-test("revokes a preview URL created after its image step unmounts", async () => {
+test("does not create a preview URL for a result that arrives after unmount", async () => {
   const user = userEvent.setup();
   const patent = createBlankPatent({ patentType: "design", name: "折叠椅" });
   if (!patent.designPatent) throw new Error("fixture");
@@ -378,8 +378,8 @@ test("revokes a preview URL created after its image step unmounts", async () => 
     await act(async () => {
       resolvePreview({ ok: true, value: Uint8Array.from([1]) });
     });
-    await waitFor(() => expect(URL.createObjectURL).toHaveBeenCalledWith(expect.any(Blob)));
-    await waitFor(() => expect(revoke).toHaveBeenCalledWith("blob:late-preview"));
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+    expect(revoke).not.toHaveBeenCalled();
   } finally {
     URL.createObjectURL = previousCreate;
     URL.revokeObjectURL = previousRevoke;
@@ -453,7 +453,7 @@ test("blocks a design edit after switching steps while export is pending", async
     patent,
     saveState: "saved",
   });
-  let resolveExport!: (value: { ok: true; value: null }) => void;
+  let resolveExport!: (value: unknown) => void;
   const previousApi = window.patentApi;
   Object.defineProperty(window, "patentApi", {
     configurable: true,
@@ -471,11 +471,13 @@ test("blocks a design edit after switching steps while export is pending", async
     },
   });
   const onUpdate = vi.fn();
+  const onExportCommitted = vi.fn(() => true);
   try {
     render(
       <DesignPatentWorkbench
         session={session}
         onUpdate={onUpdate}
+        onExportCommitted={onExportCommitted}
         onPrepareExport={async () => ({ previewRevision: 0, revision: 0 })}
       />,
     );
@@ -485,8 +487,79 @@ test("blocks a design edit after switching steps while export is pending", async
     await user.type(screen.getByLabelText("产品用途（必填）"), "用于测试。");
     expect(onUpdate).not.toHaveBeenCalled();
     await act(async () => {
-      resolveExport({ ok: true, value: null });
+      await new Promise((resolve) => setTimeout(resolve, 500));
     });
+    await act(async () => {
+      resolveExport({
+        ok: true,
+        value: {
+          patent: { ...patent, revision: 1 },
+          savedAt: "2026-11-27T00:00:00.000Z",
+          outputDirectory: "test",
+          documentPath: "test/test.docx",
+          imagePaths: [],
+          zipPath: null,
+        },
+      });
+    });
+    expect(onExportCommitted).toHaveBeenCalledOnce();
+  } finally {
+    Object.defineProperty(window, "patentApi", { configurable: true, value: previousApi });
+  }
+});
+
+test("finishes importing into the same case after the user changes steps", async () => {
+  const patent = createBlankPatent({ patentType: "design", name: "导入切换" });
+  const session = createPatentSession({
+    patentId: patent.patentId,
+    sessionId: crypto.randomUUID(),
+    revision: 0,
+    patent,
+    saveState: "saved",
+  });
+  const previousApi = window.patentApi;
+  const onUpdate = vi.fn();
+  let finish!: (result: unknown) => void;
+  const chooseAndImportMany = vi.fn(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  const descriptor = {
+    assetId: crypto.randomUUID(),
+    kind: "image",
+    widthPx: 20,
+    heightPx: 20,
+    originalName: "front.png",
+    mediaType: "image/png",
+  };
+  Object.defineProperty(window, "patentApi", {
+    configurable: true,
+    value: {
+      assets: {
+        chooseAndImportMany,
+        processDesignImage: async () => ({
+          ok: true,
+          value: { widthPx: 20, heightPx: 20, subjectBounds: null },
+        }),
+      },
+    },
+  });
+  try {
+    render(<DesignPatentWorkbench session={session} onUpdate={onUpdate} />);
+    fireEvent.click(screen.getByRole("button", { name: "导入图片" }));
+    expect(chooseAndImportMany).toHaveBeenCalledOnce();
+    fireEvent.click(workflowTab(/简要说明/u));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    });
+    await act(async () => {
+      finish({ ok: true, value: [{ descriptor, preview: new Uint8Array() }] });
+    });
+    expect(onUpdate.mock.calls[0]?.[0].views).toEqual([
+      expect.objectContaining({ assetId: descriptor.assetId }),
+    ]);
   } finally {
     Object.defineProperty(window, "patentApi", { configurable: true, value: previousApi });
   }
@@ -758,6 +831,7 @@ test("opens the selected representative view in the image-board viewer without c
     expect(onUpdate).toHaveBeenLastCalledWith(
       expect.objectContaining({ brief: expect.objectContaining({ productUse: "坐" }) }),
       patent.assets,
+      true,
     );
   } finally {
     Object.defineProperty(window, "patentApi", { configurable: true, value: previousApi });
@@ -833,7 +907,7 @@ test("excludes unassigned images from the export materials", async () => {
   );
 });
 
-test("analyzes imported subjects and retains duplicate views without duplicating case assets", async () => {
+test("analyzes imported subjects and gives duplicate views safe labels without duplicating assets", async () => {
   const user = userEvent.setup();
   const patent = createBlankPatent({ patentType: "design", name: "折叠椅" });
   const session = createPatentSession({
@@ -846,7 +920,7 @@ test("analyzes imported subjects and retains duplicate views without duplicating
   const descriptor = {
     assetId: crypto.randomUUID(),
     kind: "image" as const,
-    originalName: "front.png",
+    originalName: `${"x".repeat(98)}😀${"x".repeat(50)}.png`,
     mediaType: "image/png" as const,
     extension: "png" as const,
     byteLength: 10,
@@ -889,10 +963,15 @@ test("analyzes imported subjects and retains duplicate views without duplicating
     await waitFor(() => expect(onUpdate).toHaveBeenCalledTimes(1));
     expect(onUpdate.mock.calls[0]?.[0].views).toHaveLength(2);
     expect(onUpdate.mock.calls[0]?.[1]).toEqual([descriptor]);
+    expect(onUpdate.mock.calls[0]?.[0].views[0]).toMatchObject({
+      kind: "unassigned",
+      label: `${"x".repeat(98)}😀`,
+    });
     expect(processDesignImage).toHaveBeenCalledWith({
       sessionId: session.sessionId,
       assetId: descriptor.assetId,
       operations: [],
+      analysisOnly: true,
     });
     expect(onUpdate.mock.calls[0]?.[0].views[0].subjectBounds).toEqual({
       leftPx: 10,

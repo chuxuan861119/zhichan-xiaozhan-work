@@ -204,7 +204,12 @@ type PatentContextValue = {
     importedAssets: AssetDescriptor[],
     historyLabel: "导入附图" | "粘贴附图",
   ): void;
-  updateDesignPatent(patentId: string, designPatent: DesignPatent, assets: AssetDescriptor[]): void;
+  updateDesignPatent(
+    patentId: string,
+    designPatent: DesignPatent,
+    assets: AssetDescriptor[],
+    briefOnly?: boolean,
+  ): void;
   switchDesignImageMode(patentId: string, mode: DesignImageMode): Promise<void>;
   assignDesignPatentView(
     patentId: string,
@@ -1399,7 +1404,12 @@ export function PatentProvider({
   );
 
   const updateDesignPatent = useCallback(
-    (patentId: string, designPatent: DesignPatent, assets: AssetDescriptor[]) => {
+    (
+      patentId: string,
+      designPatent: DesignPatent,
+      assets: AssetDescriptor[],
+      briefOnly = false,
+    ) => {
       const session = stateRef.current.sessions.find(
         (candidate) => candidate.patentId === patentId,
       );
@@ -1419,7 +1429,7 @@ export function PatentProvider({
         history = new DesignBoardHistory();
         boardHistories.current.set(session.sessionId, history);
       }
-      const queued = queue.enqueueDesignPatent(designPatent, assets);
+      const queued = queue.enqueueDesignPatent(designPatent, assets, briefOnly);
       if (before) history.record(before, designPatent);
       const owner = designFrames.current.get(patentId);
       if (owner?.sessionId === session.sessionId) {

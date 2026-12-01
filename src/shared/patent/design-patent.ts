@@ -19,6 +19,7 @@ export const MAX_DESIGN_IMAGE_PIXELS = 16_000_000;
 export const MAX_DESIGN_IMAGE_SOURCE_EDGE_PX = 10_000;
 export const MAX_DESIGN_IMAGE_SOURCE_PIXELS = 40_000_000;
 export const MAX_DESIGN_IMAGE_SOURCE_BYTES = 50 * 1024 * 1024;
+export const MAX_DESIGN_EXPORT_HISTORY = 1_000;
 
 export const DesignPatentSubjectSchema = z.enum(["whole-product", "partial-design"]);
 export type DesignPatentSubject = z.infer<typeof DesignPatentSubjectSchema>;
@@ -225,7 +226,7 @@ export const DesignPatentSchema = z
     dimensionReferenceViewId: z.string().uuid().nullable(),
     views: z.array(DesignPatentViewSchema).max(100_000),
     brief: DesignPatentBriefSchema,
-    exports: z.array(DesignPatentExportRecordSchema).max(1_000),
+    exports: z.array(DesignPatentExportRecordSchema).max(MAX_DESIGN_EXPORT_HISTORY),
   })
   .strict()
   .superRefine((designPatent, ctx) => {

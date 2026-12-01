@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { DEFAULT_PAGE_SETTINGS } from "../../../shared/document/defaults";
 import type { PatentApi, WindowLayoutState } from "../../../shared/ipc/contract";
+import { isTabletLayout } from "../shared/tablet-input";
 import {
   DUAL_PANE_DIVIDER_WIDTH,
   DUAL_PANE_MINIMUM_SCALE,
@@ -9,6 +10,7 @@ import {
   fitDualPanePage,
 } from "./dual-pane-layout-budget";
 import type { FunctionRailSpace } from "./function-rail/function-rail-state";
+import { fitTabletDualPane, TABLET_DUAL_MIN_PANE_WIDTH } from "./tablet-dual-layout";
 
 type WindowApplicationApi = Pick<
   PatentApi["application"],
@@ -52,24 +54,24 @@ type LayoutWaiter = {
 };
 
 export function calculateDualPaneFit(layout: WindowLayoutState): DualPaneFit {
+  const tablet = isTabletLayout();
   const paneWidth = Math.max(0, Math.floor((layout.contentWidth - DIVIDER_WIDTH) / 2));
   const paneHorizontalChrome = PANE_HORIZONTAL_PADDING * 2 + PANE_SCROLLBAR_WIDTH;
-  const { initialRailSpace, pageAvailableWidth, fitScale, fitZoomPercent } = fitDualPanePage(
-    paneWidth,
-    PAGE_WIDTH,
-    paneHorizontalChrome,
-    undefined,
-    layout.displayWidthMm,
-  );
-  const readable = fitScale >= MINIMUM_FIT_SCALE;
-  const reason = !layout.isMaximized
-    ? "请先最大化窗口。"
-    : readable
-      ? null
-      : "当前显示设置下可用宽度不足。";
+  const { initialRailSpace, pageAvailableWidth, fitScale, fitZoomPercent } = tablet
+    ? fitTabletDualPane(paneWidth, PAGE_WIDTH, 8 + PANE_SCROLLBAR_WIDTH)
+    : fitDualPanePage(
+        paneWidth,
+        PAGE_WIDTH,
+        paneHorizontalChrome,
+        undefined,
+        layout.displayWidthMm,
+      );
+  const readable = tablet ? paneWidth >= TABLET_DUAL_MIN_PANE_WIDTH : fitScale >= MINIMUM_FIT_SCALE;
+  const maximized = tablet || layout.isMaximized;
+  const reason = !maximized ? "请先最大化窗口。" : readable ? null : "当前显示设置下可用宽度不足。";
 
   return {
-    allowed: layout.isMaximized && readable,
+    allowed: maximized && readable,
     reason,
     paneWidth,
     initialRailSpace,

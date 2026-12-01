@@ -10,14 +10,14 @@ import { PenBrush } from '../app/script/klecks/brushes/pen-brush';
 import { MultiPolygon, union, difference, intersection } from 'polygon-clipping';
 import { selectionWithinCanvas } from './selection-bounds';
 import { createLayerMap } from '../app/script/klecks/history/push-helpers/create-layer-map';
-import { selectionMask, coverageForSelection, selectionMaskWorkBytes, clearSelectionMaskCache } from './selection-mask';
+import { selectionMask, fillSelectionMask, coverageForSelection, selectionMaskWorkBytes, clearSelectionMaskCache } from './selection-mask';
 import { strokeTileRegion, drawStrokeRegion } from './stroke-region';
 import { combineSelectionCoverage, isSelectionCoverage, type DesignSelectionCoverage } from '../../../../src/shared/patent/design-selection-coverage';
 import { traceSelectedPixelsSync } from '../../../../src/renderer/src/design-patent/correction/klecks-magic-wand';
 import { multiplyTransform } from '../../../../src/renderer/src/design-patent/correction/klecks-box-handles';
 import { transformPixelCanvas, opaquePixelBounds, type TransformedPixels } from './pixel-transform';
 import { compositeTransformedSelection } from './selection-transform-composite';
-import { invertKlecksTransform, type KlecksTransformMatrix } from '../../../../src/renderer/src/design-patent/correction/klecks-transform';
+import { invertKlecksTransform, type KlecksTransformBounds, type KlecksTransformMatrix } from '../../../../src/renderer/src/design-patent/correction/klecks-transform';
 import { getSelectionPath2d } from '../app/script/bb/multi-polygon/get-selection-path-2d';
 import { getMultiPolyBounds } from '../app/script/bb/multi-polygon/get-multi-polygon-bounds';
 import type { THostLayerLocks } from '../app/script/klecks/history/history.types';
@@ -295,7 +295,54 @@ export class HostDocument {
         this.canvas.updateViaComposed(before, this.history.getComposed());
     }
 
-    crop(rect: { left: number; top: number; width: number; height: number }, deletePixels: boolean, backgroundColor = { r: 255, g: 255, b: 255 }): void {
+    private drawCroppedLayer(
+        target: HTMLCanvasElement, full: {canvas: HTMLCanvasElement; x: number; y: number},
+        rect: KlecksTransformBounds, isBackground: boolean, color: TStrokeOptions['color'],
+    ): void {
+        const context = target.getContext('2d')!;
+        context.clearRect(0, 0, rect.width, rect.height);
+        if (isBackground) {
+            context.fillStyle = `rgb(${color.r},${color.g},${color.b})`;
+            context.fillRect(0, 0, rect.width, rect.height);
+        }
+        context.drawImage(full.canvas, full.x - rect.left, full.y - rect.top);
+    }
+
+    /** Raster for the visible crop extension, with the document's real layer/mask compositing. */
+    previewCropExpansion(rect: KlecksTransformBounds, deletePixels: boolean, backgroundColor: TStrokeOptions['color']): HTMLCanvasElement {
+        this.assertAlive(); this.assertIdle();
+        const state = this.history.getComposed(), layers = this.canvas.getLayers().map(layer => ({
+            ...layer,
+            hostMask: layer.hostMask ? {...layer.hostMask, x: layer.hostMask.x - rect.left, y: layer.hostMask.y - rect.top} : null,
+        }));
+        const output = document.createElement('canvas'), scratch = document.createElement('canvas');
+        const compositor = new LayerCompositor();
+        try {
+            output.width = scratch.width = rect.width;
+            output.height = scratch.height = rect.height;
+            compositor.draw(output.getContext('2d')!, layers, rect.width, rect.height, (context, layer) => {
+                const properties = state.layerMap[layer.id], backing = deletePixels ? null : properties.hostBacking;
+                const intersects = backing && backing.x < rect.left + rect.width && backing.x + backing.width > rect.left &&
+                    backing.y < rect.top + rect.height && backing.y + backing.height > rect.top;
+                const full = intersects ? mergeLayerBacking(layer.canvas, backing) : {canvas: layer.canvas, x: 0, y: 0};
+                try {
+                    this.drawCroppedLayer(scratch, full, rect, !!properties.hostBackground, backgroundColor);
+                    context.drawImage(scratch, 0, 0);
+                } finally {
+                    if (intersects) full.canvas.width = full.canvas.height = 0;
+                }
+            });
+            return output;
+        } catch (error) {
+            output.width = output.height = 0;
+            throw error;
+        } finally {
+            scratch.width = scratch.height = 0;
+            compositor.destroy();
+        }
+    }
+
+    crop(rect: KlecksTransformBounds, deletePixels: boolean, backgroundColor = { r: 255, g: 255, b: 255 }): void {
         this.assertAlive(); this.assertIdle();
         if (Object.values(backgroundColor).some(value => !Number.isFinite(value) || value < 0 || value > 255)) throw new Error('Invalid canvas background color');
         if (Object.values(rect).some(value => !Number.isSafeInteger(value)) || rect.width < 1 || rect.height < 1 ||
@@ -310,11 +357,7 @@ export class HostDocument {
             owned.push(full.canvas);
             const cropped = document.createElement('canvas'); owned.push(cropped);
             cropped.width = rect.width; cropped.height = rect.height;
-            if (properties.hostBackground) {
-                const context = cropped.getContext('2d')!; context.fillStyle = `rgb(${backgroundColor.r},${backgroundColor.g},${backgroundColor.b})`;
-                context.fillRect(0, 0, rect.width, rect.height);
-            }
-            cropped.getContext('2d')!.drawImage(full.canvas, full.x - rect.left, full.y - rect.top);
+            this.drawCroppedLayer(cropped, full, rect, !!properties.hostBackground, backgroundColor);
             layerMap[layer.id] = { ...properties, tiles: canvasToLayerTiles(cropped), ...(properties.hostMask?{hostMask:{...properties.hostMask,x:properties.hostMask.x-rect.left,y:properties.hostMask.y-rect.top}}:{}),
                 hostBacking: deletePixels ? null : { x: full.x - rect.left, y: full.y - rect.top,
                     width: full.canvas.width, height: full.canvas.height, tiles: canvasToLayerTiles(full.canvas) } };
@@ -770,12 +813,17 @@ export class HostDocument {
         if (!this.selectedLayerIds().length) throw new KlecksOperationRejected('请先选择需要变换的图层。');
         const state = this.history.getComposed(), selection = state.selection.value;
         if(this.maskOnlyTransform()&&!selection){const mask=state.layerMap[state.activeLayerId].hostMask!;return{left:mask.x,top:mask.y,width:mask.width,height:mask.height};}
+        const layerBounds = (id: string) => {
+            const canvas = this.canvas.getLayer(this.layerIndex(id)).canvas, backing = state.layerMap[id].hostBacking;
+            if (!backing) return opaquePixelBounds(canvas);
+            const full = mergeLayerBacking(canvas, backing);
+            try {
+                const bounds = opaquePixelBounds(full.canvas);
+                return bounds && {...bounds, left:bounds.left+full.x, top:bounds.top+full.y};
+            } finally { full.canvas.width = full.canvas.height = 0; }
+        };
         if (this.selectedLayerIds().length > 1) {
-            const bounds = this.selectedLayerIds().flatMap(id => {
-                const full=mergeLayerBacking(this.canvas.getLayer(this.layerIndex(id)).canvas,state.layerMap[id].hostBacking);
-                try { const box=opaquePixelBounds(full.canvas); return box ? [{left:box.left+full.x,top:box.top+full.y,width:box.width,height:box.height}] : []; }
-                finally {full.canvas.width=0;full.canvas.height=0;}
-            });
+            const bounds = this.selectedLayerIds().map(layerBounds).filter(bounds => bounds !== null);
             if (!bounds.length) throw new KlecksOperationRejected('选中的图层没有可变换的像素。');
             const left=Math.min(...bounds.map(b=>b.left)),top=Math.min(...bounds.map(b=>b.top));
             return {left,top,width:Math.max(...bounds.map(b=>b.left+b.width))-left,height:Math.max(...bounds.map(b=>b.top+b.height))-top};
@@ -791,9 +839,9 @@ export class HostDocument {
             }
             const box = getMultiPolyBounds(selection,'coordinate'); return { left:box.x1,top:box.y1,width:box.x2-box.x1,height:box.y2-box.y1 };
         }
-        const full = mergeLayerBacking(this.canvas.getLayer(this.layerIndex(state.activeLayerId)).canvas,state.layerMap[state.activeLayerId].hostBacking);
-        try { const bounds = opaquePixelBounds(full.canvas); if (!bounds) throw new KlecksOperationRejected('当前图层没有可变换的像素，请选择包含图片内容的图层。'); return {...bounds,left:bounds.left+full.x,top:bounds.top+full.y}; }
-        finally { full.canvas.width=0;full.canvas.height=0; }
+        const bounds = layerBounds(state.activeLayerId);
+        if (!bounds) throw new KlecksOperationRejected('当前图层没有可变换的像素，请选择包含图片内容的图层。');
+        return bounds;
     }
 
     private renderPixelTransform(matrix: KlecksTransformMatrix, admitBounds?: Parameters<typeof transformPixelCanvas>[3], layerId?: string, copy=false) {
@@ -907,8 +955,8 @@ export class HostDocument {
         } finally {for(const result of rendered){result.visible.width=result.visible.height=0;result.output.canvas.width=result.output.canvas.height=0;}}
     }
 
-    pastePixels(clipboard: THostClipboard, inPlace = false): void {
-        if(this.masks.viewing){this.maskProxy(image=>{image.pastePixels(clipboard,inPlace);image.mergeDown(image.layerState().activeLayerId);});return;}
+    pastePixels(clipboard: THostClipboard, inPlace = false, layerName?: string): void {
+        if(this.masks.viewing&&layerName===undefined){this.maskProxy(image=>{image.pastePixels(clipboard,inPlace);image.mergeDown(image.layerState().activeLayerId);});return;}
         this.assertAlive();
         this.assertIdle();
         const { image, x, y } = clipboard;
@@ -932,7 +980,7 @@ export class HostDocument {
             order.splice(active ? active.index + 1 : order.length, 0, layerId);
             const layerMap: Record<string, Partial<THistoryEntryLayerComposed>> = Object.fromEntries(order.map((id, index) => [id, {index}]));
             const outside = left < 0 || top < 0 || left + image.width > visible.width || top + image.height > visible.height;
-            layerMap[layerId] = { ...layerMap[layerId], name: `图层 ${this.canvas.getLayerCount()}`, opacity: 1, isVisible: true, hasClipping: false,
+            layerMap[layerId] = { ...layerMap[layerId], name: layerName ?? `图层 ${this.canvas.getLayerCount()}`, opacity: 1, isVisible: true, hasClipping: false,
                 mixModeStr: 'source-over', tiles: canvasToLayerTiles(visible), hostBackground: false,
                 hostBacking: outside ? {x:left,y:top,width:image.width,height:image.height,tiles:canvasToLayerTiles(pasted)} : null };
             const previous = before.selection;
@@ -944,6 +992,7 @@ export class HostDocument {
                     previous: previous.value !== undefined ? { value: previous.value, feather: previous.feather, antiAlias: previous.antiAlias, coverage: previous.coverage } : previous.previous },
             });
             this.history.setActiveLayer(layerId);
+            if(layerName!==undefined)this.masks.focus=undefined;
             this.canvas.updateViaComposed(before, this.history.getComposed());
         } finally { pasted.width = pasted.height = visible.width = visible.height = 0; }
     }
@@ -989,7 +1038,7 @@ export class HostDocument {
         const before=this.history.getComposed(),id=before.activeLayerId,index=this.layerIndex(id),layer=this.canvas.getLayer(index);
         this.assertPixelsEditable(id);
         if(!layer.isVisible)throw new KlecksOperationRejected('当前图层已隐藏，请先显示图层再填充。');
-        const width=this.canvas.getWidth(),height=this.canvas.getHeight(),targetSelection=coverage?{...before.selection,value:[],coverage}:before.selection,mask=selectionMask(width,height,targetSelection);
+        const width=this.canvas.getWidth(),height=this.canvas.getHeight(),mask=fillSelectionMask(width,height,before.selection,coverage);
         const identity=this.contentIdentity(),selection=JSON.stringify(before.selection),total=this.history.getTotalIndex(),preserve=options.preserveTransparency||this.getLayerLocks(id).alpha;
         const check=()=>{if(signal?.aborted)throw new DOMException('已取消','AbortError');this.assertAlive();};
         try{
@@ -1005,13 +1054,15 @@ export class HostDocument {
     }
 
     clearPixels(backgroundColor={r:255,g:255,b:255}): void {
-        if(this.editingMask){this.assertPixelsEditable(this.history.getComposed().activeLayerId);this.masks.fill(backgroundColor);return;}
         this.assertAlive();
         this.assertIdle();
         if (this.selectedLayerIds().length > 1) throw new KlecksOperationRejected('请先选择一个图层，再清除像素；如需删除多个图层，请使用“删除图层”。');
         if (this.canvas.getSelection()?.length === 0 && !this.history.getComposed().selection.coverage) throw new KlecksOperationRejected('当前选区为空，请重新选择需要清除的区域，或先取消选区。');
         const index = this.layerIndex(this.history.getComposed().activeLayerId);
         this.assertPixelsEditable(this.canvas.getLayer(index).id);
+        if (this.canvas.getSelection() && !this.canvas.getLayer(index).isVisible)
+            throw new KlecksOperationRejected('当前图层已隐藏，请先显示图层再清除像素。');
+        if(this.editingMask){this.masks.fill(backgroundColor);return;}
         const background=!!this.history.getComposed().layerMap[this.canvas.getLayer(index).id].hostBackground;
         if (this.getLayerLocks(this.canvas.getLayer(index).id).alpha&&!background) throw new KlecksOperationRejected('当前图层已锁定透明像素，请先取消透明像素锁定，再清除内容。');
         if(Object.values(backgroundColor).some(value=>!Number.isFinite(value)||value<0||value>255))throw new Error('Invalid background color');

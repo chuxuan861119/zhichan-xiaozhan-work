@@ -74,6 +74,20 @@ it("builds an uncached CAD preview through the background SVG client", async () 
   expect(screen.getByAltText("图纸底图")).toBeTruthy();
 });
 
+it("paints the current source after its first image decode never responds", async () => {
+  setup();
+  vi.useFakeTimers();
+  decode.mockImplementationOnce(() => new Promise(() => {}));
+  const { container } = render(<Preview />);
+  await measure(900, 700);
+  expect(container.querySelector('[data-render-state="pending"]')).toBeTruthy();
+  await act(() => vi.advanceTimersByTimeAsync(10_000));
+  expect(decode).toHaveBeenCalledTimes(2);
+  expect(createdImages[0]?.src).toBe("");
+  expect(container.querySelector('[data-render-state="ready"]')).toBeTruthy();
+  expect(screen.getByAltText("图纸底图")).toBeTruthy();
+});
+
 it("renders a high-zoom local SVG at screen resolution instead of source-unit resolution", () => {
   const raster = cadRasterSize({ x: 0, y: 0, width: 4, height: 3 }, 900, 2);
   expect(raster.width).toBeLessThanOrEqual(4096);

@@ -3650,3 +3650,22 @@ math-field.chemistry-equation-field::part(menu-toggle) {
     flex: 1 1 auto;
   }
 }
+.patent-prosemirror[data-format-painter="true"] {
+  cursor: crosshair;
+}
+
+.patent-prosemirror[data-selected-text-dragging="true"] {
+  cursor: move;
+}
+
+.patent-prosemirror[data-selected-text-dragging="blocked"] {
+  cursor: not-allowed;
+}
+
+.editor-text-drop-caret {
+  position: fixed;
+  z-index: 15;
+  width: 2px;
+  background: #2563eb;
+  pointer-events: none;
+}

@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from "react";
+import { isTabletLayout } from "../shared/tablet-input";
 import { DUAL_DOCUMENT_RESIZE_SETTLED_EVENT } from "./dual-document-resize";
 import {
   DUAL_PANE_COLLAPSED_RAIL,
@@ -7,11 +8,9 @@ import {
   dualPaneRulerIsCompact,
   fitDualPanePage,
 } from "./dual-pane-layout-budget";
-import {
-  FUNCTION_RAIL_EXPANDED_WIDTH,
-  FUNCTION_RAIL_GAP,
-  nextFunctionRailSpace,
-} from "./function-rail/function-rail-state";
+import { expandedFunctionRailWidth } from "./function-rail/function-rail-dimensions";
+import { FUNCTION_RAIL_GAP, nextFunctionRailSpace } from "./function-rail/function-rail-state";
+import { fitTabletDualPane } from "./tablet-dual-layout";
 import { DOCUMENT_ZOOM_DIRECT, DOCUMENT_ZOOM_FRAME } from "./use-smooth-document-zoom";
 
 /** Maximum page size uses compact controls, so expanding/collapsing them cannot change the cap. */
@@ -66,11 +65,9 @@ export function useDualPaneZoomLimit(
         Number.parseFloat(style.paddingRight || "0");
       const hasRuler =
         layout.dataset.structureRuler === "true" || layout.dataset.structureRulerOffset === "true";
-      const max = dualPaneZoomLimit(
-        width,
-        page.offsetWidth,
-        hasRuler ? DUAL_PANE_COMPACT_RULER : 0,
-      );
+      const max = isTabletLayout()
+        ? 200
+        : dualPaneZoomLimit(width, page.offsetWidth, hasRuler ? DUAL_PANE_COMPACT_RULER : 0);
       let scale =
         Number.parseFloat(getComputedStyle(layout).getPropertyValue("--patent-page-zoom")) ||
         zoom.current / 100;
@@ -85,7 +82,9 @@ export function useDualPaneZoomLimit(
       const size = `${width}:${page.offsetWidth}`;
       if (automatic && size !== lastSize) {
         lastSize = size;
-        const fit = fitDualPanePage(width, page.offsetWidth, 0, undefined, displayWidthMm);
+        const fit = isTabletLayout()
+          ? fitTabletDualPane(width, page.offsetWidth, 0, hasRuler)
+          : fitDualPanePage(width, page.offsetWidth, 0, undefined, displayWidthMm);
         autoFit.current?.(Math.min(max, fit.fitScale * 100));
       }
       const renderedWidth =
@@ -97,12 +96,15 @@ export function useDualPaneZoomLimit(
           layout.querySelector(':scope > .patent-global-function-rail-slot[data-layout="docked"]'))
           ? "fits"
           : "constrained";
-      const space = nextFunctionRailSpace(
-        currentSpace,
-        width,
-        renderedWidth,
-        hasRuler ? DUAL_PANE_RULER : 0,
-      );
+      const space = isTabletLayout()
+        ? "constrained"
+        : nextFunctionRailSpace(
+            currentSpace,
+            width,
+            renderedWidth,
+            hasRuler ? (isTabletLayout() ? DUAL_PANE_COMPACT_RULER : DUAL_PANE_RULER) : 0,
+            expandedFunctionRailWidth(),
+          );
       layout.dataset.paneRailSpace = space;
       const docked =
         space === "fits" &&
@@ -110,16 +112,17 @@ export function useDualPaneZoomLimit(
           ':scope > .patent-global-function-rail-slot[data-layout="docked"][data-expanded="true"]',
         );
       const railWidth = docked
-        ? FUNCTION_RAIL_EXPANDED_WIDTH + FUNCTION_RAIL_GAP
+        ? expandedFunctionRailWidth() + FUNCTION_RAIL_GAP
         : DUAL_PANE_COLLAPSED_RAIL;
       layout.dataset.paneRulerCompact = String(
         hasRuler &&
-          dualPaneRulerIsCompact(
-            layout.dataset.paneRulerCompact === "true",
-            width,
-            renderedWidth,
-            railWidth,
-          ),
+          (isTabletLayout() ||
+            dualPaneRulerIsCompact(
+              layout.dataset.paneRulerCompact === "true",
+              width,
+              renderedWidth,
+              railWidth,
+            )),
       );
     };
     // Direct paint emits DOCUMENT_ZOOM_FRAME synchronously. Do not recursively

@@ -174,6 +174,25 @@ test("keeps reasoning in this store session but never writes or restores it from
   );
 });
 
+test("evicts old in-memory reasoning without removing conversation text", () => {
+  const root = mkdtempSync(join(tmpdir(), "polish-reasoning-budget-"));
+  const store = new TextPolishHistoryStore(root);
+  const oldest = reasoningFixture();
+  store.save(oldest);
+  let newest = oldest;
+  for (let i = 0; i < 65; i++) {
+    newest = { ...oldest, conversationId: randomUUID() };
+    store.save(newest);
+  }
+  expect(store.snapshot(oldest.patentId, oldest.conversationId)).toMatchObject({
+    latestValidDraft: oldest.latestValidDraft,
+  });
+  expect(store.snapshot(oldest.patentId, oldest.conversationId)?.reasoningByTurn).toBeUndefined();
+  expect(store.snapshot(newest.patentId, newest.conversationId)?.reasoningByTurn).toEqual(
+    newest.reasoningByTurn,
+  );
+});
+
 test("startup removes legacy reasoning from unopened history without changing final text or dates", () => {
   const root = mkdtempSync(join(tmpdir(), "polish-legacy-reasoning-"));
   const snapshot = reasoningFixture();

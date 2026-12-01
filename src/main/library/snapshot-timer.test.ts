@@ -74,11 +74,38 @@ test("prepares recovery data even with automatic history disabled and stops when
   });
   timer.start();
   await vi.advanceTimersByTimeAsync(20_000);
-  expect(prepareClose.mock.calls).toEqual([["a"], ["b"]]);
+  expect(prepareClose.mock.calls).toEqual([
+    ["a", true, expect.any(AbortSignal)],
+    ["b", true, expect.any(AbortSignal)],
+  ]);
   expect(create).not.toHaveBeenCalled();
   await timer.shutdown();
   await vi.advanceTimersByTimeAsync(60_000);
   expect(prepareClose).toHaveBeenCalledTimes(2);
+});
+
+test("shutdown detaches optional preparation that is still waiting for I/O", async () => {
+  let started!: () => void;
+  const entered = new Promise<void>((resolve) => {
+    started = resolve;
+  });
+  const timer = new SnapshotTimer({
+    snapshots: {
+      lastAutomaticSnapshotAt: () => null,
+      create: vi.fn(),
+      pruneAll: async () => ({ deletedCount: 0, cleanupError: null }),
+      prepareClose: async () => {
+        started();
+        await new Promise<void>(() => {});
+      },
+    },
+    listOpenPatentIds: () => ["a"],
+    readSettings: async () => ({ snapshot: { enabled: false, intervalMinutes: 5 } }),
+  });
+  timer.start();
+  await vi.advanceTimersByTimeAsync(20_000);
+  await entered;
+  await timer.shutdown();
 });
 
 test("reports a paused retention run instead of clearing its warning", async () => {

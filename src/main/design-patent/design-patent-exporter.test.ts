@@ -50,7 +50,8 @@ describe("design patent exporter", () => {
       const bytes = await sharp({
         create: { width: 20, height: 30, channels: 3, background: "white" },
       })
-        .png()
+        .withMetadata({ orientation: 6 })
+        .jpeg()
         .toBuffer();
       const result = await exportDesignPatentDocx({
         patent,
@@ -65,10 +66,28 @@ describe("design patent exporter", () => {
       ]);
       expect(await sharp(await readFile(result.imagePaths[0]!)).metadata()).toMatchObject({
         format: "jpeg",
-        width: 20,
-        height: 30,
+        width: 30,
+        height: 20,
         hasAlpha: false,
       });
+      const abort = new AbortController();
+      let reads = 0;
+      await expect(
+        exportDesignPatentDocx({
+          patent,
+          outputRoot: root,
+          zip: true,
+          confirmWarnings: true,
+          signal: abort.signal,
+          assetBytes: async () => {
+            reads++;
+            abort.abort();
+            return bytes;
+          },
+        }),
+      ).rejects.toMatchObject({ name: "AbortError" });
+      expect(reads).toBe(1);
+      expect(await readdir(root)).toHaveLength(1);
     } finally {
       await rm(root, { recursive: true, force: true });
     }

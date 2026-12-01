@@ -177,7 +177,7 @@ export const SnapshotEntrySchema = z
     sizeBytes: z.number().int().nonnegative(),
     createdAt: z.string().datetime(),
     source: SnapshotSourceSchema,
-    status: z.enum(["healthy", "resource-missing", "damaged"]),
+    status: z.enum(["healthy", "resource-missing", "damaged", "unchecked"]),
     errorMessage: z.string().min(1).max(2_000).nullable(),
     deletable: z.boolean(),
     contentSummary: SnapshotContentSummarySchema.nullable(),

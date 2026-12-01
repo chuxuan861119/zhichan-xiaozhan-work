@@ -1,5 +1,3 @@
-import { hasVisibleElement } from "../shared/focusable-elements";
-import { detailSourceInScope } from "../../../shared/drawing-markup/cad-mutation";
 import {
   AlignCenterHorizontal,
   AlignCenterVertical,
@@ -17,9 +15,9 @@ import {
   PanelLeftOpen,
   Plus,
   Redo2,
-  RotateCw,
-  RotateCcw,
   Replace,
+  RotateCcw,
+  RotateCw,
   Settings2,
   SquareDashedMousePointer,
   Trash2,
@@ -41,10 +39,9 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import type { AssetDescriptor } from "../../../shared/document/model";
-import { insertedFigureWidthMm } from "../../../shared/patent/figure-insertion-size";
 import {
-  type LabelArrangementBounds,
   alignSelectedAnnotations,
+  type LabelArrangementBounds,
   snapLabelToAnnotations,
 } from "../../../shared/drawing-markup/annotation-alignment";
 import {
@@ -59,8 +56,9 @@ import {
   translateFragments,
   translatePolygon,
 } from "../../../shared/drawing-markup/base-fragments";
+import { cadLabelLineweight } from "../../../shared/drawing-markup/cad-label-style";
+import { detailSourceInScope } from "../../../shared/drawing-markup/cad-mutation";
 import { rectangleSelection } from "../../../shared/drawing-markup/crossing-selection";
-import { imagePdfPage, isImageDrawing, rotateImageSelection } from "../../../shared/drawing-markup/image-editing";
 import {
   detailTitleAnnotation,
   moveDetailParts,
@@ -76,13 +74,16 @@ import {
 } from "../../../shared/drawing-markup/editing";
 import { bounds, clippedAnnotations, pointInside } from "../../../shared/drawing-markup/geometry";
 import {
+  imagePdfPage,
+  isImageDrawing,
+  rotateImageSelection,
+} from "../../../shared/drawing-markup/image-editing";
+import {
   CAD_IMPORT_LIMIT_MESSAGE,
   MAX_CAD_IMPORT_BYTES,
 } from "../../../shared/drawing-markup/import-limits";
 import { leaderPoints, placeLabel } from "../../../shared/drawing-markup/label-layout";
 import { locateRegionView } from "../../../shared/drawing-markup/locate-region";
-import { LabelPlacementPreview, type LabelPlacementPreviewHandle } from "./label-placement-preview";
-import { LabelDragPreview, type LabelDragPreviewHandle } from "./label-drag-preview";
 import {
   type DrawingAnnotation,
   type DrawingBaseFragment,
@@ -112,7 +113,9 @@ import {
   DrawingTileIndexSchema,
 } from "../../../shared/drawing-markup/tiles";
 import { randomUuid } from "../../../shared/id";
+import { insertedFigureWidthMm } from "../../../shared/patent/figure-insertion-size";
 import type { PatentFigure } from "../../../shared/patent/model";
+import { planRegisterReferenceMark } from "../../../shared/patent/reference-mark-registration";
 import {
   ignoreApplicationKeyEvent,
   isHarmonyPlatform,
@@ -126,50 +129,61 @@ import { useApplicationCloseParticipant } from "../app/application-close-coordin
 import { MotionPresence } from "../app/motion-presence";
 import { useConfiguredShortcut } from "../app/shortcut-dispatcher";
 import { PatentFunctionRailScope } from "../patents/function-rail/function-rail-context";
+import { TabletCadRailEntry } from "../patents/function-rail/tablet-cad-rail-entry";
 import { usePatents } from "../patents/patent-context";
 import { PatentGlobalFunctionRail } from "../patents/patent-global-function-rail";
 import type { PatentSession } from "../patents/patent-reducer";
 import { confirmAppAction, promptAppText } from "../shared/app-dialog";
 import { canvasWheelPans, wheelPixels } from "../shared/canvas-wheel";
+import { FigureExportDialog } from "../shared/figure-export-dialog";
+import { hasVisibleElement } from "../shared/focusable-elements";
 import { type OperationFeedback, OperationFeedbackOverlay } from "../shared/operation-feedback";
 import { SpatialCollapse } from "../shared/spatial-collapse";
 import { SpatialPresence } from "../shared/spatial-presence";
-import { FigureExportDialog } from "../shared/figure-export-dialog";
+import { hasOptimizedTouch } from "../shared/tablet-input";
 import { DrawingAnnotationView } from "./annotation-view";
-import { cadLabelLineweight } from "../../../shared/drawing-markup/cad-label-style";
-import { CadFunctionTabs } from "./cad-function-tabs";
-import { CadReferenceMarkPanel, cadNumberSelection } from "./cad-reference-mark-panel";
-import { CadLabelKeywordPrompt, type CadLabelKeywordPromptHandle } from "./cad-label-keyword-prompt";
-import { planRegisterReferenceMark } from "../../../shared/patent/reference-mark-registration";
 import { cadFigureSelection } from "./cad-figure-selection";
+import { CadFunctionTabs } from "./cad-function-tabs";
+import {
+  CadLabelKeywordPrompt,
+  type CadLabelKeywordPromptHandle,
+} from "./cad-label-keyword-prompt";
+import { CadNumberInput, CadRatioInput, formatCadNumber } from "./cad-number-input";
+import { CadReferenceMarkPanel, cadNumberSelection } from "./cad-reference-mark-panel";
 import { DraftText, type DraftTextHandle } from "./draft-text";
 import { DrawingExportSettingsDialog } from "./drawing-export-settings-dialog";
 import { DrawingFigureCard } from "./drawing-figure-card";
 import { DrawingHistory } from "./drawing-history";
 import { DrawingImportProgressSurface } from "./drawing-import-progress-card";
-import { drawingFitBounds, drawingPaperBounds } from "./drawing-paper";
 import { cadFigureBounds, loadRasterInkBounds, rasterFigureBounds } from "./drawing-occupancy";
+import { drawingFitBounds, drawingPaperBounds } from "./drawing-paper";
 import { DrawingProjectRow } from "./drawing-project-row";
 import { DrawingReplaceDialog, type DrawingReplacementPreview } from "./drawing-replace-dialog";
 import { planDrawingReplacement } from "./drawing-replacement";
 import { createAnnotationLayoutCache, createDrawingSidebarCache } from "./drawing-scene-cache";
 import { minimumDrawingViewWidth } from "./drawing-zoom";
 import { FragmentedDrawingPreview } from "./fragmented-drawing-preview";
+import { LabelDragPreview, type LabelDragPreviewHandle } from "./label-drag-preview";
+import { LabelPlacementPreview, type LabelPlacementPreviewHandle } from "./label-placement-preview";
 import { OutputNumber } from "./output-number";
-import { CadNumberInput, CadRatioInput, formatCadNumber } from "./cad-number-input";
 import { PanPreviewSurface, type PanPreviewSurfaceHandle } from "./pan-preview-surface";
 import { imageUrl, pdfPreview, renderDrawing } from "./render";
+import { installTabletCanvasTouch } from "./tablet-canvas-touch";
 import type { TiledDrawingSource } from "./tiled-drawing-preview";
 import { usePointerFrame } from "./use-pointer-frame";
 import { useRangePreview } from "./use-range-preview";
 import { VectorDrawingPreview } from "./vector-drawing-preview";
 import "./drawing-workspace.css";
-import { FlowchartImagePreview } from "../flowcharts/flowchart-image-preview";
+import {
+  nativeCadLabelHandleSet,
+  selectedNativeCadLabelIds,
+} from "../../../shared/drawing-markup/cad-native-label";
 
 import type { CadPatentObject } from "../../../shared/drawing-markup/cad-objects";
-import { cadSemanticKey, cadSemanticKeyMatches } from "../../../shared/drawing-markup/cad-semantic-key";
-import { nativeCadLabelHandleSet, selectedNativeCadLabelIds } from "../../../shared/drawing-markup/cad-native-label";
-import { CadAnnotationSync, cadAnnotationEdit, cadMetadataEdit, cadSemanticEdit } from "./cad-annotation-sync";
+import {
+  cadSemanticKey,
+  cadSemanticKeyMatches,
+} from "../../../shared/drawing-markup/cad-semantic-key";
 import { cadSynchronizationSourceIds } from "../../../shared/drawing-markup/cad-unified";
 import {
   createDetailView,
@@ -180,12 +194,21 @@ import {
   resizeDetail,
 } from "../../../shared/drawing-markup/detail-view";
 import type { DrawingDetailView } from "../../../shared/drawing-markup/model";
+import { FlowchartImagePreview } from "../flowcharts/flowchart-image-preview";
+import { CadSceneSurface } from "./cad-affine-surface";
+import {
+  CadAnnotationSync,
+  cadAnnotationEdit,
+  cadMetadataEdit,
+  cadSemanticEdit,
+} from "./cad-annotation-sync";
 import { CadBackgroundSave } from "./cad-background-save";
+import type { CadClipboard } from "./cad-clipboard-state";
 import {
   type CadDetailGesture,
   CadDetailGestureLayer,
-  compileCadDetailScene,
   type Path as CadGlyphPath,
+  compileCadDetailScene,
   visibleNativeLabelIds,
 } from "./cad-detail-gesture";
 import { CadDraftCheckpoints } from "./cad-draft-checkpoints";
@@ -195,15 +218,22 @@ import {
   type CadSelection,
   CadSelectionOverlay,
 } from "./cad-editing-panel";
-import type { CadClipboard } from "./cad-clipboard-state";
 import { CadGesturePreview, type CadPreviewHandle } from "./cad-gesture-preview";
 import { CadOverlayPreview } from "./cad-overlay-preview";
-import { CadSceneSurface } from "./cad-affine-surface";
-import { assertCadPreviewFrame, cadPreviewFrameMatches } from "./cad-preview-frame";
 import { CadPendingDrawings, type PendingCadDrawingsHandle } from "./cad-pending-drawings";
-import { CadcraftClient, type CadScene, type CadCheckpoint as CadCommandCheckpoint, ensureCadcraftClient } from "./cadcraft-client";
+import { assertCadPreviewFrame, cadPreviewFrameMatches } from "./cad-preview-frame";
+import {
+  type CadCheckpoint as CadCommandCheckpoint,
+  CadcraftClient,
+  type CadScene,
+  ensureCadcraftClient,
+} from "./cadcraft-client";
+import {
+  type DetailPointerHandle,
+  DetailPointerPreview,
+  detailAtPointer,
+} from "./detail-pointer-preview";
 import { DetailViewImage, DetailViewMarks } from "./detail-view-layer";
-import { DetailPointerPreview, detailAtPointer, type DetailPointerHandle } from "./detail-pointer-preview";
 import { DrawingGuidance } from "./drawing-guidance";
 import { drawingPreviewSource } from "./drawing-preview-source";
 import {
@@ -315,7 +345,8 @@ export function DrawingWorkspace({
       !openProjectRequest ||
       folderProjectRequestHandled.current === openProjectRequest.key ||
       !projects.some((p) => p.projectId === openProjectRequest.projectId)
-    ) return;
+    )
+      return;
     folderProjectRequestHandled.current = openProjectRequest.key;
     void openFolderProject.current(openProjectRequest.projectId);
   }, [active, openProjectRequest, projects]);
@@ -382,7 +413,10 @@ export function DrawingWorkspace({
   const nextLabelInput = useRef<HTMLInputElement>(null);
   const nextDetailInput = useRef<HTMLInputElement>(null);
   const [labelFocusTick, setLabelFocusTick] = useState(0);
-  const [keywordPrompt, setKeywordPrompt] = useState<{ projectId: string; annotationId: string } | null>(null);
+  const [keywordPrompt, setKeywordPrompt] = useState<{
+    projectId: string;
+    annotationId: string;
+  } | null>(null);
   const keywordPromptRef = useRef<CadLabelKeywordPromptHandle>(null);
   const [hasPlacedLabel, setHasPlacedLabel] = useState(false);
   function setSelected(id: string) {
@@ -435,20 +469,23 @@ export function DrawingWorkspace({
     dragToFinish: boolean;
     trimPath?: DrawingPoint[];
     directMove?: boolean;
+    copyDrag?: boolean;
     selectionDrag?: boolean;
   } | null>(null);
   const cadOrthogonal = useRef(false);
   const imageDrawing = isImageDrawing(current);
   const [imageRotation, setImageRotation] = useState(90);
-  const cadVector = !!current?.cad?.unified &&
-    (current.sourceKind === "dwg" || current.sourceKind === "dxf");
+  const cadVector =
+    !!current?.cad?.unified && (current.sourceKind === "dwg" || current.sourceKind === "dxf");
   const infiniteCad = !imageDrawing && !!current?.cad?.unified;
   const [cadSelection, setCadSelection] = useState<CadSelection>(null);
   const cadSelectionLatest = useRef<CadSelection>(cadSelection);
   cadSelectionLatest.current = cadSelection;
   // Images/PDFs always use pixel-region and annotation gestures, including
   // historical projects that still carry an editable CAD compatibility overlay.
-  const cadEditing = !imageDrawing && !!current?.cad?.unified &&
+  const cadEditing =
+    !imageDrawing &&
+    !!current?.cad?.unified &&
     (tool === "select" || (tool === "lasso" && cadVector)) &&
     (cadVector || !!cadSelection?.handles.length);
   const [cadTextEditing, setCadTextEditing] = useState<string[]>([]);
@@ -500,16 +537,30 @@ export function DrawingWorkspace({
   const liveWorkingScene =
     cadWorkingScene?.projectId === current?.projectId ? cadWorkingScene : null;
   const cadSelectedLabelIds = useMemo(
-    () => current?.cad && cadSelection &&
+    () =>
+      current?.cad &&
+      cadSelection &&
       (!cadSelection.checkpointId || cadSelection.checkpointId === current.cad.assetId)
-      ? selectedNativeCadLabelIds(current, cadSelection.handles) : new Set<string>(),
+        ? selectedNativeCadLabelIds(current, cadSelection.handles)
+        : new Set<string>(),
     [current, cadSelection],
   );
   const liveScene =
-    (cadTextEditing.length && (liveWorkingScene?.scene ?? checkpointScene) && current?.cad ? {
-      before:current, detailId:"",
-      compiled:compileCadDetailScene({...((liveWorkingScene?.scene ?? checkpointScene)!),primitives:(liveWorkingScene?.scene ?? checkpointScene)!.primitives.filter(p=>!cadTextEditing.includes(p.handle))},liveWorkingScene?.objects ?? current.cad.objects ?? []),
-    } : null) ??
+    (cadTextEditing.length && (liveWorkingScene?.scene ?? checkpointScene) && current?.cad
+      ? {
+          before: current,
+          detailId: "",
+          compiled: compileCadDetailScene(
+            {
+              ...(liveWorkingScene?.scene ?? checkpointScene)!,
+              primitives: (liveWorkingScene?.scene ?? checkpointScene)!.primitives.filter(
+                (p) => !cadTextEditing.includes(p.handle),
+              ),
+            },
+            liveWorkingScene?.objects ?? current.cad.objects ?? [],
+          ),
+        }
+      : null) ??
     liveDetailGesture ??
     (liveWorkingScene && current?.cad
       ? {
@@ -586,17 +637,35 @@ export function DrawingWorkspace({
     key: string;
     bounds: LabelArrangementBounds | null;
   } | null>(null);
-  const rasterScan = useRef<{ key: string; promise: Promise<LabelArrangementBounds | null> } | null>(null);
+  const rasterScan = useRef<{
+    key: string;
+    promise: Promise<LabelArrangementBounds | null>;
+  } | null>(null);
   useEffect(() => {
-    if (!current || !base || !["image", "pdf"].includes(current.sourceKind) || current.baseAssetId !== base.assetId) return;
+    if (
+      !current ||
+      !base ||
+      !["image", "pdf"].includes(current.sourceKind) ||
+      current.baseAssetId !== base.assetId
+    )
+      return;
     const key = `${current.projectId}:${base.url}`;
     let cancelled = false;
     if (rasterScan.current?.key !== key)
-      rasterScan.current = { key, promise: loadRasterInkBounds(base.url, current.width, current.height) };
+      rasterScan.current = {
+        key,
+        promise: loadRasterInkBounds(base.url, current.width, current.height),
+      };
     void rasterScan.current.promise
-      .then((bounds) => { if (!cancelled) setRasterFigure({ key, bounds }); })
-      .catch(() => { if (!cancelled) setRasterFigure({ key, bounds: null }); });
-    return () => { cancelled = true; };
+      .then((bounds) => {
+        if (!cancelled) setRasterFigure({ key, bounds });
+      })
+      .catch(() => {
+        if (!cancelled) setRasterFigure({ key, bounds: null });
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [current, base]);
   const previewBase = useMemo(
     () =>
@@ -639,8 +708,16 @@ export function DrawingWorkspace({
   const busy = blockingBusy;
   // biome-ignore lint/correctness/useExhaustiveDependencies: Re-select even when repeat numbering keeps the value unchanged.
   useEffect(() => {
-    if (active && tool === "label" && !selected && !busy &&
-      !(document.activeElement instanceof Element && document.activeElement.closest("[data-cad-keyword-prompt]"))) {
+    if (
+      active &&
+      tool === "label" &&
+      !selected &&
+      !busy &&
+      !(
+        document.activeElement instanceof Element &&
+        document.activeElement.closest("[data-cad-keyword-prompt]")
+      )
+    ) {
       nextLabelInput.current?.focus({ preventScroll: true });
       nextLabelInput.current?.select();
     }
@@ -653,11 +730,16 @@ export function DrawingWorkspace({
     }
   }, [active, tool, busy, labelFocusTick]);
   useEffect(() => {
-    let cancelled = false;
+    let waiting = true;
+    // A stalled settings read must not block tools that can use the defaults.
+    const timer = window.setTimeout(() => {
+      waiting = false;
+      setStyleReady(true);
+    }, 5000);
     void window.patentApi.settings
       .read()
       .then((result) => {
-        if (cancelled) return;
+        if (!waiting) return;
         if (!result.ok) throw new Error(result.error.message);
         const ratio = result.value.drawingDetailDefaultRatio ?? 2;
         setDefaultDetailRatio(ratio);
@@ -669,13 +751,15 @@ export function DrawingWorkspace({
         savedAutoLabelScale.current = result.value.drawingAutoLabelScale ?? 1;
       })
       .catch((error) => {
-        if (!cancelled) setFailure(error instanceof Error ? error.message : "读取默认样式失败。");
+        if (waiting) setFailure(error instanceof Error ? error.message : "读取默认样式失败。");
       })
       .finally(() => {
-        if (!cancelled) setStyleReady(true);
+        window.clearTimeout(timer);
+        if (waiting) setStyleReady(true);
       });
     return () => {
-      cancelled = true;
+      waiting = false;
+      window.clearTimeout(timer);
     };
   }, []);
   const importOperation = useRef<{ id: string; cancelled: boolean } | null>(null);
@@ -699,14 +783,64 @@ export function DrawingWorkspace({
     panPreview = useRef<PanPreviewSurfaceHandle>(null),
     livePanTargets = useRef<SVGSVGElement | null>(null),
     drag = useRef<Drag | null>(null);
+  const canvasInputPanHandler = useRef(down);
+  const touchOptions = useRef({
+    enabled: (): boolean => false,
+    getView,
+    limits: (_view: typeof view) => ({ min: 1, max: 20000 }),
+    cancelPointer: () => {},
+    apply: setView,
+  });
+  touchOptions.current = {
+    enabled: () =>
+      hasOptimizedTouch() &&
+      active &&
+      !!current &&
+      !busy &&
+      tool === "select" &&
+      !cadEditor.current?.isCommandPicking(),
+    getView,
+    limits: (camera) => ({
+      min: minimumDrawingViewWidth(current!.width, camera),
+      max: current!.width * 20,
+    }),
+    cancelPointer: () => {
+      cadEditor.current?.cancel();
+      cancelGesture(false);
+    },
+    apply: setView,
+  };
+  canvasInputPanHandler.current = down;
   const attachCanvas = useCallback((canvas: SVGSVGElement | null) => {
     svgRef.current = canvas;
     if (!canvas) return;
     const wheel = (event: WheelEvent) => canvasWheelHandler.current(event);
+    const inputPan = (event: PointerEvent) => {
+      if (
+        event.button !== 1 ||
+        !(event.target instanceof Element) ||
+        !event.target.closest("input,textarea,[contenteditable]")
+      )
+        return;
+      // Text is portalled into this SVG; React bubbles through its owning tool
+      // panel instead of the canvas. Route only middle-button input natively.
+      event.stopPropagation();
+      canvasInputPanHandler.current(event as PointerEvent & { currentTarget: SVGSVGElement });
+    };
     // React wheel listeners are passive; consume native gestures before page scrolling.
     canvas.addEventListener("wheel", wheel, { passive: false });
+    canvas.addEventListener("pointerdown", inputPan, true);
+    const removeTouch = installTabletCanvasTouch(canvas, {
+      enabled: () => touchOptions.current.enabled(),
+      getView: () => touchOptions.current.getView(),
+      limits: (camera) => touchOptions.current.limits(camera),
+      cancelPointer: () => touchOptions.current.cancelPointer(),
+      apply: (camera) => touchOptions.current.apply(camera),
+    });
     return () => {
+      removeTouch();
       canvas.removeEventListener("wheel", wheel);
+      canvas.removeEventListener("pointerdown", inputPan, true);
       if (svgRef.current === canvas) svgRef.current = null;
     };
   }, []);
@@ -745,14 +879,18 @@ export function DrawingWorkspace({
     (r) => r.projectId === activeId && r.id === locatedRegionId,
   );
   const cadFigure = useMemo(
-    () => cadVector && current?.cad && cadSelection &&
+    () =>
+      cadVector &&
+      current?.cad &&
+      cadSelection &&
       (!cadSelection.checkpointId || cadSelection.checkpointId === current.cad.assetId)
-      ? cadFigureSelection(current, cadSelection) : null,
+        ? cadFigureSelection(current, cadSelection)
+        : null,
     [current, cadSelection, cadVector],
   );
   const region = cadVector
-    ? cadFigure?.region
-    : current?.regions.find((r) => r.id === regionId && !r.figureId && !r.bodyNodeId),
+      ? cadFigure?.region
+      : current?.regions.find((r) => r.id === regionId && !r.figureId && !r.bodyNodeId),
     annotation = current?.annotations.find((a) => a.id === selected);
   const rawMarks = useMemo(
     () => [
@@ -795,35 +933,52 @@ export function DrawingWorkspace({
   const glyphCache = useRef(new Map<string, CadGlyphPath[]>()).current;
   const glyphPending = useRef(new Map<string, Promise<CadGlyphPath[]>>()).current;
   const glyphKey = label.trim();
-  const [loadedGlyph, setLoadedGlyph] = useState<{ key: string; paths: CadGlyphPath[] } | null>(null);
+  const [loadedGlyph, setLoadedGlyph] = useState<{ key: string; paths: CadGlyphPath[] } | null>(
+    null,
+  );
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Publishing the CAD scene retries glyph loading when the editor was not ready.
   useEffect(() => {
     if (!current?.cad?.unified || !label.trim()) return;
     const cached = glyphCache.get(glyphKey);
     if (cached) {
-      setLoadedGlyph((previous) => previous?.key === glyphKey && previous.paths === cached
-        ? previous : { key: glyphKey, paths: cached });
+      setLoadedGlyph((previous) =>
+        previous?.key === glyphKey && previous.paths === cached
+          ? previous
+          : { key: glyphKey, paths: cached },
+      );
       return;
     }
     let pending = glyphPending.get(glyphKey);
     if (!pending) {
       const request = cadEditor.current?.labelGlyph(label.trim(), 1);
       if (!request) return;
-      pending = request.then((scene) => {
-        const paths = compileCadDetailScene(scene, []).flatMap((run) => run.paths)
-          .filter((path) => path.fill !== "none" || path.stroke !== "none");
-        if (paths.length) {
-          if (glyphCache.size >= 32) glyphCache.delete(glyphCache.keys().next().value!);
-          glyphCache.set(glyphKey, paths);
-        }
-        return paths;
-      }).finally(() => { glyphPending.delete(glyphKey); });
+      pending = request
+        .then((scene) => {
+          const paths = compileCadDetailScene(scene, [])
+            .flatMap((run) => run.paths)
+            .filter((path) => path.fill !== "none" || path.stroke !== "none");
+          if (paths.length) {
+            if (glyphCache.size >= 32) glyphCache.delete(glyphCache.keys().next().value!);
+            glyphCache.set(glyphKey, paths);
+          }
+          return paths;
+        })
+        .finally(() => {
+          glyphPending.delete(glyphKey);
+        });
       glyphPending.set(glyphKey, pending);
     }
     let cancelled = false;
-    void pending.then((paths) => {
-      if (!cancelled && paths.length) setLoadedGlyph({ key: glyphKey, paths });
-    }).catch(() => { /* Keep the SVG fallback if the CAD font is unavailable. */ });
-    return () => { cancelled = true; };
+    void pending
+      .then((paths) => {
+        if (!cancelled && paths.length) setLoadedGlyph({ key: glyphKey, paths });
+      })
+      .catch(() => {
+        /* Keep the SVG fallback if the CAD font is unavailable. */
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [current?.cad?.unified, cadSelection?.scene, glyphKey, glyphCache, glyphPending, label]);
   const viewportBox = svgRef.current?.getBoundingClientRect();
   const unitsPerPixel =
@@ -885,10 +1040,14 @@ export function DrawingWorkspace({
     () => current?.annotations.map((a) => layoutCache(a, annotationScale)) ?? [],
     [current?.annotations, annotationScale, layoutCache],
   );
-  const promptedAnnotation = active && tool === "label" && !imageDrawing && keywordPrompt &&
+  const promptedAnnotation =
+    active &&
+    tool === "label" &&
+    !imageDrawing &&
+    keywordPrompt &&
     keywordPrompt.projectId === current?.projectId
-    ? shownAnnotations.find(mark => mark.id === keywordPrompt.annotationId)
-    : undefined;
+      ? shownAnnotations.find((mark) => mark.id === keywordPrompt.annotationId)
+      : undefined;
   const batchMarks = useMemo(
     () => [
       ...shownAnnotations,
@@ -998,8 +1157,8 @@ export function DrawingWorkspace({
     );
     return saveQueue.current;
   }
-  const paintedNativeLabelIds = current && liveScene
-    ? visibleNativeLabelIds(current, liveScene) : new Set<string>();
+  const paintedNativeLabelIds =
+    current && liveScene ? visibleNativeLabelIds(current, liveScene) : new Set<string>();
   // biome-ignore lint/correctness/useExhaustiveDependencies: Acknowledge this immutable live checkpoint once, independently of subsequent selections/gestures.
   useEffect(() => {
     if (!liveCheckpoint || !current?.cad) return;
@@ -1018,7 +1177,7 @@ export function DrawingWorkspace({
   ) {
     const pendingAnnotations = annotationSync.current?.latest;
     if (pendingAnnotations) {
-      const candidate = next.find(p => p.projectId === pendingAnnotations.projectId);
+      const candidate = next.find((p) => p.projectId === pendingAnnotations.projectId);
       if (candidate && cadAnnotationEdit(pendingAnnotations, candidate)) {
         state.current.projects = next;
         setProjects(next);
@@ -1092,7 +1251,8 @@ export function DrawingWorkspace({
           ),
         );
       };
-      if (historyLabel || preserveReplacementWidths || naturalSizeFigureIds.length) queue.enqueue(save);
+      if (historyLabel || preserveReplacementWidths || naturalSizeFigureIds.length)
+        queue.enqueue(save);
       else queue.enqueueLatest(save, figures);
     } else publish(saved, assets);
     persistedProjects.current = saved;
@@ -1101,7 +1261,12 @@ export function DrawingWorkspace({
   }
   const cadTransaction = useRef(false);
   const cadSynchronization = useRef<Promise<unknown> | null>(null);
-  type AnnotationResult = { bytes?: Uint8Array; checkpoint?: CadCommandCheckpoint; objects: CadPatentObject[]; scene: CadScene };
+  type AnnotationResult = {
+    bytes?: Uint8Array;
+    checkpoint?: CadCommandCheckpoint;
+    objects: CadPatentObject[];
+    scene: CadScene;
+  };
   function compiledData(result: AnnotationResult) {
     const data = result.checkpoint ?? result.bytes;
     if (!data) throw new Error("CAD 同步未返回可恢复快照。");
@@ -1110,40 +1275,65 @@ export function DrawingWorkspace({
   const annotationSync = useRef<CadAnnotationSync<DrawingProject, AnnotationResult> | null>(null);
   function annotationChanges() {
     annotationSync.current ??= new CadAnnotationSync(
-      async project => {
+      async (project) => {
         // Native edits are flushed before entering the label tool. Later label
         // gestures only replace this draft; they never mutate the loaded CAD.
         if (cadSynchronization.current) await cadSynchronization.current;
         cadTransaction.current = true;
         try {
-          const before = persistedProjects.current.find(p => p.projectId === project.projectId);
-          const sources = await Promise.all(cadSynchronizationSourceIds(project).map(async id =>
-            [id, await readCadDraft(id)] as const));
-          const result = await compositionClient().request<AnnotationResult>("synchronize", project, sources, before);
+          const before = persistedProjects.current.find((p) => p.projectId === project.projectId);
+          const sources = await Promise.all(
+            cadSynchronizationSourceIds(project).map(
+              async (id) => [id, await readCadDraft(id)] as const,
+            ),
+          );
+          const result = await compositionClient().request<AnnotationResult>(
+            "synchronize",
+            project,
+            sources,
+            before,
+          );
           // A checkpoint must not replace a live drag's transient coordinates.
           while (drag.current || sizeGesture.current)
-            await new Promise(resolve => setTimeout(resolve, 16));
+            await new Promise((resolve) => setTimeout(resolve, 16));
           return result;
-        } finally { cadTransaction.current = false; }
+        } finally {
+          cadTransaction.current = false;
+        }
       },
       (project, compiled) => {
-        const before = persistedProjects.current.find(p => p.projectId === project.projectId);
-        const next = parseDrawingEdit(checkpoints().stage(project, compiledData(compiled), compiled.scene, compiled.objects, cadAnnotationEdit(before, project)));
-        const dx = (project.cad!.mapping.originX - next.cad!.mapping.originX) * next.cad!.mapping.scale;
-        const dy = (next.cad!.mapping.originY - project.cad!.mapping.originY) * next.cad!.mapping.scale;
+        const before = persistedProjects.current.find((p) => p.projectId === project.projectId);
+        const next = parseDrawingEdit(
+          checkpoints().stage(
+            project,
+            compiledData(compiled),
+            compiled.scene,
+            compiled.objects,
+            cadAnnotationEdit(before, project),
+          ),
+        );
+        const dx =
+          (project.cad!.mapping.originX - next.cad!.mapping.originX) * next.cad!.mapping.scale;
+        const dy =
+          (next.cad!.mapping.originY - project.cad!.mapping.originY) * next.cad!.mapping.scale;
         if (dx || dy) rebaseProjectView(project.projectId, dx, dy);
         // The staged native scene already includes the detail edit. Retire the
         // old transform in the same render, even while disk persistence runs.
         setDetailGesture((pending) =>
           pending?.before.projectId === project.projectId ? null : pending,
         );
-        persist(state.current.projects.map(p => p.projectId === project.projectId ? next : p));
-        setFailure(message => message.startsWith("图纸修改尚未保存，") ? "" : message);
+        persist(state.current.projects.map((p) => (p.projectId === project.projectId ? next : p)));
+        setFailure((message) => (message.startsWith("图纸修改尚未保存，") ? "" : message));
       },
-      pending => { setAnnotationSyncing(pending); if (!pending) setAnnotationError(false); },
-      error => {
+      (pending) => {
+        setAnnotationSyncing(pending);
+        if (!pending) setAnnotationError(false);
+      },
+      (error) => {
         setAnnotationError(true);
-        setFailure(`图纸修改尚未保存，编辑内容已保留，请重试保存。${error instanceof Error ? error.message : String(error)}`);
+        setFailure(
+          `图纸修改尚未保存，编辑内容已保留，请重试保存。${error instanceof Error ? error.message : String(error)}`,
+        );
       },
     );
     return annotationSync.current;
@@ -1151,6 +1341,67 @@ export function DrawingWorkspace({
   const unifiedClient = useRef<CadcraftClient | null>(null);
   const [cadRetry, setCadRetry] = useState<{ projectId: string; key: string } | null>(null);
   const [cadRetryTick, setCadRetryTick] = useState(0);
+  const lastSelectionRecovery = useRef<string | null>(null);
+  const cadCheckpoint = current?.cad?.assetId;
+  const selectedCheckpoint = cadSelection?.checkpointId;
+  const selectionOutdated = Boolean(
+    cadSelection?.handles.length &&
+      selectedCheckpoint &&
+      cadCheckpoint &&
+      selectedCheckpoint !== cadCheckpoint,
+  );
+  useEffect(() => {
+    if (selectedCheckpoint && selectedCheckpoint === cadCheckpoint)
+      lastSelectionRecovery.current = null;
+    if (
+      !active ||
+      !runtimeEnabled ||
+      !selectionOutdated ||
+      busy ||
+      cadSaving ||
+      checkpointSaving ||
+      annotationSyncing ||
+      cadDrawingActive ||
+      cadToolActive ||
+      cadTextEditing.length
+    )
+      return;
+    const key = `${activeId}:${cadCheckpoint}`;
+    if (lastSelectionRecovery.current === key) return;
+    // Give the normal checkpoint handoff time to finish before reloading the
+    // editing worker. Its existing reload remaps the selection to the loaded scene.
+    const timer = window.setInterval(() => {
+      const selection = cadSelectionLatest.current;
+      if (!selection?.handles.length || selection.checkpointId === cadCheckpoint) return;
+      if (
+        drag.current ||
+        cadPointer.current ||
+        sizeGesture.current ||
+        cadTransaction.current ||
+        publishingCadCandidate.current ||
+        annotationSync.current?.pending
+      )
+        return;
+      window.clearInterval(timer);
+      lastSelectionRecovery.current = key;
+      setCadRetryTick((tick) => tick + 1);
+    }, 1500);
+    return () => window.clearInterval(timer);
+  }, [
+    active,
+    activeId,
+    runtimeEnabled,
+    cadCheckpoint,
+    selectedCheckpoint,
+    selectionOutdated,
+    busy,
+    cadSaving,
+    checkpointSaving,
+    annotationSyncing,
+    cadDrawingActive,
+    cadToolActive,
+    cadTextEditing.length,
+  ]);
   useEffect(
     () => () => {
       unifiedClient.current?.close();
@@ -1192,7 +1443,12 @@ export function DrawingWorkspace({
         const sources = await Promise.all(
           [...ids].map(async (id) => [id, await readCadDraft(id)] as const),
         );
-        const compiled = await client.request<AnnotationResult>("synchronize", project, sources, before);
+        const compiled = await client.request<AnnotationResult>(
+          "synchronize",
+          project,
+          sources,
+          before,
+        );
         const ready = parseDrawingEdit(
           checkpoints().stage(project, compiledData(compiled), compiled.scene, compiled.objects),
         );
@@ -1221,16 +1477,18 @@ export function DrawingWorkspace({
       const next = parseDrawingEdit({ ...project, revision: (previousDraft?.revision ?? 0) + 1 });
       if (record && previousDraft) {
         histories.record(previousDraft);
-        setHistoryTick(value => value + 1);
+        setHistoryTick((value) => value + 1);
       }
       if (annotationSync.current?.pending || !cadMetadataEdit(previousDraft, next)) {
-        state.current.projects = state.current.projects.map(p => p.projectId === next.projectId ? next : p);
+        state.current.projects = state.current.projects.map((p) =>
+          p.projectId === next.projectId ? next : p,
+        );
         setProjects(state.current.projects);
         setPreview(null);
         setPreviewMode(false);
         annotationChanges().enqueue(next);
       } else {
-        persist(state.current.projects.map(p => p.projectId === next.projectId ? next : p));
+        persist(state.current.projects.map((p) => (p.projectId === next.projectId ? next : p)));
       }
       return;
     }
@@ -1316,16 +1574,31 @@ export function DrawingWorkspace({
             [id, id === project.cad!.assetId && bytes ? bytes : await readCadDraft(id)] as const,
         ),
       );
-      const compiled = await client.request<AnnotationResult>("synchronize", project, sources, before, nativeEdit);
+      const compiled = await client.request<AnnotationResult>(
+        "synchronize",
+        project,
+        sources,
+        before,
+        nativeEdit,
+      );
       const latestProject = state.current.projects.find(
         (item) => item.projectId === project.projectId,
       );
-      if (latestProject !== candidateAtStart && !(latestProject && cadMetadataEdit(candidateAtStart, latestProject))) {
+      if (
+        latestProject !== candidateAtStart &&
+        !(latestProject && cadMetadataEdit(candidateAtStart, latestProject))
+      ) {
         throw new Error("图纸已发生变化，本次编辑未覆盖新内容，请重试。");
       }
       if (latestProject && latestProject !== candidateAtStart) {
-        project = { ...project, regions: latestProject.regions, name: latestProject.name,
-          warnings: latestProject.warnings, nextLabel: latestProject.nextLabel, repeatLabel: latestProject.repeatLabel };
+        project = {
+          ...project,
+          regions: latestProject.regions,
+          name: latestProject.name,
+          warnings: latestProject.warnings,
+          nextLabel: latestProject.nextLabel,
+          repeatLabel: latestProject.repeatLabel,
+        };
       }
       const next = parseDrawingEdit(
         checkpoints().stage(project, compiledData(compiled), compiled.scene, compiled.objects),
@@ -1347,7 +1620,7 @@ export function DrawingWorkspace({
         undefined,
         nativeEdit ? "修改图形" : "修改专利图纸",
       );
-      return {...compiled, bytes: compiledData(compiled)};
+      return { ...compiled, bytes: compiledData(compiled) };
     } catch (error) {
       // Transient pointer previews are not a saved revision. Restore the complete saved scene.
       if (
@@ -1385,17 +1658,27 @@ export function DrawingWorkspace({
     if (!result.ok) throw new Error(result.error.message);
     return result.value;
   }
-  function commitNativeCad(data: Uint8Array | CadCommandCheckpoint, scene: CadScene, metadata?: DrawingProject) {
-    const before = state.current.projects.find(p => p.projectId === activeId);
+  function commitNativeCad(
+    data: Uint8Array | CadCommandCheckpoint,
+    scene: CadScene,
+    metadata?: DrawingProject,
+  ) {
+    const before = state.current.projects.find((p) => p.projectId === activeId);
     if (!before?.cad) throw new Error("当前图纸不是可编辑 CAD。");
-    const project = metadata ? {...before, annotations: metadata.annotations, detailViews: metadata.detailViews,
-      cad: {...before.cad, objects: metadata.cad?.objects}} : before;
+    const project = metadata
+      ? {
+          ...before,
+          annotations: metadata.annotations,
+          detailViews: metadata.detailViews,
+          cad: { ...before.cad, objects: metadata.cad?.objects },
+        }
+      : before;
     const objects = project.cad!.objects ?? [];
     const next = parseDrawingEdit(checkpoints().stage(project, data, scene, objects, true));
     histories.record(before);
-    setHistoryTick(value => value + 1);
-    persist(state.current.projects.map(p => p.projectId === before.projectId ? next : p));
-    return {checkpointId: next.cad!.assetId, objects, scene};
+    setHistoryTick((value) => value + 1);
+    persist(state.current.projects.map((p) => (p.projectId === before.projectId ? next : p)));
+    return { checkpointId: next.cad!.assetId, objects, scene };
   }
   async function readCadDraft(assetId: string) {
     const draft = draftCheckpoints.current?.get(assetId);
@@ -1500,7 +1783,8 @@ export function DrawingWorkspace({
         .catch((error) => {
           reconcileDrawing.current.status(error);
           setCadRetry({ projectId: current.projectId, key });
-        }).finally(() => {
+        })
+        .finally(() => {
           if (cadSynchronization.current === initialization) cadSynchronization.current = null;
         });
       cadSynchronization.current = initialization;
@@ -1517,7 +1801,8 @@ export function DrawingWorkspace({
       .catch((error) => {
         reconcileDrawing.current.status(error);
         setCadRetry({ projectId: current.projectId, key: attempt });
-      }).finally(() => {
+      })
+      .finally(() => {
         if (cadSynchronization.current === reconciliation) cadSynchronization.current = null;
       });
     cadSynchronization.current = reconciliation;
@@ -1587,29 +1872,32 @@ export function DrawingWorkspace({
   }
   const historyOperations = useRef<Promise<void> | null>(null);
   function undoRedo(direction: "undo" | "redo") {
-    const id=state.current.current?.projectId;
-    if(!id)return Promise.resolve();
+    const id = state.current.current?.projectId;
+    if (!id) return Promise.resolve();
     // Image/legacy annotation history has no asynchronous native flush. Keep
     // its immediate keyboard feedback; only pending native history needs FIFO.
-    if(!cadEditor.current && !historyOperations.current)return performUndoRedo(direction,id).catch(status);
-    const operation=historyOperations.current
-      ? historyOperations.current.then(()=>performUndoRedo(direction,id))
-      : performUndoRedo(direction,id);
-    const settled=operation.catch(status);
-    historyOperations.current=settled;
-    void settled.then(()=>{if(historyOperations.current===settled)historyOperations.current=null;});
+    if (!cadEditor.current && !historyOperations.current)
+      return performUndoRedo(direction, id).catch(status);
+    const operation = historyOperations.current
+      ? historyOperations.current.then(() => performUndoRedo(direction, id))
+      : performUndoRedo(direction, id);
+    const settled = operation.catch(status);
+    historyOperations.current = settled;
+    void settled.then(() => {
+      if (historyOperations.current === settled) historyOperations.current = null;
+    });
     return settled;
   }
   async function performUndoRedo(direction: "undo" | "redo", activeId: string) {
     if (cadSynchronization.current) await cadSynchronization.current;
-    if(state.current.current?.projectId !== activeId)return;
+    if (state.current.current?.projectId !== activeId) return;
     finishSizeRef.current();
     if (drag.current) cancelGesture();
     if (annotationSync.current && !(await annotationSync.current.flush())) return;
     if (cadEditor.current && !(await cadEditor.current.flush())) return;
-    if(state.current.current?.projectId !== activeId)return;
-    const current=state.current.projects.find(p=>p.projectId===activeId);
-    if(direction === "redo" && !histories.peek(activeId,direction).entry)return;
+    if (state.current.current?.projectId !== activeId) return;
+    const current = state.current.projects.find((p) => p.projectId === activeId);
+    if (direction === "redo" && !histories.peek(activeId, direction).entry) return;
     const lineUndo =
       direction === "undo" &&
       !!histories.peek(activeId, direction).entry &&
@@ -1621,7 +1909,7 @@ export function DrawingWorkspace({
     setLabelFocusTick((v) => v + 1);
     if (placement || pastePreview || detailDraft || detailPaste) {
       cancelGesture();
-      if(direction === "undo") return;
+      if (direction === "undo") return;
     }
     const { entry: previous, blockedProjectIds } = histories.peek(activeId, direction);
     if (!previous || !current) return;
@@ -1685,32 +1973,35 @@ export function DrawingWorkspace({
     svgRef.current?.focus({ preventScroll: true });
     setHistoryTick((v) => v + 1);
   }
-  async function finishHistoryOperations() {
+  const finishHistoryOperations = useCallback(async () => {
     // Include history requests accepted while an earlier checkpoint was finishing.
-    for(let pending=historyOperations.current;pending;) {
+    for (let pending = historyOperations.current; pending; ) {
       await pending;
-      if(pending===historyOperations.current)break;
-      pending=historyOperations.current;
+      if (pending === historyOperations.current) break;
+      pending = historyOperations.current;
     }
-  }
-  const guard = useCallback(async (preserveDraft = false) => {
-    if(historyOperations.current) await finishHistoryOperations();
-    if (drag.current) return false;
-    finishSizeRef.current();
-    if (annotationSync.current && !(await annotationSync.current.flush())) return false;
-    if (cadEditor.current && !(await cadEditor.current.flush(preserveDraft))) return false;
-    if (cadSynchronization.current) await cadSynchronization.current;
-    if (state.current.busy || importBatch.current || drag.current) return false;
-    finishSizeRef.current();
-    inlineInput.current?.flush();
-    annotationInput.current?.flush();
-    detailInput.current?.flush();
-    detailRatioInput.current?.flush();
-    if (annotationSync.current && !(await annotationSync.current.flush())) return false;
-    if (cadSynchronization.current) await cadSynchronization.current;
-    if (saveQueue.current && !(await saveQueue.current.flush())) return false;
-    return !state.current.busy;
   }, []);
+  const guard = useCallback(
+    async (preserveDraft = false) => {
+      if (historyOperations.current) await finishHistoryOperations();
+      if (drag.current) return false;
+      finishSizeRef.current();
+      if (annotationSync.current && !(await annotationSync.current.flush())) return false;
+      if (cadEditor.current && !(await cadEditor.current.flush(preserveDraft))) return false;
+      if (cadSynchronization.current) await cadSynchronization.current;
+      if (state.current.busy || importBatch.current || drag.current) return false;
+      finishSizeRef.current();
+      inlineInput.current?.flush();
+      annotationInput.current?.flush();
+      detailInput.current?.flush();
+      detailRatioInput.current?.flush();
+      if (annotationSync.current && !(await annotationSync.current.flush())) return false;
+      if (cadSynchronization.current) await cadSynchronization.current;
+      if (saveQueue.current && !(await saveQueue.current.flush())) return false;
+      return !state.current.busy;
+    },
+    [finishHistoryOperations],
+  );
   useApplicationCloseParticipant(`drawing-markup:${session.patentId}`, guard, "editor");
   async function flush(preserveDraft = false) {
     if (!(await guard(preserveDraft))) return false;
@@ -1718,8 +2009,13 @@ export function DrawingWorkspace({
     setFailure("工作稿尚未保存成功，请重试保存后关闭。");
     return false;
   }
-  useImperativeHandle(ref, () => ({ flush, suspend: () => flush(true), requestClose: flush, importFiles }));
-  const viewActions = useRef({ cancelGesture, activate });
+  useImperativeHandle(ref, () => ({
+    flush,
+    suspend: () => flush(true),
+    requestClose: flush,
+    importFiles,
+  }));
+  const viewActions = useRef({ cancelGesture, activate, interruptPointerGesture });
   openFolderProject.current = async (id) => {
     try {
       await selectProject(id);
@@ -1727,7 +2023,7 @@ export function DrawingWorkspace({
       status(error);
     }
   };
-  viewActions.current = { cancelGesture, activate };
+  viewActions.current = { cancelGesture, activate, interruptPointerGesture };
   useEffect(() => {
     if (active) {
       if (svgRef.current?.dataset.tool !== "label") svgRef.current?.focus({ preventScroll: true });
@@ -1735,6 +2031,19 @@ export function DrawingWorkspace({
       if (drag.current || cadPointer.current) viewActions.current.cancelGesture();
       setSpacePan(false);
     }
+  }, [active]);
+  useEffect(() => {
+    if (!active) return;
+    const interrupt = () => viewActions.current.interruptPointerGesture();
+    const visibility = () => {
+      if (document.visibilityState === "hidden") interrupt();
+    };
+    window.addEventListener("blur", interrupt);
+    document.addEventListener("visibilitychange", visibility);
+    return () => {
+      window.removeEventListener("blur", interrupt);
+      document.removeEventListener("visibilitychange", visibility);
+    };
   }, [active]);
   useEffect(() => {
     if (preview) return () => URL.revokeObjectURL(preview.url);
@@ -1756,6 +2065,7 @@ export function DrawingWorkspace({
     (a) => a.assetId === current?.baseAssetId,
   )?.mediaType;
   const sessionId = session.sessionId;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Source and save transitions own the loader lifetime; render-local repair helpers must not cancel in-flight work.
   useEffect(() => {
     if (!sourceKey || !baseMediaType) {
       setBase(null);
@@ -1795,36 +2105,65 @@ export function DrawingWorkspace({
       );
       if (!result.ok) throw new Error(result.error.message);
       const bytes = result.value;
-      const candidate = state.current.projects.find(p => p.projectId === project.projectId);
-      if (baseMediaType === "image/svg+xml" && candidate?.cad?.unified &&
-        !candidate.cad.overlayAssetId && candidate.baseAssetId === project.baseAssetId &&
+      const candidate = state.current.projects.find((p) => p.projectId === project.projectId);
+      if (
+        baseMediaType === "image/svg+xml" &&
+        candidate?.cad?.unified &&
+        !candidate.cad.overlayAssetId &&
+        candidate.baseAssetId === project.baseAssetId &&
         !checkpoints().get(candidate.cad.assetId) &&
-        !cadPreviewFrameMatches(bytes, { ...candidate, cad: candidate.cad })) {
+        !cadPreviewFrameMatches(bytes, { ...candidate, cad: candidate.cad })
+      ) {
         // Older saves expanded the SVG frame but retained the original project
         // coordinates. Rebuild only the derived preview; preserve native bytes,
         // selection identity, annotations, frozen detail sources and history.
         repairingFrame = true;
         setSourceLoading(true);
         setBase(null);
-        const native = await window.patentApi.assets.readDrawingSource(sessionId, candidate.cad.assetId);
+        const native = await window.patentApi.assets.readDrawingSource(
+          sessionId,
+          candidate.cad.assetId,
+        );
         if (!native.ok) throw new Error(native.error.message);
         const repaired = await window.patentApi.assets.prepareCad({
-          sessionId, operationId: uid(), originalName: "CAD底图坐标修复.dxf", format: "dxf",
-          bytes: Uint8Array.from(native.value), preserveFrame: true,
-          frame: { mapping: candidate.cad.mapping, width: candidate.width, height: candidate.height },
+          sessionId,
+          operationId: uid(),
+          originalName: "CAD底图坐标修复.dxf",
+          format: "dxf",
+          bytes: Uint8Array.from(native.value),
+          preserveFrame: true,
+          frame: {
+            mapping: candidate.cad.mapping,
+            width: candidate.width,
+            height: candidate.height,
+          },
         });
         if (!repaired.ok) throw new Error(repaired.error.message);
         assertCadPreviewFrame({ ...candidate, cad: candidate.cad }, repaired.value);
         const previewAsset = repaired.value.assets.at(-1)!;
-        const previewBytes = await window.patentApi.assets.readDrawingSource(sessionId, previewAsset.descriptor.assetId);
+        const previewBytes = await window.patentApi.assets.readDrawingSource(
+          sessionId,
+          previewAsset.descriptor.assetId,
+        );
         if (!previewBytes.ok) throw new Error(previewBytes.error.message);
         if (!cadPreviewFrameMatches(previewBytes.value, { ...candidate, cad: candidate.cad }))
           throw new Error("CAD 底图坐标修复校验失败，原图纸未修改。");
-        if (cancelled || state.current.projects.find(p => p.projectId === project.projectId) !== candidate) return;
-        const next = { ...candidate, baseAssetId: previewAsset.descriptor.assetId, revision: candidate.revision + 1 };
-        if (cadSemanticKeyMatches(candidate)) next.cad = { ...candidate.cad, semanticKey: cadSemanticKey(next) };
-        persist(state.current.projects.map(p => p === candidate ? next : p),
-          mergeAssets(state.current.session.patent.assets, [previewAsset.descriptor]));
+        if (
+          cancelled ||
+          state.current.projects.find((p) => p.projectId === project.projectId) !== candidate
+        )
+          return;
+        const next = {
+          ...candidate,
+          baseAssetId: previewAsset.descriptor.assetId,
+          revision: candidate.revision + 1,
+        };
+        if (cadSemanticKeyMatches(candidate))
+          next.cad = { ...candidate.cad, semanticKey: cadSemanticKey(next) };
+        persist(
+          state.current.projects.map((p) => (p === candidate ? next : p)),
+          mergeAssets(state.current.session.patent.assets, [previewAsset.descriptor]),
+        );
         return;
       }
       let tiled: TiledDrawingSource | undefined;
@@ -1930,7 +2269,7 @@ export function DrawingWorkspace({
     setTool("select");
   }
   async function selectProject(id: string) {
-    if(historyOperations.current) await finishHistoryOperations();
+    if (historyOperations.current) await finishHistoryOperations();
     cancelGesture();
     finishSizeRef.current();
     if (annotationSync.current && !(await annotationSync.current.flush())) return;
@@ -2068,9 +2407,11 @@ export function DrawingWorkspace({
       persist([...state.current.projects, project], allAssets);
       stagedAssets = [];
       activate(project.projectId);
-      setMessage(isImageDrawing(project)
-        ? "图纸已导入。可添加标号、局部放大，框选或圈选后预览、插入附图。"
-        : "图纸已导入。选中线条、图形和标号后即可预览或插入附图。");
+      setMessage(
+        isImageDrawing(project)
+          ? "图纸已导入。可添加标号、局部放大，框选或圈选后预览、插入附图。"
+          : "图纸已导入。选中线条、图形和标号后即可预览或插入附图。",
+      );
       return allAssets;
     } catch (e) {
       if (!operation.cancelled) status(e);
@@ -2096,7 +2437,7 @@ export function DrawingWorkspace({
     }
   }
   async function importFiles(files: File[]) {
-    if(historyOperations.current) await finishHistoryOperations();
+    if (historyOperations.current) await finishHistoryOperations();
     if (drag.current) {
       setFailure("当前操作尚未完成，请稍后重新拖入图纸。");
       return;
@@ -2158,8 +2499,10 @@ export function DrawingWorkspace({
         activate(existing.projectId);
         return;
       }
-      const pdfBytes = current.sourceAssetId === base.assetId
-        ? base.bytes : await readCadDetail(current.sourceAssetId);
+      const pdfBytes =
+        current.sourceAssetId === base.assetId
+          ? base.bytes
+          : await readCadDetail(current.sourceAssetId);
       const p = await pdfPreview(pdfBytes, page);
       const project = imagePdfPage(current, page, p.width, p.height, uid());
       persist([...projects, project]);
@@ -2244,7 +2587,9 @@ export function DrawingWorkspace({
     targets.style.transform = "";
     livePanTargets.current = null;
   }, []);
-  function down(e: ReactPointerEvent<SVGSVGElement>) {
+  function down(
+    e: ReactPointerEvent<SVGSVGElement> | (PointerEvent & { currentTarget: SVGSVGElement }),
+  ) {
     const secondaryPan = (isMacPlatform() || isHarmonyPlatform()) && e.button === 2;
     if (e.button === 2 && current?.cad?.unified && !secondaryPan) {
       // Keep a text draft alive until contextmenu chooses one command action.
@@ -2259,9 +2604,15 @@ export function DrawingWorkspace({
       e.button === 0 &&
       tool === "select" &&
       !!semantic &&
-      (!cadInside || (!!current &&
-        (semantic?.dataset.detailPart === "source" || semantic?.dataset.detailPart === "marker") &&
-        detailSourceInScope(current, semantic.closest<SVGElement>("[data-detail]")?.dataset.detail ?? "", cadInside))) &&
+      (!cadInside ||
+        (!!current &&
+          (semantic?.dataset.detailPart === "source" ||
+            semantic?.dataset.detailPart === "marker") &&
+          detailSourceInScope(
+            current,
+            semantic.closest<SVGElement>("[data-detail]")?.dataset.detail ?? "",
+            cadInside,
+          ))) &&
       !!cadEditor.current?.canWindow() &&
       !cadEditor.current?.isCommandPicking();
     if (directSemantic && current?.cad && semantic && semantic.dataset.detailPart !== "title") {
@@ -2317,8 +2668,8 @@ export function DrawingWorkspace({
           object.kind === "label"
             ? annotation && selectedIds.has(annotation) && selectedIds.size > 1 && !e.shiftKey
               ? (current.cad.objects ?? [])
-                  .filter(o => o.kind === "label" && selectedIds.has(o.id))
-                  .flatMap(o => o.label ?? [])
+                  .filter((o) => o.kind === "label" && selectedIds.has(o.id))
+                  .flatMap((o) => o.label ?? [])
               : (object.label ?? [])
             : source
               ? (object.source ?? [])
@@ -2369,7 +2720,9 @@ export function DrawingWorkspace({
       e.currentTarget.focus({ preventScroll: true });
       stopZoom();
       const grip = cadEditor.current?.beginGrip(point(e), unitsPerPixel * 7) ?? false;
-      const selectionDrag = !grip && !e.shiftKey &&
+      const selectionDrag =
+        !grip &&
+        !e.shiftKey &&
         (cadEditor.current?.canDragSelection(point(e), unitsPerPixel * 7) ?? false);
       const window = !selectionDrag && (cadEditor.current?.canWindow() ?? false);
       const trimStroke = cadEditor.current?.canTrimStroke?.() ?? false;
@@ -2389,14 +2742,14 @@ export function DrawingWorkspace({
         pointOnDown: !window && !grip && !trimStroke && !selectionDrag,
         dragToFinish,
         selectionDrag,
-        ...(trimStroke ? {trimPath: [point(e)]} : {}),
+        ...(trimStroke ? { trimPath: [point(e)] } : {}),
       };
       e.currentTarget.setPointerCapture(e.pointerId);
       return;
     }
     pointerFrame.cancel();
     gesturePreview.current = null;
-    if ((e.target as Element).closest("input, textarea")) return;
+    if (e.button !== 1 && (e.target as Element).closest("input, textarea")) return;
     if (
       !current ||
       busy ||
@@ -2417,7 +2770,7 @@ export function DrawingWorkspace({
     if (e.button === 0 && !spacePan) setLocatedRegionId("");
     e.preventDefault();
     // A stationary secondary click must finish the draft before focus changes.
-    if (!secondaryPan) {
+    if (!secondaryPan && e.button !== 1) {
       if (tool === "label" && !e.ctrlKey && !e.metaKey) {
         nextLabelInput.current?.focus({ preventScroll: true });
       } else if (tool === "detail" && !e.ctrlKey && !e.metaKey) {
@@ -2427,8 +2780,15 @@ export function DrawingWorkspace({
     }
     const gestureProject =
       state.current.projects.find((p) => p.projectId === current.projectId) ?? current;
-    if (tool === "label" && e.button === 0 && !spacePan && !e.ctrlKey && !e.metaKey &&
-      keywordPromptRef.current?.finish() === false) return;
+    if (
+      tool === "label" &&
+      e.button === 0 &&
+      !spacePan &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      keywordPromptRef.current?.finish() === false
+    )
+      return;
     setFailure("");
     const rawPoint = point(e);
     const p =
@@ -2675,13 +3035,14 @@ export function DrawingWorkspace({
         setRegionId("");
         setPreview(null);
         rangePreview.clear();
-        if (!(cadVector && tool === "lasso")) setProjects(
-          state.current.projects.map((v) =>
-            v.projectId === current.projectId
-              ? { ...v, regions: savedDrawingRegions(v.regions) }
-              : v,
-          ),
-        );
+        if (!(cadVector && tool === "lasso"))
+          setProjects(
+            state.current.projects.map((v) =>
+              v.projectId === current.projectId
+                ? { ...v, regions: savedDrawingRegions(v.regions) }
+                : v,
+            ),
+          );
       }
     } else if (anno && mode !== "pan" && mode !== "content" && !batchIds.includes(anno)) {
       setSelected(anno);
@@ -2726,29 +3087,50 @@ export function DrawingWorkspace({
   }
   const gesturePreview = useRef<DrawingProject | null>(null);
   const pointerFrame = usePointerFrame(processMove);
+  function syncDragCopy(copy: boolean) {
+    const cad = cadPointer.current;
+    if (!cad?.directMove || !!cad.copyDrag === copy) return;
+    cad.copyDrag = copy;
+    // Only modifier transitions publish synchronously; pointer samples remain frame-coalesced.
+    flushSync(() => cadEditor.current?.setDragCopy(copy));
+  }
   function move(e: ReactPointerEvent<SVGSVGElement>) {
     cadOrthogonal.current = e.shiftKey;
     const cad = cadPointer.current;
     // Selected-object dragging has a distance threshold, not a hold timer.
     // Delay activation (not feedback) so a stationary click keeps normal selection semantics.
-    if (cad?.selectionDrag && !cad.directMove && cad.pointerId === e.pointerId &&
-        (e.buttons & 1) !== 0 &&
-        Math.hypot(e.clientX - cad.screen.x, e.clientY - cad.screen.y) > 4) {
+    if (
+      cad?.selectionDrag &&
+      !cad.directMove &&
+      cad.pointerId === e.pointerId &&
+      (e.buttons & 1) !== 0 &&
+      Math.hypot(e.clientX - cad.screen.x, e.clientY - cad.screen.y) > 4
+    ) {
       let started = false;
       // pointermove is a continuous React event: publish the new handler before
       // the first animation frame (or a quick release) can still see select mode.
       // Only activation is synchronous; subsequent samples stay frame-coalesced.
-      flushSync(() => { started = cadEditor.current?.beginMove(cad.start, cad.aperture) ?? false; });
+      flushSync(() => {
+        started = cadEditor.current?.beginMove(cad.start, cad.aperture) ?? false;
+      });
       if (started) {
         cad.directMove = true;
         cad.dragToFinish = true;
         cad.pointOnDown = true;
       }
     }
-    if (cad?.trimPath && cad.pointerId === e.pointerId && (e.buttons & 1) !== 0 && Math.hypot(e.clientX - cad.screen.x, e.clientY - cad.screen.y) > 6) {
+    syncDragCopy(e.ctrlKey || e.metaKey);
+    if (
+      cad?.trimPath &&
+      cad.pointerId === e.pointerId &&
+      (e.buttons & 1) !== 0 &&
+      Math.hypot(e.clientX - cad.screen.x, e.clientY - cad.screen.y) > 6
+    ) {
       cad.dragConfirmed = true;
-      const p = point(e), last = cad.trimPath.at(-1)!;
-      if (Math.hypot(p.x-last.x,p.y-last.y) > cad.aperture / 3 && cad.trimPath.length < 9999) cad.trimPath.push(p);
+      const p = point(e),
+        last = cad.trimPath.at(-1)!;
+      if (Math.hypot(p.x - last.x, p.y - last.y) > cad.aperture / 3 && cad.trimPath.length < 9999)
+        cad.trimPath.push(p);
     }
     // Release coordinates can move before the next pointer sample arrives.
     // Only an observed move after a deliberate hold starts a drag window or
@@ -2788,7 +3170,12 @@ export function DrawingWorkspace({
       if (cadEditing) {
         const active = cadPointer.current;
         if (active?.trimPath && active.dragConfirmed)
-          cadEditor.current?.trimStroke(active.trimPath, active.aperture, cadOrthogonal.current, true);
+          cadEditor.current?.trimStroke(
+            active.trimPath,
+            active.aperture,
+            cadOrthogonal.current,
+            true,
+          );
         else if (active?.window && active.dragConfirmed)
           cadEditor.current?.window(active.start, cursor, false, active.aperture, true);
         else cadEditor.current?.hover(cursor, unitsPerPixel * 7, cadOrthogonal.current);
@@ -3051,10 +3438,15 @@ export function DrawingWorkspace({
           );
           Object.assign(a, moveAnnotation(a, placed.x - a.x, placed.y - a.y));
         }
-        if (d.translateWhole || d.pointIndex === undefined || d.pointIndex === a.points.length - 1) {
+        if (
+          d.translateWhole ||
+          d.pointIndex === undefined ||
+          d.pointIndex === a.points.length - 1
+        ) {
+          d.labelReferences ??= d.before.annotations.filter((reference) => reference.id !== a.id);
           const aligned = snapLabelToAnnotations(
             a,
-            d.labelReferences ??= d.before.annotations.filter((reference) => reference.id !== a.id),
+            d.labelReferences,
             (d.unitsPerPixel ?? unitsPerPixel) * 8,
           );
           Object.assign(a, aligned.label);
@@ -3089,24 +3481,26 @@ export function DrawingWorkspace({
       const moved = Math.hypot(e.clientX - cad.screen.x, e.clientY - cad.screen.y) > 4;
       if (cad.selectionDrag) {
         if (cad.directMove) {
-          if (moved) cadEditor.current?.endMove(end, cad.aperture, e.shiftKey);
+          if (moved)
+            cadEditor.current?.endMove(end, cad.aperture, e.shiftKey, e.ctrlKey || e.metaKey);
           else cadEditor.current?.cancel();
         } else cadEditor.current?.click(cad.start, e.shiftKey, cad.aperture, e.shiftKey);
         return;
       }
-      if (cadEditor.current?.pointUp(end,cad.aperture,moved)) return;
+      if (cadEditor.current?.pointUp(end, cad.aperture, moved)) return;
       if (cad.trimPath) {
-        if (cad.dragConfirmed && moved) cadEditor.current?.trimStroke([...cad.trimPath, end], cad.aperture, e.shiftKey, false);
+        if (cad.dragConfirmed && moved)
+          cadEditor.current?.trimStroke([...cad.trimPath, end], cad.aperture, e.shiftKey, false);
         else cadEditor.current?.click(cad.start, e.shiftKey, cad.aperture, e.shiftKey);
         return;
       }
       if (cad.grip && !moved) return;
       if (cad.pointOnDown) {
         if (cad.dragToFinish && moved && (cad.directMove || cad.dragConfirmed)) {
-          if (cad.directMove) cadEditor.current?.endMove(end, cad.aperture, e.shiftKey);
+          if (cad.directMove)
+            cadEditor.current?.endMove(end, cad.aperture, e.shiftKey, e.ctrlKey || e.metaKey);
           else cadEditor.current?.click(end, e.shiftKey, cad.aperture, e.shiftKey);
-        }
-        else if (cad.directMove) cadEditor.current?.finish();
+        } else if (cad.directMove) cadEditor.current?.finish();
         return;
       }
       if (cad.window && cad.dragConfirmed && moved)
@@ -3181,9 +3575,16 @@ export function DrawingWorkspace({
         const next = current.repeatLabel ? a.text : incrementLabel(a.text);
         commit({ ...current, annotations: [...current.annotations, a], nextLabel: next });
         const number = Number(a.text);
-        const patent = patents.getReferenceMarkPatentSnapshot?.(session.patentId) ?? state.current.session.patent;
-        if (!imageDrawing && /^\d+$/u.test(a.text) && Number.isSafeInteger(number) && number > 0 &&
-          !patent.referenceMarks.some(mark => mark.number === number)) {
+        const patent =
+          patents.getReferenceMarkPatentSnapshot?.(session.patentId) ??
+          state.current.session.patent;
+        if (
+          !imageDrawing &&
+          /^\d+$/u.test(a.text) &&
+          Number.isSafeInteger(number) &&
+          number > 0 &&
+          !patent.referenceMarks.some((mark) => mark.number === number)
+        ) {
           setKeywordPrompt({ projectId: current.projectId, annotationId: a.id });
         }
         setSelected("");
@@ -3197,8 +3598,13 @@ export function DrawingWorkspace({
         if (tool === "lasso" && cadVector) {
           cadEditor.current?.click(point(e), e.shiftKey, unitsPerPixel * 7, e.shiftKey);
           setTool("select");
-        } else if (!imageDrawing && !cadVector && tool === "select" && current?.cad?.unified &&
-          !d.annotationsOnly) {
+        } else if (
+          !imageDrawing &&
+          !cadVector &&
+          tool === "select" &&
+          current?.cad?.unified &&
+          !d.annotationsOnly
+        ) {
           cadEditor.current?.click(point(e), e.shiftKey, unitsPerPixel * 7, e.shiftKey);
         }
         rangePreview.clear();
@@ -3207,9 +3613,8 @@ export function DrawingWorkspace({
       if (tool === "lasso" && cadVector) {
         // A quick drag may yield only one move sample. Treat that as a window
         // selection instead of sending a degenerate two-point polygon.
-        const polygon = d.points.length < 3
-          ? rectangleSelection(d.start, point(e), []).points
-          : d.points;
+        const polygon =
+          d.points.length < 3 ? rectangleSelection(d.start, point(e), []).points : d.points;
         cadEditor.current?.selectPolygon(polygon, e.shiftKey);
         setTool("select");
         rangePreview.clear();
@@ -3295,20 +3700,42 @@ export function DrawingWorkspace({
   // taking keyboard input away from another editor, a menu, or a modal dialog.
   useEffect(() => {
     if (!active || !cadEditing) return;
-    const escape = (event: KeyboardEvent) => {
+    const handleEscape = (event: KeyboardEvent) => {
       if (
-        event.key !== "Escape" || event.defaultPrevented ||
-        ignoreApplicationKeyEvent(event) || event.target !== document.body ||
+        event.key !== "Escape" ||
+        event.defaultPrevented ||
+        ignoreApplicationKeyEvent(event) ||
+        event.target !== document.body ||
         hasVisibleElement('[role="dialog"][aria-modal="true"], [role="menu"]')
-      ) return;
+      )
+        return;
       event.preventDefault();
       cadEditor.current?.cancel();
       cancelGesture();
       svgRef.current?.focus({ preventScroll: true });
     };
-    document.addEventListener("keydown", escape);
-    return () => document.removeEventListener("keydown", escape);
+    document.addEventListener("keydown", handleEscape);
+    return () => document.removeEventListener("keydown", handleEscape);
   });
+  function interruptPointerGesture() {
+    setSpacePan(false);
+    const d = drag.current;
+    if (d?.mode === "pan") {
+      // Interrupt only the camera gesture: text, keyword and multi-step drawing
+      // drafts must survive a focus switch made while the user is panning.
+      drag.current = null;
+      pointerFrame.cancel();
+      clearLivePan();
+      const canvas = svgRef.current;
+      if (canvas) {
+        canvas.dataset.panning = "false";
+        if (canvas.hasPointerCapture(d.pointerId)) canvas.releasePointerCapture(d.pointerId);
+      }
+      return;
+    }
+    if (cadPointer.current) cadEditor.current?.cancel(true);
+    if (d || cadPointer.current) cancelGesture(false);
+  }
   function cancelGesture(dismissKeyword = true) {
     if (dismissKeyword) setKeywordPrompt(null);
     toolActivationEpoch.current++;
@@ -3332,7 +3759,9 @@ export function DrawingWorkspace({
       setDetailGesture(null);
       if (
         !(d.mode === "annotation" && !d.annotationIds) &&
-        ["detail", "annotation", "region", "region-move", "content-resize", "content"].includes(d.mode)
+        ["detail", "annotation", "region", "region-move", "content-resize", "content"].includes(
+          d.mode,
+        )
       )
         setProjects(projects.map((p) => (p.projectId === d.before.projectId ? d.before : p)));
       if (svgRef.current?.hasPointerCapture(d.pointerId))
@@ -3342,7 +3771,8 @@ export function DrawingWorkspace({
     rangePreview.clear();
   }
   function registerReferenceMark(entry: { number: number; keyword: string }) {
-    const patent = patents.getReferenceMarkPatentSnapshot?.(session.patentId) ?? state.current.session.patent;
+    const patent =
+      patents.getReferenceMarkPatentSnapshot?.(session.patentId) ?? state.current.session.patent;
     const result = planRegisterReferenceMark(patent, entry);
     if (!result.ok) return { ok: false, message: result.message };
     return patents.applyReferenceMarkPlan(session.patentId, "description-drawings", result.plan)
@@ -3401,7 +3831,12 @@ export function DrawingWorkspace({
         detailSelection?.part === "title" || detailSelection?.part === "marker"
           ? current.detailViews?.map((d) =>
               d.id === selectedDetail.id
-                ? { ...d, ...(detailSelection.part === "title" ? { titleHidden: true } : { markerHidden: true }) }
+                ? {
+                    ...d,
+                    ...(detailSelection.part === "title"
+                      ? { titleHidden: true }
+                      : { markerHidden: true }),
+                  }
                 : d,
             )
           : current.detailViews?.filter((d) => d.id !== selectedDetail.id),
@@ -3423,26 +3858,49 @@ export function DrawingWorkspace({
       ? (() => {
           const scene = liveWorkingScene?.scene ?? checkpointScene;
           if (!scene || scene.partial) return null;
-          const labels = new Set((liveWorkingScene?.objects ?? cadSelection?.objects ?? current.cad.objects ?? [])
-            .filter((object) => object.kind === "label").flatMap((object) => object.label ?? []));
+          const labels = new Set(
+            (liveWorkingScene?.objects ?? cadSelection?.objects ?? current.cad.objects ?? [])
+              .filter((object) => object.kind === "label")
+              .flatMap((object) => object.label ?? []),
+          );
           return cadFigureBounds(scene, current.cad.mapping, labels);
         })()
       : null;
-    const imageFigure = rasterFigure?.key === `${current.projectId}:${base?.url}`
-      ? rasterFigureBounds(current, rasterFigure.bounds) : null;
-    const figure = cadFigure && imageFigure
-      ? { left: Math.min(cadFigure.left, imageFigure.left), top: Math.min(cadFigure.top, imageFigure.top),
-          right: Math.max(cadFigure.right, imageFigure.right), bottom: Math.max(cadFigure.bottom, imageFigure.bottom) }
-      : cadFigure ?? imageFigure;
+    const imageFigure =
+      rasterFigure?.key === `${current.projectId}:${base?.url}`
+        ? rasterFigureBounds(current, rasterFigure.bounds)
+        : null;
+    const figure =
+      cadFigure && imageFigure
+        ? {
+            left: Math.min(cadFigure.left, imageFigure.left),
+            top: Math.min(cadFigure.top, imageFigure.top),
+            right: Math.max(cadFigure.right, imageFigure.right),
+            bottom: Math.max(cadFigure.bottom, imageFigure.bottom),
+          }
+        : (cadFigure ?? imageFigure);
     if (!figure) {
-      setFailure(rasterFigure?.key === `${current.projectId}:${base?.url}`
-        ? "图纸中未识别到可见图形，无法安全整理标号。"
-        : "图形范围尚未准备好，无法安全整理标号；请等待图纸加载完成后重试。");
+      setFailure(
+        rasterFigure?.key === `${current.projectId}:${base?.url}`
+          ? "图纸中未识别到可见图形，无法安全整理标号。"
+          : "图形范围尚未准备好，无法安全整理标号；请等待图纸加载完成后重试。",
+      );
       return;
     }
-    const aligned = alignSelectedAnnotations(current.annotations, selectedIds, axis, current.cad?.unified
-      ? { left: displayView.x, top: displayView.y, right: displayView.x + displayView.width, bottom: displayView.y + displayView.height }
-      : { left: 0, top: 0, right: current.width, bottom: current.height }, { figure });
+    const aligned = alignSelectedAnnotations(
+      current.annotations,
+      selectedIds,
+      axis,
+      current.cad?.unified
+        ? {
+            left: displayView.x,
+            top: displayView.y,
+            right: displayView.x + displayView.width,
+            bottom: displayView.y + displayView.height,
+          }
+        : { left: 0, top: 0, right: current.width, bottom: current.height },
+      { figure },
+    );
     if (!aligned) {
       setFailure(
         `当前范围无法等距排列：空间不足，或引线会交叉、标号会重叠。请调整标号位置或字号后重试。`,
@@ -3583,45 +4041,62 @@ export function DrawingWorkspace({
   }
   function liveRenderTarget(requestedProject: DrawingProject, requestedRegion: DrawingRegion) {
     const latest = state.current.current;
-    if (!latest || latest.projectId !== requestedProject.projectId ||
-      latest.baseAssetId !== base?.assetId)
+    if (
+      !latest ||
+      latest.projectId !== requestedProject.projectId ||
+      latest.baseAssetId !== base?.assetId
+    )
       throw new Error("图纸已切换，请重新选择后预览。");
     if (requestedRegion.cadHandles) {
       const selection = cadSelectionLatest.current;
-      if (!latest.cad || !selection ||
-        (selection.checkpointId && selection.checkpointId !== latest.cad.assetId))
+      if (
+        !latest.cad ||
+        !selection ||
+        (selection.checkpointId && selection.checkpointId !== latest.cad.assetId)
+      )
         throw new Error("CAD选区已发生变化，请重新选择后预览。");
       const fresh = cadFigureSelection(latest, selection)?.region;
       if (!fresh || JSON.stringify(fresh.cadHandles) !== JSON.stringify(requestedRegion.cadHandles))
         throw new Error("CAD选区已发生变化，请重新选择后预览。");
       return { project: latest, region: fresh, sceneRevision: selection.scene.revision };
     }
-    const fresh = latest.regions.find((item) => item.id === requestedRegion.id &&
-      !item.figureId && !item.bodyNodeId);
+    const fresh = latest.regions.find(
+      (item) => item.id === requestedRegion.id && !item.figureId && !item.bodyNodeId,
+    );
     if (!fresh || state.current.regionId !== requestedRegion.id)
       throw new Error("取图范围已发生变化，请重新选择后预览。");
     return { project: latest, region: fresh, sceneRevision: undefined };
   }
-  function verifyRenderTarget(target: ReturnType<typeof liveRenderTarget>, requireSelection = true) {
+  function verifyRenderTarget(
+    target: ReturnType<typeof liveRenderTarget>,
+    requireSelection = true,
+  ) {
     if (!requireSelection && target.region.cadHandles) {
       const latest = state.current.current;
       const scene = cadSelectionLatest.current?.scene;
-      if (!latest || latest.projectId !== target.project.projectId ||
-        latest.baseAssetId !== base?.assetId || latest.revision !== target.project.revision ||
+      if (
+        !latest ||
+        latest.projectId !== target.project.projectId ||
+        latest.baseAssetId !== base?.assetId ||
+        latest.revision !== target.project.revision ||
         latest.cad?.assetId !== target.project.cad?.assetId ||
-        (scene && scene.revision !== target.sceneRevision))
+        (scene && scene.revision !== target.sceneRevision)
+      )
         throw new Error("图纸已发生变化，请重新预览或插入。");
       return;
     }
     const latest = liveRenderTarget(target.project, target.region);
-    if (latest.project.revision !== target.project.revision ||
+    if (
+      latest.project.revision !== target.project.revision ||
       latest.project.cad?.assetId !== target.project.cad?.assetId ||
       latest.sceneRevision !== target.sceneRevision ||
-      JSON.stringify(latest.region.points) !== JSON.stringify(target.region.points))
+      JSON.stringify(latest.region.points) !== JSON.stringify(target.region.points)
+    )
       throw new Error("图纸或选区已发生变化，请重新预览或插入。");
   }
   function clearOutputSelection(target: ReturnType<typeof liveRenderTarget>) {
-    if (!target.region.cadHandles || state.current.current?.projectId !== target.project.projectId) return;
+    if (!target.region.cadHandles || state.current.current?.projectId !== target.project.projectId)
+      return;
     cadEditor.current?.selectHandles([]);
     setSelected("");
     setBatchIds([]);
@@ -3643,7 +4118,12 @@ export function DrawingWorkspace({
       const drawingPage = session.patent.books.find((book) => book.kind === "description-drawings")!
         .document.page;
       const pageKey = JSON.stringify(drawingPage);
-      const source = await preparedRenderSource(target.project, base, autoAdjustLabelSize, target.region);
+      const source = await preparedRenderSource(
+        target.project,
+        base,
+        autoAdjustLabelSize,
+        target.region,
+      );
       const rendered = await renderDrawing(
         source.project,
         target.region,
@@ -3704,9 +4184,11 @@ export function DrawingWorkspace({
       state.current.session.sessionId !== source.sessionId ||
       state.current.current?.projectId !== source.project.projectId ||
       (source.region.cadHandles
-        ? !latest || !cadSelectionLatest.current ||
-          JSON.stringify(cadFigureSelection(latest, cadSelectionLatest.current)?.region.cadHandles) !==
-            JSON.stringify(source.region.cadHandles)
+        ? !latest ||
+          !cadSelectionLatest.current ||
+          JSON.stringify(
+            cadFigureSelection(latest, cadSelectionLatest.current)?.region.cadHandles,
+          ) !== JSON.stringify(source.region.cadHandles)
         : state.current.regionId !== source.region.id) ||
       latest?.revision !== source.project.revision ||
       (!source.region.cadHandles && JSON.stringify(latestRegion) !== JSON.stringify(source.region))
@@ -3716,9 +4198,15 @@ export function DrawingWorkspace({
   }
   async function makeReplacementPreview(width: number): Promise<DrawingReplacementPreview> {
     const source = validateReplacementSource();
-    const drawingPage = state.current.session.patent.books.find((book) => book.kind === "description-drawings")!
-      .document.page;
-    const ready = await preparedRenderSource(source.project, source.base, source.autoAdjustLabelSize, source.region);
+    const drawingPage = state.current.session.patent.books.find(
+      (book) => book.kind === "description-drawings",
+    )!.document.page;
+    const ready = await preparedRenderSource(
+      source.project,
+      source.base,
+      source.autoAdjustLabelSize,
+      source.region,
+    );
     const rendered = await renderDrawing(
       ready.project,
       source.region,
@@ -3738,8 +4226,10 @@ export function DrawingWorkspace({
     );
     return {
       ...rendered,
-      widthMm: Math.min(rendered.widthMm, insertedFigureWidthMm(drawingPage,
-        { widthPx: rendered.width, heightPx: rendered.height })),
+      widthMm: Math.min(
+        rendered.widthMm,
+        insertedFigureWidthMm(drawingPage, { widthPx: rendered.width, heightPx: rendered.height }),
+      ),
     };
   }
   async function preparedRenderSource(
@@ -3747,24 +4237,37 @@ export function DrawingWorkspace({
     source: NonNullable<typeof base>,
     autoAdjust = false,
     selectedRegion?: DrawingRegion,
-  ): Promise<{ project: DrawingProject; bytes: Uint8Array; mediaType: string;
-    nativeLabelsRemoved: boolean; labelFreeCadOverlay?: Uint8Array }> {
+  ): Promise<{
+    project: DrawingProject;
+    bytes: Uint8Array;
+    mediaType: string;
+    nativeLabelsRemoved: boolean;
+    labelFreeCadOverlay?: Uint8Array;
+  }> {
     if (saveQueue.current && !(await saveQueue.current.flush()))
       throw new Error("图纸尚未保存成功，请重试。");
     const ready = (await checkpoints().resolve(project)).project;
     if (selectedRegion?.cadHandles?.length && ready.cad) {
       const selected = new Set(selectedRegion.cadHandles);
-      const selectedLabels = (ready.cad.objects ?? []).filter((object) =>
-        object.kind === "label" && object.label?.some((handle) => selected.has(handle)));
+      const selectedLabels = (ready.cad.objects ?? []).filter(
+        (object) => object.kind === "label" && object.label?.some((handle) => selected.has(handle)),
+      );
       const labelIds = new Set(selectedLabels.map((object) => object.id));
-      if (selectedLabels.some((object) =>
-        !object.label?.every((handle) => selected.has(handle)) ||
-        !ready.annotations.some((annotation) => annotation.id === object.id)))
+      if (
+        selectedLabels.some(
+          (object) =>
+            !object.label?.every((handle) => selected.has(handle)) ||
+            !ready.annotations.some((annotation) => annotation.id === object.id),
+        )
+      )
         throw new Error("CAD 标号绑定已变化，请重新选择后取图。");
       const labelHandles = selectedLabels.flatMap((object) => object.label ?? []);
       const svg = await compositionClient().request<string>(
-        "renderLabelFree", ready, await readCadDetail(ready.cad.assetId),
-        labelHandles, selectedRegion.cadHandles,
+        "renderLabelFree",
+        ready,
+        await readCadDetail(ready.cad.assetId),
+        labelHandles,
+        selectedRegion.cadHandles,
       );
       return {
         project: {
@@ -3792,7 +4295,10 @@ export function DrawingWorkspace({
     const handles = [...nativeCadLabelHandleSet(ready)];
     if (!handles.length) return { ...original, nativeLabelsRemoved: false };
     const svg = await compositionClient().request<string>(
-      "renderLabelFree", ready, await readCadDetail(ready.cad.assetId), handles,
+      "renderLabelFree",
+      ready,
+      await readCadDetail(ready.cad.assetId),
+      handles,
     );
     const labelFree = new TextEncoder().encode(svg);
     return ready.cad.overlayAssetId
@@ -3833,8 +4339,10 @@ export function DrawingWorkspace({
       const target = direct ? liveRenderTarget(current, outputRegion) : previewTarget.current!;
       const verifyTarget = () => verifyRenderTarget(target, direct);
       verifyTarget();
-      if (!direct && (preview?.revision !== target.project.revision ||
-        preview.regionId !== target.region.id))
+      if (
+        !direct &&
+        (preview?.revision !== target.project.revision || preview.regionId !== target.region.id)
+      )
         throw new Error("图纸已发生变化，请重新预览后插入。");
       if (direct && !replacement) svgRef.current?.focus({ preventScroll: true });
       setBusy(true);
@@ -3854,7 +4362,12 @@ export function DrawingWorkspace({
       let rendered = replacement?.preview ?? preview;
       if (direct && !replacement) {
         const targetOutput = drawingOutput(target.region);
-        const source = await preparedRenderSource(target.project, base, autoAdjustLabelSize, target.region);
+        const source = await preparedRenderSource(
+          target.project,
+          base,
+          autoAdjustLabelSize,
+          target.region,
+        );
         rendered = await renderDrawing(
           source.project,
           target.region,
@@ -3916,7 +4429,8 @@ export function DrawingWorkspace({
           ? planDrawingReplacement(patent.figures, replacement.target, stagedId).map((item) =>
               item.figureId === replacement.target.figureId
                 ? { ...item, widthMm: Math.min(item.widthMm, rendered.widthMm) }
-                : item)
+                : item,
+            )
           : [...patent.figures, figure];
         const publishedRegion = {
           ...target.region,
@@ -3928,7 +4442,11 @@ export function DrawingWorkspace({
         };
         const nextProjects = state.current.projects.map((project) => {
           const regions = project.regions.map((r) => {
-            if (project.projectId === target.project.projectId && !target.region.cadHandles && r.id === target.region.id)
+            if (
+              project.projectId === target.project.projectId &&
+              !target.region.cadHandles &&
+              r.id === target.region.id
+            )
               return publishedRegion;
             return replacement && r.figureId === figure.figureId
               ? { ...r, figureId: undefined }
@@ -3937,7 +4455,11 @@ export function DrawingWorkspace({
           if (project.projectId === target.project.projectId && target.region.cadHandles)
             regions.push(publishedRegion);
           return regions.some((r, index) => r !== project.regions[index])
-            ? { ...project, regions, revision: project.revision + (replacement || target.region.cadHandles ? 1 : 0) }
+            ? {
+                ...project,
+                regions,
+                revision: project.revision + (replacement || target.region.cadHandles ? 1 : 0),
+              }
             : project;
         });
         persist(
@@ -4248,14 +4770,24 @@ export function DrawingWorkspace({
                   从来源更新
                 </button>
                 {(detailSelection?.part === "title" || detailSelection?.part === "marker") && (
-                  <button type="button" aria-label="删除局部放大标记" disabled={busy} onClick={deleteDetail}>
+                  <button
+                    type="button"
+                    aria-label="删除局部放大标记"
+                    disabled={busy}
+                    onClick={deleteDetail}
+                  >
                     <Trash2 size={17} /> 删除标记
                   </button>
                 )}
               </div>
             )}
             {imageDrawing && selectedDetail && detailSelection?.part === "title" && (
-              <button type="button" aria-label="删除局部放大标记" disabled={busy} onClick={deleteDetail}>
+              <button
+                type="button"
+                aria-label="删除局部放大标记"
+                disabled={busy}
+                onClick={deleteDetail}
+              >
                 <Trash2 size={17} /> 删除标记
               </button>
             )}
@@ -4313,7 +4845,8 @@ export function DrawingWorkspace({
     const sourceId = current?.projectId;
     if ((id === "label" || id === "detail") && tool !== id && cadEditor.current) {
       finishSizeRef.current();
-      if (id === "detail" && annotationSync.current && !(await annotationSync.current.flush())) return;
+      if (id === "detail" && annotationSync.current && !(await annotationSync.current.flush()))
+        return;
       if (!(await cadEditor.current.flush())) return;
       if (
         epoch !== toolActivationEpoch.current ||
@@ -4322,9 +4855,16 @@ export function DrawingWorkspace({
       )
         return;
     }
-    if (!(current?.cad?.unified && (id === "select" || id === "lasso") &&
-      (tool === "select" || tool === "lasso") && cadEditor.current?.canWindow?.() &&
-      !cadEditor.current?.isCommandPicking?.())) cadEditor.current?.cancel();
+    if (
+      !(
+        current?.cad?.unified &&
+        (id === "select" || id === "lasso") &&
+        (tool === "select" || tool === "lasso") &&
+        cadEditor.current?.canWindow?.() &&
+        !cadEditor.current?.isCommandPicking?.()
+      )
+    )
+      cadEditor.current?.cancel();
     const nextTool = (id === "label" || id === "detail") && tool === id ? "select" : id;
     if (nextTool !== "select" && current?.cad?.unified)
       lastDrawingTool.current = { projectId: current.projectId, tool: nextTool };
@@ -4410,24 +4950,26 @@ export function DrawingWorkspace({
         : []),
     [sourceFragments, sourceWidth, sourceHeight],
   );
-  const clippedMarks = useMemo(
-    () => {
-      if (!region) return [];
-      const selectedLabels = cadVector
-        ? new Set(cadFigure?.project.annotations.map((annotation) => annotation.id))
-        : null;
-      return rangeMarks.filter((annotation) =>
+  const clippedMarks = useMemo(() => {
+    if (!region) return [];
+    const selectedLabels = cadVector
+      ? new Set(cadFigure?.project.annotations.map((annotation) => annotation.id))
+      : null;
+    return rangeMarks.filter(
+      (annotation) =>
         (!selectedLabels || selectedLabels.has(annotation.id)) &&
-        clippedAnnotations([annotation], region.points).length > 0);
-    },
-    [rangeMarks, region, cadVector, cadFigure],
-  );
+        clippedAnnotations([annotation], region.points).length > 0,
+    );
+  }, [rangeMarks, region, cadVector, cadFigure]);
   const clippedIds = useMemo(() => new Set(clippedMarks.map((a) => a.id)), [clippedMarks]);
   const clipped = clippedMarks.map((a) => a.text);
   function annotationColor(id: string) {
     const isClipped = clippedIds.has(id);
     // Crop membership must not hide incomplete labels; direct editing still highlights in blue.
-    if ((selectedIds.has(id) || cadSelectedLabelIds.has(id)) && (!rangeSelection || pendingSelection || !isClipped))
+    if (
+      (selectedIds.has(id) || cadSelectedLabelIds.has(id)) &&
+      (!rangeSelection || pendingSelection || !isClipped)
+    )
       return "#007AFF";
     return isClipped ? "#e00000" : "black";
   }
@@ -4471,6 +5013,7 @@ export function DrawingWorkspace({
       userIntentStorageKey="patent-workbench:cad-function-rail:user-intent:v1"
       externalToolIds={current && (tool === "detail" || selectedDetail) ? ["cad-detail"] : []}
     >
+      <TabletCadRailEntry active={active} />
       <CadFunctionTabs
         cadAvailable={!!current}
         toolsLabel={imageDrawing ? "图片工具" : "CAD工具"}
@@ -4502,22 +5045,48 @@ export function DrawingWorkspace({
               <div className="drawing-image-tools">
                 {renderDetailControls()}
                 <div className="drawing-image-tools__grid">
-                  {tools.filter(t => t.id !== "label").map(t => renderToolButton(t))}
+                  {tools.filter((t) => t.id !== "label").map((t) => renderToolButton(t))}
                 </div>
-                <p className="drawing-image-tools__hint">框选或圈选后，拖动选区移动内容，拖动边角缩放。</p>
-                <fieldset className="drawing-image-tools__rotation" disabled={busy || !rangeSelection || !region}>
+                <p className="drawing-image-tools__hint">
+                  框选或圈选后，拖动选区移动内容，拖动边角缩放。
+                </p>
+                <fieldset
+                  className="drawing-image-tools__rotation"
+                  disabled={busy || !rangeSelection || !region}
+                >
                   <legend>旋转选区</legend>
-                  <label>角度
-                    <CadNumberInput aria-label="图片旋转角度" min={-360} max={360} value={imageRotation}
-                      onChange={e => setImageRotation(Number(e.target.value))} />
+                  {/* biome-ignore lint/a11y/noLabelWithoutControl: CadNumberInput renders a nested native number input. */}
+                  <label>
+                    角度
+                    <CadNumberInput
+                      aria-label="图片旋转角度"
+                      min={-360}
+                      max={360}
+                      value={imageRotation}
+                      onChange={(e) => setImageRotation(Number(e.target.value))}
+                    />
                   </label>
                   <div>
-                    {([-1, 1] as const).map(direction => (
-                      <button key={direction} type="button" onClick={() => {
-                        if (!current || !region) return;
-                        try { commit(rotateImageSelection(current, region, direction * imageRotation, uid())); }
-                        catch (error) { status(error); }
-                      }}>
+                    {([-1, 1] as const).map((direction) => (
+                      <button
+                        key={direction}
+                        type="button"
+                        onClick={() => {
+                          if (!current || !region) return;
+                          try {
+                            commit(
+                              rotateImageSelection(
+                                current,
+                                region,
+                                direction * imageRotation,
+                                uid(),
+                              ),
+                            );
+                          } catch (error) {
+                            status(error);
+                          }
+                        }}
+                      >
                         {direction === -1 ? <RotateCcw size={17} /> : <RotateCw size={17} />}
                         {direction === -1 ? "向左旋转" : "向右旋转"}
                       </button>
@@ -4587,7 +5156,11 @@ export function DrawingWorkspace({
                   if (imageDrawing) return;
                   // A late checkpoint hydration must not clear a newer cross-drawing
                   // selection while its deletion confirmation is open.
-                  if(selection?.passive && (crossSelection.current || inlineId || regionId || tool !== "select")) return;
+                  if (
+                    selection?.passive &&
+                    (crossSelection.current || inlineId || regionId || tool !== "select")
+                  )
+                    return;
                   const ids = new Set(selection?.handles);
                   const bindings = selection?.objects ?? current.cad?.objects ?? [];
                   const labels = bindings
@@ -4604,8 +5177,10 @@ export function DrawingWorkspace({
                         ids.has(h),
                       ),
                   );
-                  if (!cadInside || (detail && ids.size > 0 &&
-                    [...ids].every(h => detail.source?.includes(h))))
+                  if (
+                    !cadInside ||
+                    (detail && ids.size > 0 && [...ids].every((h) => detail.source?.includes(h)))
+                  )
                     setDetailSelection(
                       detail
                         ? {
@@ -4629,10 +5204,19 @@ export function DrawingWorkspace({
                   const project = state.current.current;
                   if (project?.projectId !== projectId) return;
                   setCadWorkingScene((working) => {
-                    const liveEdit = ["grip.move", "trim", "extend", "explode", "bridge.text", "bridge.gear", "bridge.spring", "bridge.chain", "bridge.corner"].includes(command);
+                    const liveEdit = [
+                      "grip.move",
+                      "trim",
+                      "extend",
+                      "explode",
+                      "bridge.text",
+                      "bridge.gear",
+                      "bridge.spring",
+                      "bridge.chain",
+                      "bridge.corner",
+                    ].includes(command);
                     if (!working && !liveEdit) return null;
-                    if (working && working.projectId !== projectId && !liveEdit)
-                      return working;
+                    if (working && working.projectId !== projectId && !liveEdit) return working;
                     if (working && working.projectId === projectId && working.sequence > sequence)
                       return working;
                     return { projectId, sequence, scene, objects, before: project };
@@ -4700,8 +5284,11 @@ export function DrawingWorkspace({
       data-cad-pending={cadSaving || checkpointSaving || annotationSyncing}
       onBlur={() => {
         requestAnimationFrame(() => {
-          if (state.current.active && document.activeElement === document.body &&
-            !hasVisibleElement('[role="dialog"][aria-modal="true"], [role="menu"]')) {
+          if (
+            state.current.active &&
+            document.activeElement === document.body &&
+            !hasVisibleElement('[role="dialog"][aria-modal="true"], [role="menu"]')
+          ) {
             svgRef.current?.focus({ preventScroll: true });
           }
         });
@@ -4709,10 +5296,18 @@ export function DrawingWorkspace({
       onKeyDown={(event) => {
         // The function rail is a portal outside drawing-workspace-content.
         // Let its inputs and popups handle Escape before this fallback runs.
-        if (!active || !cadEditing || event.key !== "Escape" ||
-          event.defaultPrevented || ignoreApplicationKeyEvent(event.nativeEvent) ||
-          (event.target as Element).closest('input,textarea,select,[contenteditable="true"],[role="dialog"],[role="menu"],[aria-haspopup]') ||
-          hasVisibleElement('[role="dialog"][aria-modal="true"], [role="menu"]')) return;
+        if (
+          !active ||
+          !cadEditing ||
+          event.key !== "Escape" ||
+          event.defaultPrevented ||
+          ignoreApplicationKeyEvent(event.nativeEvent) ||
+          (event.target as Element).closest(
+            'input,textarea,select,[contenteditable="true"],[role="dialog"],[role="menu"],[aria-haspopup]',
+          ) ||
+          hasVisibleElement('[role="dialog"][aria-modal="true"], [role="menu"]')
+        )
+          return;
         event.preventDefault();
         event.stopPropagation();
         cadEditor.current?.cancel();
@@ -4755,6 +5350,10 @@ export function DrawingWorkspace({
         }}
         onKeyDown={(e) => {
           if (ignoreApplicationKeyEvent(e.nativeEvent)) return;
+          if (cadPointer.current?.directMove && (e.key === "Control" || e.key === "Meta")) {
+            syncDragCopy(true);
+            return;
+          }
           if (
             detailSelection?.part === "title" &&
             selectedDetail &&
@@ -4811,16 +5410,16 @@ export function DrawingWorkspace({
             !crossSelection.current &&
             !rangeSelection &&
             (e.ctrlKey || e.metaKey) &&
-            !["INPUT", "TEXTAREA"].includes((e.target as Element).tagName)
+            !(e.target as Element).closest("input,textarea,select,[contenteditable='true']")
           ) {
             const key = e.key.toLowerCase();
             if (["a", "c", "x"].includes(key)) {
               e.preventDefault();
               if (key === "a") cadEditor.current?.selectAll();
-              else cadEditor.current?.copySelected(key === "x");
+              else cadEditor.current?.copySelected(key === "x", key === "c" && e.shiftKey);
               return;
             }
-            if (key === "v" && cadEditor.current?.pasteSelected()) {
+            if (key === "v" && cadEditor.current?.pasteSelected(e.shiftKey)) {
               e.preventDefault();
               return;
             }
@@ -4835,10 +5434,7 @@ export function DrawingWorkspace({
             !(e.target as Element).closest(
               "input,textarea,select,button,[contenteditable='true']",
             ) &&
-            (e.key === "Enter" ||
-              e.key === " " ||
-              e.key === "Delete" ||
-              e.key === "Backspace")
+            (e.key === "Enter" || e.key === " " || e.key === "Delete" || e.key === "Backspace")
           ) {
             e.preventDefault();
             e.stopPropagation();
@@ -5039,6 +5635,8 @@ export function DrawingWorkspace({
           }
         }}
         onKeyUp={(e) => {
+          if (cadPointer.current?.directMove && (e.key === "Control" || e.key === "Meta"))
+            syncDragCopy(e.ctrlKey || e.metaKey);
           if (e.code === "Space") setSpacePan(false);
         }}
         onBlur={(e) => {
@@ -5160,12 +5758,15 @@ export function DrawingWorkspace({
                 </section>
               )}
               {region && (
-                <button type="button" onClick={() => {
-                  if (cadVector) {
-                    cadEditor.current?.selectHandles([]);
-                    setCadSelection(null);
-                  } else setRegionId("");
-                }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (cadVector) {
+                      cadEditor.current?.selectHandles([]);
+                      setCadSelection(null);
+                    } else setRegionId("");
+                  }}
+                >
                   取消选区
                 </button>
               )}
@@ -5315,11 +5916,13 @@ export function DrawingWorkspace({
           </div>
         </header>
         <div className="drawing-toolbar" ref={railTopBoundaryRef}>
-          {!imageDrawing && <fieldset className="drawing-tool-segment" aria-label="图纸工具">
-            {tools
-              .filter((t) => t.id !== "label" && (t.id !== "detail" || !current?.cad))
-              .map((t) => renderToolButton(t))}
-          </fieldset>}
+          {!imageDrawing && (
+            <fieldset className="drawing-tool-segment" aria-label="图纸工具">
+              {tools
+                .filter((t) => t.id !== "label" && (t.id !== "detail" || !current?.cad))
+                .map((t) => renderToolButton(t))}
+            </fieldset>
+          )}
           {tools.filter((t) => t.id === "label").map((t) => renderToolButton(t))}
           <button
             type="button"
@@ -5654,7 +6257,7 @@ export function DrawingWorkspace({
                     current.cad?.unified &&
                       !current.cad.overlayAssetId &&
                       !liveScene &&
-                      (current.sourceKind === "dwg" || current.sourceKind === "dxf")
+                      (current.sourceKind === "dwg" || current.sourceKind === "dxf"),
                   )}
                 >
                   {({ camera, view: sourceView, displayView: sourceDisplayView, size }) => {
@@ -5733,11 +6336,12 @@ export function DrawingWorkspace({
                                   base.assetId === current.baseAssetId
                                 )
                                   acknowledgeCadPaint(current.projectId, current.cad.assetId);
-                                if (drag.current?.mode === "pan" || next !== baseView) return;
+                                if (next !== baseView) return;
+                                setVectorReady(true);
+                                if (drag.current?.mode === "pan") return;
                                 if (live) livePaintedView.current = camera;
                                 else setPaintedView(camera);
                                 setLiveViewport(live);
-                                setVectorReady(true);
                               }}
                               onError={setFailure}
                             />
@@ -5800,27 +6404,47 @@ export function DrawingWorkspace({
                             ...displayedDetails,
                             ...pastedDetails,
                             ...(candidateDetail ? [candidateDetail] : []),
-                          ].map((d) => d === candidateDetail && detailDraft ? (
-                            <DetailPointerPreview key={`draft-image-${detailDraft.stage}`} ref={detailImagePointer} initial={detailDraft.cursor}>
-                              {cursor => <DetailViewImage sessionId={session.sessionId} detail={detailAtPointer(d,cursor)} project={current} base={previewBase!} view={sourceDisplayView} left={sourceDisplayView.x} top={sourceDisplayView.y} unit={sourceUnit} strokeReferenceScale={referenceScale} ghost onError={setFailure}/>}
-                            </DetailPointerPreview>
-                          ) : (
-                            <DetailViewImage
-                              sessionId={session.sessionId}
-                              key={d.id}
-                              detail={d}
-                              project={current}
-                              base={previewBase!}
-                              view={sourceDisplayView}
-                              left={sourceDisplayView.x}
-                              top={sourceDisplayView.y}
-                              unit={sourceUnit}
-                              strokeReferenceScale={referenceScale}
-                              ghost={d === candidateDetail || pastedDetails.includes(d)}
-                              forcePreview={d.id === placedPreview?.id}
-                              onError={setFailure}
-                            />
-                          ))}
+                          ].map((d) =>
+                            d === candidateDetail && detailDraft ? (
+                              <DetailPointerPreview
+                                key={`draft-image-${detailDraft.stage}`}
+                                ref={detailImagePointer}
+                                initial={detailDraft.cursor}
+                              >
+                                {(cursor) => (
+                                  <DetailViewImage
+                                    sessionId={session.sessionId}
+                                    detail={detailAtPointer(d, cursor)}
+                                    project={current}
+                                    base={previewBase!}
+                                    view={sourceDisplayView}
+                                    left={sourceDisplayView.x}
+                                    top={sourceDisplayView.y}
+                                    unit={sourceUnit}
+                                    strokeReferenceScale={referenceScale}
+                                    ghost
+                                    onError={setFailure}
+                                  />
+                                )}
+                              </DetailPointerPreview>
+                            ) : (
+                              <DetailViewImage
+                                sessionId={session.sessionId}
+                                key={d.id}
+                                detail={d}
+                                project={current}
+                                base={previewBase!}
+                                view={sourceDisplayView}
+                                left={sourceDisplayView.x}
+                                top={sourceDisplayView.y}
+                                unit={sourceUnit}
+                                strokeReferenceScale={referenceScale}
+                                ghost={d === candidateDetail || pastedDetails.includes(d)}
+                                forcePreview={d.id === placedPreview?.id}
+                                onError={setFailure}
+                              />
+                            ),
+                          )}
                         {current.cad?.overlayAssetId && (
                           <CadOverlayPreview
                             project={current}
@@ -5834,9 +6458,32 @@ export function DrawingWorkspace({
                     );
                   }}
                 </PanPreviewSurface>
-                {liveScene && <CadSceneSurface canvas={svgRef} viewBox={`${displayView.x} ${displayView.y} ${displayView.width} ${displayView.height}`}>
-                  <CadDetailGestureLayer project={current} preview={liveScene} selectedDetailId={!previewMode && !cadInside && detailSelection?.part === "content" ? selectedDetail?.id : undefined} visibleLabelIds={paintedNativeLabelIds} hiddenLabelId={activeDraggedLabelId} labelColors={new Map(current.annotations.flatMap(a=>{const color=annotationColor(a.id);return color==="black"?[]:[[a.id,color] as const];}))} />
-                </CadSceneSurface>}
+                {liveScene && (
+                  <CadSceneSurface
+                    canvas={svgRef}
+                    viewBox={`${displayView.x} ${displayView.y} ${displayView.width} ${displayView.height}`}
+                  >
+                    <CadDetailGestureLayer
+                      project={current}
+                      preview={liveScene}
+                      selectedDetailId={
+                        !previewMode && !cadInside && detailSelection?.part === "content"
+                          ? selectedDetail?.id
+                          : undefined
+                      }
+                      visibleLabelIds={paintedNativeLabelIds}
+                      hiddenLabelId={activeDraggedLabelId}
+                      labelColors={
+                        new Map(
+                          current.annotations.flatMap((a) => {
+                            const color = annotationColor(a.id);
+                            return color === "black" ? [] : [[a.id, color] as const];
+                          }),
+                        )
+                      }
+                    />
+                  </CadSceneSurface>
+                )}
                 <svg
                   ref={attachCanvas}
                   role="application"
@@ -5869,7 +6516,10 @@ export function DrawingWorkspace({
                       (e.target as Element).closest<SVGElement>("[data-annotation]")?.dataset
                         .annotation ?? selected;
                     if (id) {
-                      cadEditor.current?.selectHandles(current.cad?.objects?.find(o=>o.kind==="label"&&o.id===id)?.label ?? []);
+                      cadEditor.current?.selectHandles(
+                        current.cad?.objects?.find((o) => o.kind === "label" && o.id === id)
+                          ?.label ?? [],
+                      );
                       setSelected(id);
                       setInlineId(id);
                     } else if (cadEditing) cadEditor.current?.editText(point(e), unitsPerPixel * 7);
@@ -5888,7 +6538,8 @@ export function DrawingWorkspace({
                   onPointerCancel={(e) => {
                     if (cadPointer.current && cadPointer.current.pointerId === e.pointerId)
                       cadEditor.current?.cancel();
-                    if (!drag.current || drag.current.pointerId === e.pointerId) cancelGesture(false);
+                    if (!drag.current || drag.current.pointerId === e.pointerId)
+                      cancelGesture(false);
                   }}
                   onLostPointerCapture={(e) => {
                     if (
@@ -5990,43 +6641,109 @@ export function DrawingWorkspace({
                         ghost
                       />
                     )}
-                    {detailDraft && <DetailPointerPreview key={`draft-marks-${detailDraft.stage}`} ref={detailMarksPointer} initial={detailDraft.cursor}>
-                      {cursor => detailDraft.stage === "radius" ? <circle data-detail-radius-ghost cx={detailDraft.source.x} cy={detailDraft.source.y} r={Math.hypot(cursor.x-detailDraft.source.x,cursor.y-detailDraft.source.y)} fill="none" stroke="#0050ff" strokeWidth={unitsPerPixel} strokeDasharray={`${unitsPerPixel*4} ${unitsPerPixel*3}`} pointerEvents="none"/> : ghostDetail && <DetailViewMarks detail={detailAtPointer(ghostDetail,cursor,detailDraft.stage==="leader"?detailMarkerPosition(cursor):undefined)} sourceOnly={detailDraft.stage==="leader"} selected={false} part="content" unit={unitsPerPixel} zoom={displayZoom} ghost/>}
-                    </DetailPointerPreview>}
-                    {shownAnnotations.filter((a) => a.id !== activeDraggedLabelId).map((a) => {
-                      const nativeVisual = paintedNativeLabelIds.has(a.id);
-                      const stored = nativeVisual ? current.annotations.find((item) => item.id === a.id) : undefined;
-                      return <DrawingAnnotationView
-                        key={a.id}
-                        annotation={stored ? { ...stored, points: leaderPoints(stored) } : a}
-                        nativeVisual={nativeVisual}
-                        cadText={!!current.cad?.unified}
-                        {...(current.cad ? {lineweightMm:cadLabelLineweight(current,a)} : {})}
-                        selected={selectedIds.has(a.id) || cadSelectedLabelIds.has(a.id)}
-                        handles={selected === a.id}
-                        clipped={clippedIds.has(a.id)}
-                        color={annotationColor(a.id)}
-                        viewWidth={view.width}
-                        unitsPerPixel={unitsPerPixel}
-                        canvasWidth={svgRef.current?.clientWidth ?? 1000}
-                      />;
-                    })}
-                    {promptedAnnotation && <CadLabelKeywordPrompt key={promptedAnnotation.id} ref={keywordPromptRef}
-                      x={Math.max(shadeLeft + 8 * unitsPerPixel, Math.min(
-                        promptedAnnotation.x + promptedAnnotation.text.length * promptedAnnotation.fontSize * 0.35 + 12 * unitsPerPixel,
-                        shadeLeft + shadeWidth - 256 * unitsPerPixel,
-                      ))}
-                      y={Math.max(shadeTop + 8 * unitsPerPixel, Math.min(
-                        promptedAnnotation.y - promptedAnnotation.fontSize,
-                        shadeTop + shadeHeight - 100 * unitsPerPixel,
-                      ))}
-                      units={unitsPerPixel} number={Number(promptedAnnotation.text)}
-                      onClose={() => setKeywordPrompt(null)}
-                      onCommit={keyword => {
-                        const result = registerReferenceMark({ number: Number(promptedAnnotation.text), keyword });
-                        if (!result.ok) setFailure(result.message);
-                        return result;
-                      }} />}
+                    {detailDraft && (
+                      <DetailPointerPreview
+                        key={`draft-marks-${detailDraft.stage}`}
+                        ref={detailMarksPointer}
+                        initial={detailDraft.cursor}
+                      >
+                        {(cursor) =>
+                          detailDraft.stage === "radius" ? (
+                            <circle
+                              data-detail-radius-ghost
+                              cx={detailDraft.source.x}
+                              cy={detailDraft.source.y}
+                              r={Math.hypot(
+                                cursor.x - detailDraft.source.x,
+                                cursor.y - detailDraft.source.y,
+                              )}
+                              fill="none"
+                              stroke="#0050ff"
+                              strokeWidth={unitsPerPixel}
+                              strokeDasharray={`${unitsPerPixel * 4} ${unitsPerPixel * 3}`}
+                              pointerEvents="none"
+                            />
+                          ) : (
+                            ghostDetail && (
+                              <DetailViewMarks
+                                detail={detailAtPointer(
+                                  ghostDetail,
+                                  cursor,
+                                  detailDraft.stage === "leader"
+                                    ? detailMarkerPosition(cursor)
+                                    : undefined,
+                                )}
+                                sourceOnly={detailDraft.stage === "leader"}
+                                selected={false}
+                                part="content"
+                                unit={unitsPerPixel}
+                                zoom={displayZoom}
+                                ghost
+                              />
+                            )
+                          )
+                        }
+                      </DetailPointerPreview>
+                    )}
+                    {shownAnnotations
+                      .filter((a) => a.id !== activeDraggedLabelId)
+                      .map((a) => {
+                        const nativeVisual = paintedNativeLabelIds.has(a.id);
+                        const stored = nativeVisual
+                          ? current.annotations.find((item) => item.id === a.id)
+                          : undefined;
+                        return (
+                          <DrawingAnnotationView
+                            key={a.id}
+                            annotation={stored ? { ...stored, points: leaderPoints(stored) } : a}
+                            nativeVisual={nativeVisual}
+                            cadText={!!current.cad?.unified}
+                            {...(current.cad
+                              ? { lineweightMm: cadLabelLineweight(current, a) }
+                              : {})}
+                            selected={selectedIds.has(a.id) || cadSelectedLabelIds.has(a.id)}
+                            handles={selected === a.id}
+                            clipped={clippedIds.has(a.id)}
+                            color={annotationColor(a.id)}
+                            viewWidth={view.width}
+                            unitsPerPixel={unitsPerPixel}
+                            canvasWidth={svgRef.current?.clientWidth ?? 1000}
+                          />
+                        );
+                      })}
+                    {promptedAnnotation && (
+                      <CadLabelKeywordPrompt
+                        key={promptedAnnotation.id}
+                        ref={keywordPromptRef}
+                        x={Math.max(
+                          shadeLeft + 8 * unitsPerPixel,
+                          Math.min(
+                            promptedAnnotation.x +
+                              promptedAnnotation.text.length * promptedAnnotation.fontSize * 0.35 +
+                              12 * unitsPerPixel,
+                            shadeLeft + shadeWidth - 256 * unitsPerPixel,
+                          ),
+                        )}
+                        y={Math.max(
+                          shadeTop + 8 * unitsPerPixel,
+                          Math.min(
+                            promptedAnnotation.y - promptedAnnotation.fontSize,
+                            shadeTop + shadeHeight - 100 * unitsPerPixel,
+                          ),
+                        )}
+                        units={unitsPerPixel}
+                        number={Number(promptedAnnotation.text)}
+                        onClose={() => setKeywordPrompt(null)}
+                        onCommit={(keyword) => {
+                          const result = registerReferenceMark({
+                            number: Number(promptedAnnotation.text),
+                            keyword,
+                          });
+                          if (!result.ok) setFailure(result.message);
+                          return result;
+                        }}
+                      />
+                    )}
                     {inlineId && annotation && (
                       <foreignObject
                         x={annotation.x - displayView.width * 0.05}
@@ -6094,17 +6811,21 @@ export function DrawingWorkspace({
                         glyphPaths={loadedGlyph?.key === glyphKey ? loadedGlyph.paths : undefined}
                       />
                     )}
-                    {activeDraggedLabelId && current.annotations.find((a) => a.id === activeDraggedLabelId) && (
-                      <LabelDragPreview
-                        ref={labelDragPreviewRef}
-                        cadText={!!current.cad?.unified}
-                        annotation={current.annotations.find((a) => a.id === activeDraggedLabelId)!}
-                        glyphPaths={liveScene?.compiled.find((run) => run.labelId === activeDraggedLabelId)
-                          ?.paths.filter((path) => path.fill !== "none")}
-                        mapping={current.cad?.mapping}
-                        unitsPerPixel={unitsPerPixel}
-                      />
-                    )}
+                    {activeDraggedLabelId &&
+                      current.annotations.find((a) => a.id === activeDraggedLabelId) && (
+                        <LabelDragPreview
+                          ref={labelDragPreviewRef}
+                          cadText={!!current.cad?.unified}
+                          annotation={
+                            current.annotations.find((a) => a.id === activeDraggedLabelId)!
+                          }
+                          glyphPaths={liveScene?.compiled
+                            .find((run) => run.labelId === activeDraggedLabelId)
+                            ?.paths.filter((path) => path.fill !== "none")}
+                          mapping={current.cad?.mapping}
+                          unitsPerPixel={unitsPerPixel}
+                        />
+                      )}
                     {locatedRegion && (
                       <polygon
                         data-published-location
@@ -6351,7 +7072,9 @@ export function DrawingWorkspace({
               aria-label="适合窗口"
               title="适合窗口"
               disabled={!current || busy}
-              onClick={() => current && setView(drawingFitBounds(current, cadEditor.current?.contentBounds()))}
+              onClick={() =>
+                current && setView(drawingFitBounds(current, cadEditor.current?.contentBounds()))
+              }
             >
               <Maximize size={18} aria-hidden="true" />
             </button>
@@ -6420,7 +7143,11 @@ export function DrawingWorkspace({
           <span
             className="drawing-save-badge"
             data-save-state={
-              checkpointError || annotationError ? "failed" : checkpointSaving || annotationSyncing ? "saving" : session.aggregateSaveState
+              checkpointError || annotationError
+                ? "failed"
+                : checkpointSaving || annotationSyncing
+                  ? "saving"
+                  : session.aggregateSaveState
             }
           >
             {checkpointError || annotationError || session.aggregateSaveState === "failed"
@@ -6482,8 +7209,13 @@ export function DrawingWorkspace({
             {preview && (
               <fieldset className="flowchart-export-section">
                 <legend>成图信息</legend>
-                <p>{formatCadNumber(preview.widthMm)} × {formatCadNumber(preview.widthMm * preview.height / preview.width)} 毫米</p>
-                <p>{preview.width} × {preview.height} 像素</p>
+                <p>
+                  {formatCadNumber(preview.widthMm)} ×{" "}
+                  {formatCadNumber((preview.widthMm * preview.height) / preview.width)} 毫米
+                </p>
+                <p>
+                  {preview.width} × {preview.height} 像素
+                </p>
               </fieldset>
             )}
             <p className="flowchart-export-hint">请检查取图范围和标号，再导出或插入。</p>
@@ -6498,7 +7230,9 @@ export function DrawingWorkspace({
             >
               {failure || message}
             </span>
-            <button type="button" disabled={busy} onClick={() => setPreviewMode(false)}>取消</button>
+            <button type="button" disabled={busy} onClick={() => setPreviewMode(false)}>
+              取消
+            </button>
             <SpatialPresence>
               {preview && (
                 <div className="drawing-output">

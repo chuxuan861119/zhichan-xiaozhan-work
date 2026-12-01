@@ -36,11 +36,13 @@ async function fixture(
     notice?: string;
     platform?: string;
     enabled?: boolean;
+    protocol?: 6;
   } = {},
 ) {
   const root = options.root ?? (await mkdtemp(join(tmpdir(), "agreement-")));
   let state = {
     ...usageState,
+    protocol: options.protocol,
     enabled: options.enabled ?? true,
     accepted: options.legacy ?? false,
     noticeVersion: options.notice ?? usageState.noticeVersion,
@@ -71,7 +73,7 @@ async function fixture(
     },
     ...(options.write ? { write: options.write } : {}),
   });
-  const accept = async (participate = false) =>
+  const accept = async (participate?: boolean) =>
     service.accept({
       appVersion: options.version ?? "1.1.1",
       termsVersion: policy.termsVersion,
@@ -230,4 +232,38 @@ test("consent granted later in settings is remembered even when its notice subse
     showStatistics: true,
     reason: "policy-update",
   });
+});
+
+test.each(["win32", "darwin"])(
+  "protocol 6 uses the normal agreement on %s, with an opt-out",
+  async (platform) => {
+    const fresh = await fixture({ platform, protocol: 6 });
+    expect(await fresh.service.read()).toMatchObject({
+      showStatistics: false,
+      defaultStatistics: true,
+    });
+    expect(fresh.choose).not.toHaveBeenCalled();
+    await fresh.accept();
+    expect(fresh.choose).toHaveBeenCalledExactlyOnceWith({
+      enabled: true,
+      noticeVersion: "usage-1",
+    });
+    const optOut = await fixture({ platform, protocol: 6 });
+    await optOut.accept(false);
+    expect(optOut.choose).toHaveBeenCalledExactlyOnceWith({ enabled: false });
+    const previousOptOut = await fixture({ platform, protocol: 6, enabled: false });
+    expect((await previousOptOut.service.read()).defaultStatistics).toBeUndefined();
+    await previousOptOut.accept();
+    expect(previousOptOut.choose).not.toHaveBeenCalled();
+  },
+);
+
+test("protocol 6 on HarmonyOS offers an unchecked choice", async () => {
+  const fresh = await fixture({ protocol: 6, enabled: false });
+  expect((await fresh.service.read()).showStatistics).toBe(true);
+  await fresh.accept(false);
+  expect(fresh.choose).toHaveBeenCalledExactlyOnceWith({ enabled: false });
+  const optIn = await fixture({ protocol: 6, enabled: false });
+  await optIn.accept(true);
+  expect(optIn.choose).toHaveBeenCalledExactlyOnceWith({ enabled: true, noticeVersion: "usage-1" });
 });

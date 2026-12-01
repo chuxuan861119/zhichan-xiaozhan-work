@@ -2081,6 +2081,9 @@ test("reuses inspection results for an unchanged patent revision", async () => {
   const inspector = vi.fn(() => ({ issues: [] }));
   const listingService = new PatentService({ database, inspectPatent: inspector });
 
+  await listingService.list("active", { includeInspection: false });
+  expect(inspector).not.toHaveBeenCalled();
+
   await listingService.list("active");
   await listingService.list("active");
 

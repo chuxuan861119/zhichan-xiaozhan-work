@@ -43,6 +43,29 @@ const healthyManagedEntry: BackupEntry = {
 };
 
 describe("backup manager", () => {
+  test("renders the inventory while a file is still being inspected", async () => {
+    const pending: BackupEntry = { ...externalEntry, status: "unchecked" };
+    let complete!: (value: { ok: true; value: BackupEntry }) => void;
+    const verification = new Promise<{ ok: true; value: BackupEntry }>((resolve) => {
+      complete = resolve;
+    });
+    const legacyList = vi.fn();
+    window.patentApi = {
+      backup: {
+        status: async () => ({ ok: true, value: { lastBackupAt: null } }),
+        list: legacyList,
+        overview: async () => ({ ok: true, value: [pending] }),
+        inspectEntry: () => verification,
+      },
+    } as unknown as PatentApi;
+    render(<BackupManager open onClose={vi.fn()} onRestored={vi.fn()} />);
+    expect(await screen.findByText("待校验")).toBeDefined();
+    expect((screen.getByRole("button", { name: "删除" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(legacyList).not.toHaveBeenCalled();
+    complete({ ok: true, value: { ...damagedManagedEntry, fileName: pending.fileName } });
+    expect(await screen.findByText("校验和不匹配")).toBeDefined();
+    expect((screen.getByRole("button", { name: "恢复" }) as HTMLButtonElement).disabled).toBe(true);
+  });
   test("opens protection settings from an empty embedded backup list", async () => {
     window.patentApi = {
       backup: { list: async () => ({ ok: true, value: [] }) },

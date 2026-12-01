@@ -11,6 +11,25 @@ import {
 import { imageUrl } from "./render";
 import type { DrawingPreviewProps } from "./vector-drawing-preview";
 
+async function decodeCadImage(image: HTMLImageElement, signal: AbortSignal) {
+  signal.throwIfAborted();
+  let timer: number | undefined;
+  let abort: (() => void) | undefined;
+  try {
+    await Promise.race([
+      image.decode(),
+      new Promise<never>((_, reject) => {
+        abort = () => reject(signal.reason);
+        signal.addEventListener("abort", abort, { once: true });
+        timer = window.setTimeout(() => reject(new Error("图纸底图解码超时。")), 10_000);
+      }),
+    ]);
+  } finally {
+    window.clearTimeout(timer);
+    if (abort) signal.removeEventListener("abort", abort);
+  }
+}
+
 /** Keep the source parsed once; use bounded, overlapping SVG viewports at high zoom. */
 export function CadDrawingPreview(props: DrawingPreviewProps) {
   const { width, height, view } = props;
@@ -74,6 +93,7 @@ export function CadDrawingPreview(props: DrawingPreviewProps) {
     screenStrokeWidth: props.infinite ? EDITABLE_CAD_STROKE_WIDTH : undefined,
     rasterWidth: raster.width,
     rasterHeight: raster.height,
+    ...(props.infinite ? { viewportWidth: viewport.width, viewportHeight: viewport.height } : {}),
   };
   const cached = sharedCadPreviewCache.find(request, geometry.visible);
   const selectedKey = cached?.key ?? cadPreviewKey(request);
@@ -150,6 +170,7 @@ export function CadDrawingPreview(props: DrawingPreviewProps) {
                 scale: screenStrokes ? scaleKey : 1,
                 width: raster.width,
                 height: raster.height,
+                ...(props.infinite ? { cssWidth: viewport.width, cssHeight: viewport.height } : {}),
                 offsetX: 0,
                 offsetY: 0,
                 visible: region,
@@ -159,7 +180,7 @@ export function CadDrawingPreview(props: DrawingPreviewProps) {
               request.screenStrokeWidth,
               controller.signal,
             )
-            .then((encoded) => {
+            .then(async (encoded) => {
               if (resource.cancelled)
                 throw new DOMException("Preview request released", "AbortError");
               resource.encodedBytes = encoded instanceof Blob ? encoded.size : encoded.byteLength;
@@ -168,7 +189,15 @@ export function CadDrawingPreview(props: DrawingPreviewProps) {
                   ? URL.createObjectURL(encoded)
                   : imageUrl(encoded, "image/svg+xml");
               next.src = resource.url;
-              return next.decode();
+              try {
+                await decodeCadImage(next, controller.signal);
+              } catch {
+                controller.signal.throwIfAborted();
+                next.src = "";
+                resource.image = new Image();
+                resource.image.src = resource.url;
+                await decodeCadImage(resource.image, controller.signal);
+              }
             });
           return resource;
         },

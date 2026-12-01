@@ -1,7 +1,7 @@
 import type {KlCanvas} from '../app/script/klecks/canvas/kl-canvas';
 import type {THistoryEntryDataComposed,THistoryEntryLayerComposed,THostLayerMask} from '../app/script/klecks/history/history.types';
 import {canvasToLayerTiles} from '../app/script/klecks/history/push-helpers/canvas-to-layer-tiles';
-import {selectionMask} from './selection-mask';
+import {fillSelectionMask, selectionMask} from './selection-mask';
 import {maskCoverage,maskToTiles} from './layer-mask';
 import {backingToCanvas,mergeLayerBacking} from './layer-backing';
 import {KlecksOperationRejected} from '../../../../src/renderer/src/design-patent/correction/klecks-operation-error';
@@ -90,7 +90,7 @@ export class HostLayerMasks {
  }
  fill(color:{r:number;g:number;b:number},opacity=1,override?:DesignSelectionCoverage):void {
   this.owner.idle();const canvas=this.begin(color);if(!canvas)throw new KlecksOperationRejected('请先选中蒙版缩略图。');
-  const state=this.owner.state(),coverage=selectionMask(canvas.width,canvas.height,override?{value:[],coverage:override}:state.selection)??document.createElement('canvas');
+  const state=this.owner.state(),coverage=fillSelectionMask(canvas.width,canvas.height,state.selection,override)??document.createElement('canvas');
   if(!override&&!state.selection.value&&!state.selection.coverage){coverage.width=canvas.width;coverage.height=canvas.height;const c=coverage.getContext('2d')!;c.fillStyle='white';c.fillRect(0,0,coverage.width,coverage.height);}
   try{const c=canvas.getContext('2d')!;c.globalAlpha=opacity;c.globalCompositeOperation='destination-out';c.drawImage(coverage,0,0);c.globalAlpha=opacity*this.gray;c.globalCompositeOperation='lighter';c.drawImage(coverage,0,0);
    if(!this.paintChanged())throw new KlecksOperationRejected('本次操作未改变蒙版：可能颜色相同或选区为空；撤销和重做记录未改变。');

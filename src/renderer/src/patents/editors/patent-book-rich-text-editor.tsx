@@ -15,6 +15,7 @@ import {
   type TextCounts,
 } from "../../editor/rich-text-editor-core";
 
+import { hasOptimizedTouch } from "../../shared/tablet-input";
 import { usePatentAutomationSession } from "../patent-context";
 
 type TextPatentBookKind = Extract<PatentBookKind, "claims" | "description" | "abstract">;
@@ -145,6 +146,7 @@ export function PatentBookRichTextEditor({
   const gutterPointer = useRef<{
     pointerId: number;
     startY: number;
+    touch: boolean;
     dragged: boolean;
   } | null>(null);
   const suppressNextGutterClick = useRef(false);
@@ -187,30 +189,41 @@ export function PatentBookRichTextEditor({
           title="单击选中行；双击选中段落；三击选中全文"
           aria-hidden="true"
           onPointerDown={(event) => {
-            event.preventDefault();
+            const touch = hasOptimizedTouch() && event.pointerType === "touch";
+            if (!touch) event.preventDefault();
             suppressNextGutterClick.current = false;
             gutterPointer.current = {
               pointerId: event.pointerId,
               startY: event.clientY,
+              touch,
               dragged: false,
             };
-            event.currentTarget.setPointerCapture(event.pointerId);
+            if (!touch) event.currentTarget.setPointerCapture(event.pointerId);
           }}
           onPointerMove={(event) => {
             const pointer = gutterPointer.current;
             if (!pointer || pointer.pointerId !== event.pointerId) return;
             if (Math.abs(event.clientY - pointer.startY) < 4) return;
             pointer.dragged = true;
+            if (pointer.touch) return;
             commandBus.selectVisualLinesFromCoordinates(editorId, pointer.startY, event.clientY);
           }}
           onPointerUp={(event) => {
             const pointer = gutterPointer.current;
             if (!pointer || pointer.pointerId !== event.pointerId) return;
             gutterPointer.current = null;
+            if (pointer.touch) {
+              suppressNextGutterClick.current = pointer.dragged;
+              return;
+            }
             event.currentTarget.releasePointerCapture(event.pointerId);
             if (!pointer.dragged) return;
             suppressNextGutterClick.current = true;
             commandBus.selectVisualLinesFromCoordinates(editorId, pointer.startY, event.clientY);
+          }}
+          onPointerCancel={() => {
+            gutterPointer.current = null;
+            suppressNextGutterClick.current = true;
           }}
           onClick={(event) => {
             event.preventDefault();

@@ -1,4 +1,5 @@
 import { type RefObject, useEffect, useRef } from "react";
+import { isTabletLayout } from "../../shared/tablet-input";
 import { DOCUMENT_STRUCTURE_RULER_GAP } from "../document-structure-ruler-state";
 import {
   DUAL_DOCUMENT_RESIZE_SETTLED_EVENT,
@@ -6,13 +7,14 @@ import {
 } from "../dual-document-resize";
 import {
   DUAL_PANE_COLLAPSED_RAIL,
+  DUAL_PANE_COMPACT_RULER,
   DUAL_PANE_RULER,
   dualPaneRulerIsCompact,
 } from "../dual-pane-layout-budget";
 import { DOCUMENT_ZOOM_FRAME } from "../use-smooth-document-zoom";
 import { usePatentFunctionRail } from "./function-rail-context";
+import { expandedFunctionRailWidth } from "./function-rail-dimensions";
 import {
-  FUNCTION_RAIL_EXPANDED_WIDTH,
   FUNCTION_RAIL_GAP,
   type FunctionRailSpace,
   nextFunctionRailSpace,
@@ -31,6 +33,7 @@ export function measureFunctionRailSpace(
   scopeRect: InlineRect,
   pageRect: InlineRect,
   structureRulerReservation = 0,
+  expandedWidth?: number,
 ): FunctionRailSpace | null {
   if (scopeRect.width <= 0 || pageRect.width <= 0) return null;
 
@@ -39,6 +42,7 @@ export function measureFunctionRailSpace(
     scopeRect.width,
     pageRect.width,
     structureRulerReservation,
+    expandedWidth,
   );
 }
 
@@ -142,14 +146,17 @@ export function useFunctionRailMeasurement(
             layout.getBoundingClientRect(),
             { left: pageRect.left, right: pageRect.right, width: renderedWidth },
             (dual || managedSingle) && hasRulerReservation
-              ? DUAL_PANE_RULER
+              ? isTabletLayout()
+                ? DUAL_PANE_COMPACT_RULER
+                : DUAL_PANE_RULER
               : structureRulerReservation,
+            expandedFunctionRailWidth(),
           );
       if ((dual || managedSingle) && nextSpace) layout.dataset.paneRailSpace = nextSpace;
       if (managedSingle && nextSpace) {
         const railWidth =
           nextSpace === "fits" && userIntent !== "collapsed"
-            ? FUNCTION_RAIL_EXPANDED_WIDTH + FUNCTION_RAIL_GAP
+            ? expandedFunctionRailWidth() + FUNCTION_RAIL_GAP
             : DUAL_PANE_COLLAPSED_RAIL;
         const compact = String(
           hasRulerReservation &&
@@ -181,6 +188,7 @@ export function useFunctionRailMeasurement(
     scheduleMeasurementRef.current = scheduleMeasurement;
     observer.observe(scopeElement);
     scopeElement.addEventListener(DOCUMENT_ZOOM_FRAME, scheduleMeasurement);
+    window.addEventListener("workbench-tablet-metrics", scheduleMeasurement);
     const dualWorkspace = scopeElement.closest<HTMLElement>(".dual-document-workspace");
     dualWorkspace?.addEventListener(DUAL_DOCUMENT_RESIZE_SETTLED_EVENT, scheduleMeasurement);
     reconnectPage(selectPage(slotRef.current));
@@ -191,6 +199,7 @@ export function useFunctionRailMeasurement(
       scheduleMeasurementRef.current = null;
       observer.disconnect();
       scopeElement.removeEventListener(DOCUMENT_ZOOM_FRAME, scheduleMeasurement);
+      window.removeEventListener("workbench-tablet-metrics", scheduleMeasurement);
       dualWorkspace?.removeEventListener(DUAL_DOCUMENT_RESIZE_SETTLED_EVENT, scheduleMeasurement);
       if (frameId !== null) cancelAnimationFrame(frameId);
     };

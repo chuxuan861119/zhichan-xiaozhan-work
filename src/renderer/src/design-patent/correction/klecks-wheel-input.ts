@@ -30,6 +30,7 @@ export function wheelViewport(
 export function bindKlecksWheelInput(
   element: HTMLElement,
   driver: {
+    platform: "windows" | "mac" | "harmony";
     viewport(): KlecksViewport | null;
     enabled(): boolean;
     zoomWithWheel(): boolean;
@@ -43,7 +44,9 @@ export function bindKlecksWheelInput(
     // Own wheel events only over the canvas. A pending gesture must not scroll the page.
     event.preventDefault();
     event.stopPropagation();
-    if (!driver.enabled() || event.ctrlKey || event.metaKey) return;
+    // Chromium represents a macOS trackpad pinch as a Ctrl-modified pixel wheel event.
+    const macPinch = driver.platform === "mac" && event.ctrlKey && event.deltaMode === 0;
+    if (!driver.enabled() || event.metaKey || (event.ctrlKey && !macPinch)) return;
     const box = element.getBoundingClientRect();
     try {
       driver.changed(
@@ -52,7 +55,7 @@ export function bindKlecksWheelInput(
           event,
           { x: event.clientX - box.left, y: event.clientY - box.top },
           box.height,
-          driver.zoomWithWheel(),
+          macPinch || driver.zoomWithWheel(),
         ),
       );
     } catch (error) {

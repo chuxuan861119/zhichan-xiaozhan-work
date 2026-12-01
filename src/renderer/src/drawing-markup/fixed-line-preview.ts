@@ -1,5 +1,6 @@
 import { batchCadScreenPaths } from "./cad-screen-paths";
 import { rebaseCadScreenRoot } from "./cad-svg-origin";
+import { cadSvgViewport } from "./cad-svg-viewport";
 
 export type DrawingView = { x: number; y: number; width: number; height: number };
 export type DrawingSize = { width: number; height: number };
@@ -72,7 +73,10 @@ export function previewGeometry(
     },
   };
 }
-export type PreviewGeometry = ReturnType<typeof previewGeometry>;
+export type PreviewGeometry = ReturnType<typeof previewGeometry> & {
+  cssWidth?: number;
+  cssHeight?: number;
+};
 
 /** Keep PDF hairlines at least one device pixel; only the display canvas is affected. */
 export function fixedStrokeWidth(width: number, zoom: number, transformScale: number) {
@@ -162,6 +166,7 @@ export function prepareSvgPreview(
   const screenBody = Array.from(screenRoot.childNodes)
     .map((n) => xml.serialize(n))
     .join("");
+  const viewport = cadSvgViewport(screenRoot, xml.serialize);
   const originalRoot = root.cloneNode(false) as Element;
   const strokePattern =
     /(stroke-width\s*[:=]\s*["']?)([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)([a-z%]*)/giu;
@@ -212,6 +217,25 @@ export function prepareSvgPreview(
     let displayedBody = body;
     const originX = box[0]! + g.visible.x * rx;
     const originY = box[1]! + g.visible.y * ry;
+    if (screenStrokes && viewport && g.cssWidth && g.cssHeight) {
+      const stroke =
+        (cadStrokeUnit > 0
+          ? Math.max(0.5, viewport.maxStroke / cadStrokeUnit)
+          : (screenStrokeWidth ?? Math.max(viewport.maxStroke / strokeZoom, 0.65))) *
+        screenPixelScale;
+      // A covered retained tile is at least as large as the CSS viewport.
+      // Include antialiasing and the default miter limit before rejecting paths.
+      const padding =
+        8 *
+        stroke *
+        Math.max((g.visible.width * rx) / g.cssWidth, (g.visible.height * ry) / g.cssHeight);
+      displayedBody = viewport
+        .body(
+          [originX, originY, originX + g.visible.width * rx, originY + g.visible.height * ry],
+          padding,
+        )
+        .replace(strokePattern, rewriteStroke);
+    }
     if (
       screenStrokes &&
       Math.max(

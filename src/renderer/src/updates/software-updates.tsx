@@ -1,8 +1,9 @@
 import { ArrowUpRight, Download, RefreshCw, Sparkles, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { UPDATE_OPEN_EVENT } from "../../../shared/updates/model";
+import { UPDATE_OPEN_EVENT, type UpdateState } from "../../../shared/updates/model";
 import { MotionPresence, useMotionPresenceClosing } from "../app/motion-presence";
+import qqGroupQrCode from "../assets/feedback-qq-group.jpg";
 import { StandardDialog } from "../shared/standard-dialog";
 import { useSoftwareUpdates } from "./use-software-updates";
 import "./software-updates.css";
@@ -40,33 +41,54 @@ export function SoftwareUpdates() {
       setBusy(false);
     }
   };
-  const download = async () => {
+  const changeInstaller = async (
+    action: "download" | "cancelDownload" | "install" | "openDownload",
+  ) => {
     if (!state.release || busy) return;
-    setBusy(true);
+    if (action !== "download" && action !== "cancelDownload") setBusy(true);
     setError("");
     try {
-      const result = await window.patentApi?.updates?.openDownload(state.release.version);
+      const result = await window.patentApi?.updates?.[action]?.(state.release.version);
       if (!result?.ok) throw Error("download");
     } catch {
-      setError("无法打开官方下载页，请稍后重试。");
+      setError(
+        action === "openDownload"
+          ? "无法打开官方下载地址，请稍后重试。"
+          : "更新操作未完成，请稍后重试。",
+      );
     } finally {
-      setBusy(false);
+      if (action !== "download" && action !== "cancelDownload") setBusy(false);
     }
   };
   const release = state.release;
+  const installer = state.installer;
+  const ready = installer?.phase === "ready";
+  const preparing = installer?.phase === "preparing";
+  const transferring = installer?.phase === "downloading" || installer?.phase === "verifying";
+  const primaryLabel = ready
+    ? "安装并重启"
+    : installer?.phase === "partial"
+      ? "继续下载"
+      : installer?.phase === "error"
+        ? "重新下载"
+        : "立即更新";
+  const startUpdate = () =>
+    void changeInstaller(installer ? (ready ? "install" : "download") : "openDownload");
   return (
     <>
       {createPortal(
         <MotionPresence kind="panel">
           {state.notification && !open && release ? (
             <UpdateNotice
-              version={release.version}
+              release={release}
+              currentVersion={state.currentVersion}
+              installer={installer}
+              message={state.message}
               busy={busy}
               error={error}
-              onView={() => {
-                setOpen(true);
-                setError("");
-              }}
+              onPrimary={startUpdate}
+              primaryLabel={installer ? primaryLabel : "前往官方下载"}
+              onCancelDownload={() => void changeInstaller("cancelDownload")}
               onClose={() => void dismiss("later", false)}
             />
           ) : null}
@@ -81,14 +103,23 @@ export function SoftwareUpdates() {
         size="m"
         className="software-update-dialog"
         onCancel={() => {
-          if (!busy) {
+          if (!busy && !transferring && !preparing) {
             if (state.notification && release) void dismiss("later");
             else setOpen(false);
           }
         }}
-        closeDisabled={busy}
+        closeDisabled={busy || transferring || preparing}
         footer={
-          release ? (
+          preparing || installer?.phase === "verifying" ? null : installer?.phase ===
+            "downloading" ? (
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={() => void changeInstaller("cancelDownload")}
+            >
+              取消下载
+            </button>
+          ) : release ? (
             <>
               <button
                 type="button"
@@ -104,16 +135,16 @@ export function SoftwareUpdates() {
                 disabled={busy}
                 onClick={() => void dismiss("later")}
               >
-                稍后提醒
+                {ready ? "稍后安装" : "稍后提醒"}
               </button>
               <button
                 type="button"
                 className="primary-button"
-                disabled={busy || state.status !== "available"}
-                onClick={() => void download()}
+                disabled={busy || (!installer && state.status !== "available")}
+                onClick={startUpdate}
               >
                 <Download size={16} />
-                前往官方下载
+                {installer ? primaryLabel : "前往官方下载"}
               </button>
             </>
           ) : (
@@ -158,28 +189,35 @@ export function SoftwareUpdates() {
           {state.status === "checking" ? (
             <RefreshCw size={16} className="update-check-spinner" aria-hidden="true" />
           ) : null}
-          {state.message}
+          {preparing ? "正在检查并保存文档…" : state.message}
         </p>
         {release && (
           <>
-            <section className="update-release-notes">
-              <h4>本次更新</h4>
-              <ul>
-                {[...new Set(release.notes)].map((note) => (
-                  <li key={note}>{note}</li>
-                ))}
-              </ul>
-            </section>
-            <div className="update-detail-metadata">
-              {release.classificationVersion && (
-                <span>分类号数据库：{release.classificationVersion}</span>
-              )}
-              {release.systemRequirement && <span>系统要求：{release.systemRequirement}</span>}
-              <span>下载渠道：{new URL(release.downloadUrl).hostname}</span>
-            </div>
-            <p className="update-install-note">
-              将在浏览器中打开官方下载地址。安装前请保存文档并退出软件；此次操作不会自动安装或重启。
-            </p>
+            {!transferring && !preparing && <UpdateFeedbackInvitation />}
+            <UpdateReleaseNotes release={release} />
+            {transferring && <UpdateProgress installer={installer} />}
+            {installer && !transferring && (
+              <p className="update-install-note">
+                {preparing || ready
+                  ? "保存完成后将自动退出软件并安装。"
+                  : "下载后将保存文档，自动退出软件并安装。"}
+              </p>
+            )}
+            {installer && !transferring && !ready && !preparing && (
+              <button
+                className="update-notice-view"
+                type="button"
+                disabled={busy || state.status !== "available"}
+                onClick={() => void changeInstaller("openDownload")}
+              >
+                前往官方下载 <ArrowUpRight size={15} />
+              </button>
+            )}
+            {!installer && (
+              <p className="update-install-note">
+                将在浏览器中打开官方下载地址。安装前请保存文档并退出软件。
+              </p>
+            )}
           </>
         )}
         {error && (
@@ -191,20 +229,71 @@ export function SoftwareUpdates() {
     </>
   );
 }
+function UpdateReleaseNotes({ release }: { release: NonNullable<UpdateState["release"]> }) {
+  return (
+    <>
+      <section className="update-release-notes">
+        <h4>本次更新</h4>
+        <ul>
+          {[...new Set(release.notes)].map((note) => (
+            <li key={note}>{note}</li>
+          ))}
+        </ul>
+      </section>
+      <div className="update-detail-metadata">
+        {release.classificationVersion && (
+          <span>分类号数据库：{release.classificationVersion}</span>
+        )}
+        {release.systemRequirement && <span>系统要求：{release.systemRequirement}</span>}
+        <span>下载渠道：{new URL(release.downloadUrl).hostname}</span>
+      </div>
+    </>
+  );
+}
+
+function UpdateFeedbackInvitation() {
+  return (
+    <section className="update-feedback" aria-label="反馈交流群">
+      <div>
+        <h4>知产小栈邀请您加入反馈交流群</h4>
+        <p>遇到问题或有改进建议？欢迎扫码进群和我们交流。</p>
+        <p className="update-feedback-group">QQ 群 · 1126433961</p>
+      </div>
+      <div className="update-feedback-qr">
+        <img src={qqGroupQrCode} alt="QQ 群 1126433961 加群二维码" />
+      </div>
+    </section>
+  );
+}
+
 function UpdateNotice({
-  version,
+  release,
+  currentVersion,
+  installer,
+  message,
   busy,
   error,
-  onView,
   onClose,
+  onPrimary,
+  primaryLabel,
+  onCancelDownload,
 }: {
-  version: string;
+  release: NonNullable<UpdateState["release"]>;
+  currentVersion: string;
+  installer: UpdateState["installer"];
+  message: string;
   busy: boolean;
   error: string;
-  onView(): void;
   onClose(): void;
+  onPrimary(): void;
+  primaryLabel: string;
+  onCancelDownload(): void;
 }) {
   const closing = useMotionPresenceClosing();
+  const ready = installer?.phase === "ready";
+  const preparing = installer?.phase === "preparing";
+  const downloading = installer?.phase === "downloading";
+  const transferring = downloading || installer?.phase === "verifying";
   return (
     <aside
       className="software-update-notice"
@@ -213,24 +302,90 @@ function UpdateNotice({
       aria-hidden={closing ? true : undefined}
       aria-label="新版本提醒"
     >
-      <button
-        className="update-notice-close"
-        type="button"
-        aria-label="关闭更新提醒"
-        disabled={busy}
-        onClick={onClose}
-      >
-        <X size={16} />
-      </button>
+      {!transferring && !preparing && (
+        <button
+          className="update-notice-close"
+          type="button"
+          aria-label="关闭更新提醒"
+          disabled={busy}
+          onClick={onClose}
+        >
+          <X size={16} />
+        </button>
+      )}
       <div className="update-notice-heading">
-        <Sparkles size={19} aria-hidden="true" />
-        <strong>新版本 {version} 已发布</strong>
+        <Download size={20} aria-hidden="true" />
+        <strong>
+          {ready || preparing
+            ? `版本 ${release.version} 已下载`
+            : `新版本 ${release.version} 已发布`}
+        </strong>
       </div>
-      <p role="status">让撰写更顺畅，查看本次更新内容。</p>
-      <button className="update-notice-view" type="button" onClick={onView}>
-        查看更新 <ArrowUpRight size={15} />
-      </button>
+      <p className="update-notice-version">当前版本 {currentVersion}</p>
+      {preparing ? (
+        <p role="status" className="update-notice-message">
+          正在检查并保存文档，完成后将退出并安装。
+        </p>
+      ) : (
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: Keyboard users need to scroll long update details.
+        <section className="update-notice-content" tabIndex={0} aria-label="更新内容">
+          <UpdateFeedbackInvitation />
+          <UpdateReleaseNotes release={release} />
+        </section>
+      )}
+      {ready && <p className="update-notice-message">安装前会检查并保存正在编辑的文档。</p>}
+      {transferring && <UpdateProgress installer={installer} />}
+      {(installer?.phase === "error" || installer?.phase === "partial") && (
+        <p role="status" className="update-notice-message">
+          {message}
+        </p>
+      )}
+      {installer?.phase === "available" && (
+        <p className="update-notice-message">下载后将保存文档，自动退出软件并安装。</p>
+      )}
+      {!preparing && (
+        <div className="update-notice-actions">
+          {downloading && (
+            <button className="update-notice-secondary" type="button" onClick={onCancelDownload}>
+              取消下载
+            </button>
+          )}
+          {!transferring && (
+            <>
+              <button
+                className="update-notice-secondary"
+                type="button"
+                disabled={busy}
+                onClick={onClose}
+              >
+                {ready ? "稍后安装" : "稍后提醒"}
+              </button>
+              <button className="primary-button" type="button" disabled={busy} onClick={onPrimary}>
+                {primaryLabel}
+              </button>
+            </>
+          )}
+        </div>
+      )}
       {error && <p role="alert">{error}</p>}
     </aside>
+  );
+}
+
+function UpdateProgress({ installer }: { installer: NonNullable<UpdateState["installer"]> }) {
+  const verifying = installer.phase === "verifying";
+  const percent =
+    !verifying && installer.total !== undefined
+      ? Math.floor(((installer.received ?? 0) * 100) / installer.total)
+      : undefined;
+  const label = verifying ? "正在校验安装包" : "正在下载";
+  return (
+    <div className="update-transfer-progress">
+      <div>
+        <span role="status">{label}</span>
+        {percent !== undefined && <span>{percent}%</span>}
+      </div>
+      <progress max={100} value={percent} aria-label={label} />
+    </div>
   );
 }

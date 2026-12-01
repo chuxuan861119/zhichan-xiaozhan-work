@@ -2,6 +2,73 @@ import { expect, test } from "vitest";
 import { resolveCadSnap } from "./cad-object-snap";
 import type { CadScene } from "./cadcraft-client";
 
+test("source broad phase never walks fill tessellation or hidden grips", () => {
+  const scene = lines([
+    [0, 0],
+    [10, 0],
+  ]);
+  scene.primitives.push({
+    ...scene.primitives[0]!,
+    handle: "fill",
+    kind: "triangles",
+    get points(): [number, number][] {
+      throw new Error("Fill tessellation is not snap geometry");
+    },
+  });
+  scene.entities.push({
+    handle: "hidden",
+    type: "Line",
+    layer: "0",
+    visible: false,
+    get grips(): [number, number][] {
+      throw new Error("Hidden grips are not candidates");
+    },
+  });
+  expect(resolveCadSnap({ x: 0, y: 0 }, scene, 1)?.type).toBe("endpoint");
+});
+
+test("coarse circle bounds include both grip-derived and native definitions", () => {
+  const scene = lines();
+  scene.entities = [
+    {
+      handle: "C",
+      type: "Circle",
+      layer: "0",
+      grips: [[0, 0]],
+      radius: 10,
+      geometry: { type: "circle", center: { x: 0, y: 0 }, radius: 1 },
+    },
+  ];
+  expect(resolveCadSnap({ x: 10, y: 0 }, scene, 0.1)?.point).toEqual({ x: 10, y: 0 });
+});
+
+test("first capture does not derive geometry for distant primitives", () => {
+  const scene = lines(
+    [
+      [0, 0],
+      [10, 0],
+    ],
+    [
+      [10000, 10000],
+      [10010, 10000],
+    ],
+  );
+  let reads = 0;
+  scene.entities[1]!.type = "LWPolyline";
+  const vertices = [{ p: { x: 10000, y: 10000 }, bulge: 0 }];
+  Object.defineProperty(vertices, "every", {
+    get() {
+      reads++;
+      return Array.prototype.every;
+    },
+  });
+  scene.entities[1]!.geometry = { type: "lwPolyline", vertices };
+  expect(resolveCadSnap({ x: 0, y: 0 }, scene, 1)?.type).toBe("endpoint");
+  expect(reads).toBe(0);
+  expect(resolveCadSnap({ x: 10000, y: 10000 }, scene, 1)?.type).toBe("endpoint");
+  expect(reads).toBeGreaterThan(0);
+});
+
 function lines(...paths: [number, number][][]): CadScene {
   return {
     revision: 1,

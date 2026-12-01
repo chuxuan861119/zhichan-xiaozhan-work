@@ -73,6 +73,9 @@ export class UsageActivity {
     for (const [event, listener] of this.powerListeners)
       this.power.on(event as "suspend", listener);
   }
+  isAwake() {
+    return !this.disposed && !this.suspended;
+  }
   foreground(): boolean | Promise<boolean> {
     if (
       !["darwin", "win32", "openharmony", "ohos"].includes(this.platform) ||

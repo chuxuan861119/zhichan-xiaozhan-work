@@ -1,15 +1,15 @@
-import { TabletControls } from "../shared/tablet-controls";
-import { defaultDocumentZoom, useTabletDocumentZoom } from "../shared/use-tablet-document-zoom";
-import { isTabletPortrait } from "../shared/use-tablet-portrait";
-import { useDocumentTouchZoom } from "./use-document-touch-zoom";
-import { useExclusiveEditorRuntime } from "../shared/use-exclusive-editor-runtime";
-import { ActiveEditorSessionContext, EditorSessionScope, editorBelongsToSession } from "../shared/editor-session-scope";
-import { useSessionState } from "../shared/use-session-state";
 import type { Editor } from "@tiptap/core";
 import { fitDocumentTables } from "../../../shared/document/table-page-fit";
+import { hasExtraPatentFormatting } from "../../../shared/patent/extra-formatting";
+import { installDrawioIntentPrewarm } from "../flowcharts/shared-drawio-frame";
 import { RecoveryCenter } from "../recovery/recovery-center";
 import { AutomationAuthorizationDialog } from "../settings/automation-authorization-dialog";
 import { applyEditorColors } from "../settings/editor-colors-display";
+import {
+  ActiveEditorSessionContext,
+  EditorSessionScope,
+  editorBelongsToSession,
+} from "../shared/editor-session-scope";
 import {
   installMotionPreference,
   prefersReducedMotion as isMotionReduced,
@@ -20,6 +20,16 @@ import {
   spatialMotionTiming,
 } from "../shared/spatial-motion";
 import { SpatialPresence } from "../shared/spatial-presence";
+import { TabletControls } from "../shared/tablet-controls";
+import { isTabletInteraction, isTabletLayout } from "../shared/tablet-input";
+import { useExclusiveEditorRuntime } from "../shared/use-exclusive-editor-runtime";
+import { useSessionState } from "../shared/use-session-state";
+import { defaultDocumentZoom, useTabletDocumentZoom } from "../shared/use-tablet-document-zoom";
+import {
+  isTabletPortrait,
+  useTabletLayout,
+  useTabletPortrait,
+} from "../shared/use-tablet-portrait";
 import { SoftwareUpdates } from "../updates/software-updates";
 import { dispatchNativeEditCommand } from "./native-history-command";
 import { useWorkspaceZoomInput } from "./use-workspace-zoom-input";
@@ -68,10 +78,12 @@ import {
   patentDocumentTargetKey,
   patentDocumentTargetsEqual,
 } from "../../../shared/patent/document-target";
+import type { FolderFormat, PatentFolderEntry } from "../../../shared/patent/folder";
 import {
   availablePatentBookKinds,
   MAX_PATENT_FIGURE_WIDTH_MM,
   MIN_PATENT_FIGURE_WIDTH_MM,
+  PATENT_BOOK_LABELS,
   type PatentBook,
   type PatentBookKind,
 } from "../../../shared/patent/model";
@@ -91,12 +103,10 @@ import { DesignPatentWorkbench } from "../design-patent/design-patent-workbench"
 import { DocumentProvider, useDocuments } from "../documents/document-context";
 import { CloseDecisionDialog, DocumentTabs } from "../documents/document-tabs";
 import { EditorWorkspace } from "../documents/editor-workspace";
+import { CadcraftClient } from "../drawing-markup/cadcraft-client";
 import { useDrawingFileDrop } from "../drawing-markup/drawing-file-drop";
 import { planDrawingReplacement } from "../drawing-markup/drawing-replacement";
 import { DrawingWorkspace, type DrawingWorkspaceHandle } from "../drawing-markup/drawing-workspace";
-import { CadcraftClient } from "../drawing-markup/cadcraft-client";
-import { PatentFolderDialog } from "../library/patent-folder-dialog";
-import type { FolderFormat, PatentFolderEntry } from "../../../shared/patent/folder";
 import {
   type ChemicalStructureDraft,
   ChemistryDialog,
@@ -130,6 +140,7 @@ import {
   resolveContentSearchMatch,
   selectContentSearchAnnotation,
 } from "../library/content-search-location";
+import { type DesignFolderStep, DesignPatentFolder } from "../library/design-patent-folder";
 import {
   DocumentLibrary,
   type PatentLibraryFocusRequest,
@@ -138,6 +149,7 @@ import {
 import { useImportNotice } from "../library/import-notice";
 import { LegacyMigrationDialog } from "../library/legacy-migration-dialog";
 import { LibraryProvider, useLibrary } from "../library/library-context";
+import { PatentFolderDialog } from "../library/patent-folder-dialog";
 import { TrashDialog } from "../library/trash-dialog";
 import { AiCorrectionPanel } from "../patents/ai-correction/ai-correction-panel";
 import {
@@ -587,6 +599,9 @@ function clearPostImportReminder() {
 }
 
 function WorkbenchWindow() {
+  const tabletPortrait = useTabletPortrait();
+  const tabletLayout = useTabletLayout();
+  useEffect(() => installDrawioIntentPrewarm(document), []);
   const nativeMenuCommand = useRef<
     (command: import("../../../shared/ipc/contract").MenuCommand) => void
   >(() => {});
@@ -623,6 +638,16 @@ function WorkbenchWindow() {
     activePatentId: patents.state.activePatentId,
   });
   closeNavigationRef.current = { view: library.view, activePatentId: patents.state.activePatentId };
+  const lastDesignCloseSession = useRef<string | null>(null);
+  useEffect(() => {
+    const closingSession = lastDesignCloseSession.current;
+    if (!closingSession || patents.state.sessions.some((item) => item.sessionId === closingSession))
+      return;
+    lastDesignCloseSession.current = null;
+    // Check the committed list so a patent opened during close retains its workspace.
+    if (patents.state.sessions.length === 0 && library.view === "editor")
+      library.setView("library");
+  }, [patents.state.sessions, library.view, library.setView]);
   const pendingUiCloses = useRef(new Map<string, Promise<void>>());
   useGlobalSelectAllGuard();
   const commandBus = useMemo(() => new EditorCommandBus(), []);
@@ -749,11 +774,19 @@ function WorkbenchWindow() {
     initialTab: "snapshots" | "backups";
     patentId?: string;
   } | null>(null);
-  const [patentFolder, setPatentFolder] = useState<import("../../../shared/patent/model").CanonicalPatent | null>(null);
+  const [patentFolder, setPatentFolder] = useState<
+    import("../../../shared/patent/model").CanonicalPatent | null
+  >(null);
   const [patentFolderBusy, setPatentFolderBusy] = useState(false);
+  const [designFolderNavigation, setDesignFolderNavigation] = useState<{
+    sessionId: string;
+    request: { step: DesignFolderStep };
+  } | null>(null);
   const [patentFolderExportNotice, setPatentFolderExportNotice] = useState<string | null>(null);
   const patentFolderOperation = useRef(false);
-  const [folderDrawingTargets, setFolderDrawingTargets] = useState<Record<string, {projectId: string; key: number}>>({});
+  const [folderDrawingTargets, setFolderDrawingTargets] = useState<
+    Record<string, { projectId: string; key: number }>
+  >({});
   const [libraryPatentExport, setLibraryPatentExport] = useState<LibraryPatentSummary[] | null>(
     null,
   );
@@ -839,7 +872,8 @@ function WorkbenchWindow() {
       if (
         workspaceLayoutSwitchPending.current?.direction === direction &&
         (!intentKey || workspaceLayoutSwitchPending.current.intentKey === intentKey)
-      ) return undefined;
+      )
+        return undefined;
       const transition = beginWorkspaceLayoutTransition(direction);
       const request = { direction, intentKey, transition, retainedLayout };
       workspaceLayoutSwitchPending.current = request;
@@ -912,43 +946,67 @@ function WorkbenchWindow() {
   const activePatentSession = activeWorkspaceTarget
     ? sessionForDocumentTarget(patents.state.sessions, activeWorkspaceTarget)
     : patents.activeSession;
-  const openToolSessionIds = useMemo(() => patents.state.sessions.map(session => session.sessionId), [patents.state.sessions]);
+  const openToolSessionIds = useMemo(
+    () => patents.state.sessions.map((session) => session.sessionId),
+    [patents.state.sessions],
+  );
   const paneToolOwner = (tool: "drawing-markup" | "flowchart") => {
     if (workspaceLayout.mode === "dual") {
-      for (const pane of [workspaceLayout.activePane, workspaceLayout.activePane === "left" ? "right" : "left"] as const) {
+      for (const pane of [
+        workspaceLayout.activePane,
+        workspaceLayout.activePane === "left" ? "right" : "left",
+      ] as const) {
         const state = workspaceLayout[pane];
         if (state.kind === "document" && state.target.kind === "tool" && state.target.tool === tool)
-          return patents.state.sessions.find(session => session.patentId === state.target.patentId);
+          return patents.state.sessions.find(
+            (session) => session.patentId === state.target.patentId,
+          );
       }
     }
     return activePatentSession;
   };
   const drawingOwner = paneToolOwner("drawing-markup");
   const flowchartOwner = paneToolOwner("flowchart");
-  const [drawingMarkupShown, setDrawingMarkupShown, , setDrawingShownForSession] = useSessionState(drawingOwner?.sessionId, false, openToolSessionIds);
-  const [drawingMarkupPatentId, setDrawingMarkupPatentId, drawingSessions, setDrawingForSession] = useSessionState<string | null>(drawingOwner?.sessionId, null, openToolSessionIds);
-  const [flowchartWorkspace, setFlowchartWorkspace, flowchartSessions, setFlowchartForSession] = useSessionState<{
-    patentId: string;
-    patentRevision: number;
-    active: boolean;
-    initialProjectId: string | null;
-    defaultReplaceFigureId: string | null;
-    editorMode: FlowchartEditorMode;
-  } | null>(flowchartOwner?.sessionId, null, openToolSessionIds);
+  const [drawingMarkupShown, setDrawingMarkupShown, , setDrawingShownForSession] = useSessionState(
+    drawingOwner?.sessionId,
+    false,
+    openToolSessionIds,
+  );
+  const [drawingMarkupPatentId, setDrawingMarkupPatentId, drawingSessions, setDrawingForSession] =
+    useSessionState<string | null>(drawingOwner?.sessionId, null, openToolSessionIds);
+  const [flowchartWorkspace, setFlowchartWorkspace, flowchartSessions, setFlowchartForSession] =
+    useSessionState<{
+      patentId: string;
+      patentRevision: number;
+      active: boolean;
+      initialProjectId: string | null;
+      defaultReplaceFigureId: string | null;
+      editorMode: FlowchartEditorMode;
+    } | null>(flowchartOwner?.sessionId, null, openToolSessionIds);
   const drawingHandles = useRef(new Map<string, DrawingWorkspaceHandle>());
   const flowchartHandles = useRef(new Map<string, FlowchartWorkspaceHandle>());
-  drawingWorkspaceRef.current = drawingOwner ? drawingHandles.current.get(drawingOwner.sessionId) ?? null : null;
-  flowchartWorkspaceRef.current = flowchartOwner ? flowchartHandles.current.get(flowchartOwner.sessionId) ?? null : null;
-  const drawingRuntime = useExclusiveEditorRuntime(drawingMarkupPatentId ? drawingOwner?.sessionId ?? null : null, openToolSessionIds,
-    async owner => {
+  drawingWorkspaceRef.current = drawingOwner
+    ? (drawingHandles.current.get(drawingOwner.sessionId) ?? null)
+    : null;
+  flowchartWorkspaceRef.current = flowchartOwner
+    ? (flowchartHandles.current.get(flowchartOwner.sessionId) ?? null)
+    : null;
+  const drawingRuntime = useExclusiveEditorRuntime(
+    drawingMarkupPatentId ? (drawingOwner?.sessionId ?? null) : null,
+    openToolSessionIds,
+    async (owner) => {
       const handle = drawingHandles.current.get(owner);
       return (await (handle?.suspend?.() ?? handle?.flush())) ?? true;
-    });
-  const flowchartRuntime = useExclusiveEditorRuntime(flowchartWorkspace ? flowchartOwner?.sessionId ?? null : null, openToolSessionIds,
-    async owner => {
+    },
+  );
+  const flowchartRuntime = useExclusiveEditorRuntime(
+    flowchartWorkspace ? (flowchartOwner?.sessionId ?? null) : null,
+    openToolSessionIds,
+    async (owner) => {
       const handle = flowchartHandles.current.get(owner);
       return (await (handle?.suspend?.() ?? handle?.flush())) ?? true;
-    });
+    },
+  );
   const activeDocumentKey = activeWorkspaceTarget
     ? patentDocumentTargetKey(activeWorkspaceTarget)
     : null;
@@ -1087,7 +1145,12 @@ function WorkbenchWindow() {
         ? { ...current, active: target?.kind === "tool" && target.tool === "flowchart" }
         : current,
     );
-  }, [workspaceLayout.mode, workspaceLayout.singleTarget, setDrawingMarkupShown, setFlowchartWorkspace]);
+  }, [
+    workspaceLayout.mode,
+    workspaceLayout.singleTarget,
+    setDrawingMarkupShown,
+    setFlowchartWorkspace,
+  ]);
 
   const activeEditorId =
     patentsAvailable && activePatentSession
@@ -1256,25 +1319,52 @@ function WorkbenchWindow() {
   );
   const [findSession, setFindSession] = useState<FindRailSession | null>(null);
   const [findQuery, setFindQuery] = useState("");
-  // Page zoom belongs to this software session; startup always uses 100%.
+  // Display zoom is session-local; native tablet classification supplies its reading default.
   const [zoomPercent, setZoomPercent] = useTabletDocumentZoom();
-  const [physicsFormulaTarget, setPhysicsFormulaTarget, physicsFormulaTargetSessions, setPhysicsFormulaTargetForSession] = useSessionState<
-    string | { drawingsOnly: true; patentId: string; sessionId: string } | null
-  >(activePatentSession?.sessionId, null, openAiCorrectionSessionIds);
-  const [, setDrawingFormulaEditor, drawingFormulaEditorSessions, setDrawingFormulaEditorForSession] = useSessionState<{
+  const [
+    physicsFormulaTarget,
+    setPhysicsFormulaTarget,
+    physicsFormulaTargetSessions,
+    setPhysicsFormulaTargetForSession,
+  ] = useSessionState<string | { drawingsOnly: true; patentId: string; sessionId: string } | null>(
+    activePatentSession?.sessionId,
+    null,
+    openAiCorrectionSessionIds,
+  );
+  const [
+    ,
+    setDrawingFormulaEditor,
+    drawingFormulaEditorSessions,
+    setDrawingFormulaEditorForSession,
+  ] = useSessionState<{
     patentId: string;
     sessionId: string;
     kind: "mathematical";
   } | null>(activePatentSession?.sessionId, null, openAiCorrectionSessionIds);
-  const [, setDrawingFormulaEditorOpen, drawingFormulaEditorOpenSessions, setDrawingFormulaEditorOpenForSession] = useSessionState(activePatentSession?.sessionId, false, openAiCorrectionSessionIds);
-  const [drawingChemistryEditor, setDrawingChemistryEditor, drawingChemistryEditorSessions, setDrawingChemistryEditorForSession] = useSessionState<{
+  const [
+    ,
+    setDrawingFormulaEditorOpen,
+    drawingFormulaEditorOpenSessions,
+    setDrawingFormulaEditorOpenForSession,
+  ] = useSessionState(activePatentSession?.sessionId, false, openAiCorrectionSessionIds);
+  const [
+    drawingChemistryEditor,
+    setDrawingChemistryEditor,
+    drawingChemistryEditorSessions,
+    setDrawingChemistryEditorForSession,
+  ] = useSessionState<{
     patentId: string;
     sessionId: string;
     kind: "equation" | "structure";
     request?: ChemistryDialogRequest;
     editTarget?: { figureId: string; assetId: string };
   } | null>(activePatentSession?.sessionId, null, openAiCorrectionSessionIds);
-  const [, setDrawingChemistryEditorOpen, drawingChemistryEditorOpenSessions, setDrawingChemistryEditorOpenForSession] = useSessionState(activePatentSession?.sessionId, false, openAiCorrectionSessionIds);
+  const [
+    ,
+    setDrawingChemistryEditorOpen,
+    drawingChemistryEditorOpenSessions,
+    setDrawingChemistryEditorOpenForSession,
+  ] = useSessionState(activePatentSession?.sessionId, false, openAiCorrectionSessionIds);
   const formulaDrawingGeneration = useRef(new Map<string, number>());
   const [formulaDrawing, , formulaDrawingSessions, setFormulaDrawingForSession] = useSessionState<{
     patentId: string;
@@ -1291,6 +1381,9 @@ function WorkbenchWindow() {
   const [patentCheckRunToken, setPatentCheckRunToken] = useState<number | null>(null);
   const patentCheckLocateGeneration = useRef(0);
   const [patentCheckInitialRunning, setPatentCheckInitialRunning] = useState(false);
+  const [patentCheckStage, setPatentCheckStage] = useState<"save" | "text" | "resources" | null>(
+    null,
+  );
   const [findReplacement, setFindReplacement] = useState("");
   const [findOptions, setFindOptions] = useState<{
     interpretSpecialCodes?: boolean;
@@ -1341,7 +1434,9 @@ function WorkbenchWindow() {
         sessionForDocumentTarget(patents.state.sessions, closingSession.target),
       );
       if (targetStillOpen && commandBus.getEditor(closingSession.editorId)) {
-        commandBus.restoreSelection(closingSession.editorId, closingSession.bookmark);
+        if (isTabletInteraction())
+          commandBus.restoreSelection(closingSession.editorId, closingSession.bookmark, false);
+        else commandBus.restoreSelection(closingSession.editorId, closingSession.bookmark);
       }
     });
   }, [commandBus, findSession, patents.state.sessions]);
@@ -1573,6 +1668,12 @@ function WorkbenchWindow() {
     (command: "undo" | "redo"): boolean | null => {
       const session = activePatentSession;
       if (!session) return null;
+      if (session.patent.patentType === "design") {
+        if (library.view !== "editor") return false;
+        const detail = { patentId: session.patentId, command, handled: false };
+        window.dispatchEvent(new CustomEvent("design-board-history", { detail }));
+        return detail.handled ? true : null;
+      }
       if (activeWorkspaceTarget?.kind === "auxiliary") return null;
       const { patentId, activeBookKind } = session;
       if (activeBookKind === "description-drawings" || activeBookKind === "abstract-drawing") {
@@ -1590,7 +1691,7 @@ function WorkbenchWindow() {
       }
       return null;
     },
-    [activePatentSession, activeWorkspaceTarget, patents],
+    [activePatentSession, activeWorkspaceTarget, patents, library.view],
   );
   const executeEditorCommand = useCallback(
     (command: Parameters<EditorCommandBus["execute"]>[1]) => {
@@ -1717,7 +1818,9 @@ function WorkbenchWindow() {
       null)
     : null;
   const activePatentInspection = useBackgroundPatentInspection(
-    patentsAvailable ? (activePatentSession?.patent ?? null) : null,
+    patentsAvailable && patentCheckSession?.patentId === activePatentSession?.patentId
+      ? (activePatentSession?.patent ?? null)
+      : null,
     activePatentSession?.sessionId ?? null,
   );
   const requestedPatentInspection = useBackgroundPatentInspection(
@@ -1793,8 +1896,15 @@ function WorkbenchWindow() {
       setPatentCheckRunToken(Date.now());
       setPatentCheckInitialRunning(true);
     }
+    setPatentCheckStage("save");
     void (async () => {
-      const prepared = await patents.preparePatentExport(request.patentId);
+      let deadline: ReturnType<typeof setTimeout> | undefined;
+      const prepared = await Promise.race([
+        patents.preparePatentExport(request.patentId),
+        new Promise<null>((resolve) => {
+          deadline = setTimeout(() => resolve(null), 12_000);
+        }),
+      ]).finally(() => clearTimeout(deadline));
       if (!alive()) return;
       if (!prepared) {
         showAppAlert("当前正文尚未保存完成，请稍后重试。");
@@ -1802,13 +1912,23 @@ function WorkbenchWindow() {
         return;
       }
       await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-      if (alive()) await patentCheckInspection.recheck();
+      if (alive()) {
+        await patentCheckInspection.recheck((stage) => {
+          if (alive()) setPatentCheckStage(stage);
+        });
+      }
     })()
       .catch(() => {
-        if (alive()) showAppAlert("检查未完成，请稍后重试。");
+        if (alive()) {
+          showAppAlert("检查未完成，请稍后重试。");
+          if (initial) setPatentCheckRunToken(null);
+        }
       })
       .finally(() => {
-        if (alive()) setPatentCheckInitialRunning(false);
+        if (alive()) {
+          setPatentCheckInitialRunning(false);
+          setPatentCheckStage(null);
+        }
       });
   };
 
@@ -1842,9 +1962,22 @@ function WorkbenchWindow() {
     setWindowRestoreFit((request) => request + 1);
   }, [retainSelectionsForLayoutChange, windowLayout.fit, workspaceLayout]);
 
+  useLayoutEffect(() => {
+    if (!tabletPortrait) return;
+    if (workspaceLayoutSwitchPending.current?.direction === "enter-dual")
+      workspaceLayoutSwitchPending.current.transition.cancel();
+    setCustomDualViewOpen(false);
+    if (workspaceLayout.mode !== "dual") return;
+    retainSelectionsForLayoutChange();
+    setLibraryPickerRequest(null);
+    setWorkspaceLayout((current) => exitDualWorkspace(current));
+    setWindowRestoreFit((request) => request + 1);
+  }, [tabletPortrait, workspaceLayout.mode, retainSelectionsForLayoutChange]);
+
   useEffect(() => {
     if (workspaceLayout.mode !== "dual" || !activeWorkspaceTarget) return;
     const current = patents.activeSession;
+    if (current?.patent.patentType === "design") return;
     if (current?.patentId !== activeWorkspaceTarget.patentId) {
       patents.activatePatent(activeWorkspaceTarget.patentId);
     }
@@ -1922,8 +2055,15 @@ function WorkbenchWindow() {
         if (selected.revealedPane) return selected.state;
         return setWorkspacePaneZoom(selected.state, pane, windowLayout.fit?.fitZoomPercent ?? 100);
       });
+      return true;
     },
-    [windowLayout.fit?.fitZoomPercent, patents.state.sessions, setDrawingForSession, setDrawingShownForSession, setFlowchartForSession],
+    [
+      windowLayout.fit?.fitZoomPercent,
+      patents.state.sessions,
+      setDrawingForSession,
+      setDrawingShownForSession,
+      setFlowchartForSession,
+    ],
   );
 
   useEffect(() => {
@@ -2092,7 +2232,7 @@ function WorkbenchWindow() {
   }, []);
 
   const closePane = useCallback(
-    (pane: WorkspacePane) => {
+    async (pane: WorkspacePane) => {
       const nextLayout = closeDualWorkspacePane(workspaceLayout, pane);
       const retainedTarget = nextLayout.singleTarget;
       void runWorkspaceLayoutSwitch("exit-dual", async (transition) => {
@@ -2139,13 +2279,13 @@ function WorkbenchWindow() {
   );
 
   const selectPatentInActivePane = useCallback(
-    (patentId: string) => {
+    async (patentId: string) => {
       if (workspaceLayout.mode !== "dual") {
-        patents.activatePatent(patentId);
-        return;
+        return patents.activatePatent(patentId);
       }
       const session = patents.state.sessions.find((candidate) => candidate.patentId === patentId);
-      if (!session) return;
+      if (!session) return false;
+      if (session.patent.patentType === "design") return patents.activatePatent(patentId);
       const pane = workspaceLayout.activePane;
       const opposite = targetForPane(workspaceLayout, pane === "left" ? "right" : "left");
       const available = availablePatentBookKinds(session.patent);
@@ -2160,9 +2300,9 @@ function WorkbenchWindow() {
             );
       if (!kind) {
         selectPickerPatent(pane, patentId);
-        return;
+        return true;
       }
-      selectTargetInPane(pane, { patentId, bookKind: kind });
+      return selectTargetInPane(pane, { patentId, bookKind: kind });
     },
     [patents, selectPickerPatent, selectTargetInPane, workspaceLayout],
   );
@@ -2206,8 +2346,12 @@ function WorkbenchWindow() {
         source.toolLaunch && "kind" in target && target.kind === "tool" ? target : null;
       const prepareTool = async () => {
         if (!toolTarget) return true;
-        if (toolTarget.tool === "drawing-markup" && drawingCloseOperation.current &&
-          !(await drawingCloseOperation.current)) return false;
+        if (
+          toolTarget.tool === "drawing-markup" &&
+          drawingCloseOperation.current &&
+          !(await drawingCloseOperation.current)
+        )
+          return false;
         const workspace =
           toolTarget.tool === "drawing-markup"
             ? drawingWorkspaceRef.current
@@ -2325,7 +2469,10 @@ function WorkbenchWindow() {
   );
 
   const workspaceTabDragEnabled =
-    patentsAvailable && library.view === "editor" && Boolean(activePatentSession);
+    !tabletPortrait &&
+    patentsAvailable &&
+    library.view === "editor" &&
+    Boolean(activePatentSession);
   const workspaceTabDrag = usePatentWorkspaceTabDrag({
     enabled: workspaceTabDragEnabled,
     layout: workspaceLayout,
@@ -2491,70 +2638,77 @@ function WorkbenchWindow() {
       const kinds = [preset.leftBookKind, preset.rightBookKind];
       const usesDrawing = kinds.includes("drawing-markup");
       const usesFlowchart = kinds.includes("flowchart");
-      await runWorkspaceLayoutSwitch("enter-dual", async (transition) => {
-        const fit = await requestDualLayout(transition);
-        if (!fit) {
-          transition.cancel();
-          return;
-        }
-        try {
-          if (
-            (usesDrawing && drawingCloseOperation.current && !(await drawingCloseOperation.current)) ||
-            (usesDrawing &&
-              drawingWorkspaceRef.current &&
-              !(await drawingWorkspaceRef.current.flush())) ||
-            (usesFlowchart &&
-              flowchartWorkspaceRef.current &&
-              !(await flowchartWorkspaceRef.current.flush()))
-          ) {
+      await runWorkspaceLayoutSwitch(
+        "enter-dual",
+        async (transition) => {
+          const fit = await requestDualLayout(transition);
+          if (!fit) {
+            transition.cancel();
+            return;
+          }
+          try {
+            if (
+              (usesDrawing &&
+                drawingCloseOperation.current &&
+                !(await drawingCloseOperation.current)) ||
+              (usesDrawing &&
+                drawingWorkspaceRef.current &&
+                !(await drawingWorkspaceRef.current.flush())) ||
+              (usesFlowchart &&
+                flowchartWorkspaceRef.current &&
+                !(await flowchartWorkspaceRef.current.flush()))
+            ) {
+              showAppAlert("工具草稿保存失败，请重试后再打开预设。");
+              transition.cancel();
+              return;
+            }
+          } catch {
             showAppAlert("工具草稿保存失败，请重试后再打开预设。");
             transition.cancel();
             return;
           }
-        } catch {
-          showAppAlert("工具草稿保存失败，请重试后再打开预设。");
-          transition.cancel();
-          return;
-        }
-        if (transition.cancelled) return;
-        retainSelectionsForLayoutChange();
-        await transition.commit(() => {
-          flushSync(() => {
-            if (usesDrawing) {
-              setDrawingForSession(session.sessionId, session.patentId);
-              setDrawingShownForSession(session.sessionId, true);
-            }
-            if (usesFlowchart) {
-              setFlowchartForSession(session.sessionId, (current) =>
-                current?.patentId === session.patentId
-                  ? { ...current, active: true }
-                  : {
-                      patentId: session.patentId,
-                      patentRevision: session.persistedRevision,
-                      active: true,
-                      initialProjectId: null,
-                      defaultReplaceFigureId: null,
-                      editorMode: "flowchart",
-                    },
-              );
-            }
-            setColumnsRequested(false);
-            setWorkspaceLayout((current) => {
-              const paired = applyWorkspaceCustomDualViewPreset(
-                current,
-                session.patentId,
-                preset,
-                availableBookKinds,
-              );
-              return setWorkspacePaneZoom(
-                setWorkspacePaneZoom(paired, "left", fit.fitZoomPercent),
-                "right",
-                fit.fitZoomPercent,
-              );
+          if (transition.cancelled) return;
+          retainSelectionsForLayoutChange();
+          await transition.commit(() => {
+            flushSync(() => {
+              if (usesDrawing) {
+                setDrawingForSession(session.sessionId, session.patentId);
+                setDrawingShownForSession(session.sessionId, true);
+              }
+              if (usesFlowchart) {
+                setFlowchartForSession(session.sessionId, (current) =>
+                  current?.patentId === session.patentId
+                    ? { ...current, active: true }
+                    : {
+                        patentId: session.patentId,
+                        patentRevision: session.persistedRevision,
+                        active: true,
+                        initialProjectId: null,
+                        defaultReplaceFigureId: null,
+                        editorMode: "flowchart",
+                      },
+                );
+              }
+              setColumnsRequested(false);
+              setWorkspaceLayout((current) => {
+                const paired = applyWorkspaceCustomDualViewPreset(
+                  current,
+                  session.patentId,
+                  preset,
+                  availableBookKinds,
+                );
+                return setWorkspacePaneZoom(
+                  setWorkspacePaneZoom(paired, "left", fit.fitZoomPercent),
+                  "right",
+                  fit.fitZoomPercent,
+                );
+              });
             });
           });
-        });
-      }, undefined, `${session.patentId}:${preset.leftBookKind}:${preset.rightBookKind}`);
+        },
+        undefined,
+        `${session.patentId}:${preset.leftBookKind}:${preset.rightBookKind}`,
+      );
     },
     [
       activeWorkspaceTarget,
@@ -2574,6 +2728,7 @@ function WorkbenchWindow() {
 
   // ── 编辑器缩放 ──
   const columnsActive =
+    !tabletLayout &&
     columnsRequested &&
     workspaceLayout.mode === "single" &&
     Boolean(
@@ -2610,9 +2765,9 @@ function WorkbenchWindow() {
     const maximized = windowLayout.layout?.isMaximized;
     const restored = previousWindowMaximized.current === true && maximized === false;
     previousWindowMaximized.current = maximized;
-    if (restored && columnsRequested)
+    if ((restored || tabletLayout) && columnsRequested)
       void exitColumns(true).catch(() => showAppAlert("无法恢复单列显示，请重试。"));
-  }, [windowLayout.layout?.isMaximized, columnsRequested, exitColumns]);
+  }, [windowLayout.layout?.isMaximized, columnsRequested, exitColumns, tabletLayout]);
   const handleZoom = useCallback(
     (delta: number, multiplicative = false, hoveredPane?: WorkspacePane) => {
       const decreasing = multiplicative ? delta < 1 : delta < 0;
@@ -2637,7 +2792,7 @@ function WorkbenchWindow() {
         );
       }
     },
-    [workspaceLayout.mode, columnsActive, zoomLimits],
+    [workspaceLayout.mode, columnsActive, zoomLimits, setZoomPercent],
   );
 
   const resetZoom = useCallback(() => {
@@ -2658,7 +2813,7 @@ function WorkbenchWindow() {
       return;
     }
     setZoomPercent(defaultDocumentZoom());
-  }, [workspaceLayout.mode, columnsActive, zoomLimits]);
+  }, [workspaceLayout.mode, columnsActive, zoomLimits, setZoomPercent]);
 
   const activePaneState = workspaceLayout[workspaceLayout.activePane];
   const activeZoomPercent = columnsActive
@@ -2686,7 +2841,6 @@ function WorkbenchWindow() {
   );
 
   useWorkspaceZoomInput(handleZoom, resetZoom);
-  useDocumentTouchZoom(handleZoom);
 
   const showError = (error: AppError) => {
     if (error.code !== "CANCELLED") setAppError(error);
@@ -2952,6 +3106,28 @@ function WorkbenchWindow() {
   ) => {
     const request = patentExport;
     if (!request) return;
+    if (format !== "patdoc" && activePatentSession) {
+      const flushed = await applicationPersistence.flushAll("full-data-transfer");
+      if (!flushed.ok) return;
+      const snapshot = patents.getReferenceMarkPatentSnapshot(activePatentSession.patentId);
+      if (!snapshot) return;
+      const books = snapshot.books
+        .filter(
+          (book) =>
+            availablePatentBookKinds(snapshot).includes(book.kind) &&
+            (mode === "combined" || book.kind === request.bookKind) &&
+            hasExtraPatentFormatting(book.document),
+        )
+        .map((book) => book.kind);
+      if (
+        books.length &&
+        !(await confirmAppAction(
+          `以下书册仍有多余格式或缺少正文首行缩进：${books.map((kind) => PATENT_BOOK_LABELS[kind]).join("、")}。建议先使用“清除多余格式”整理。是否仍要继续导出？继续导出不会自动修改原文。`,
+          { title: "导出前格式提醒", confirmLabel: "继续导出", cancelLabel: "返回整理" },
+        ))
+      )
+        return;
+    }
     setPatentExport(null);
     const safeSuggestedName = createDocxSuggestedName(suggestedName);
     if (format === "patdoc") await exportCurrentPatdoc(safeSuggestedName);
@@ -3137,20 +3313,24 @@ function WorkbenchWindow() {
 
   const formulaPreviewUrls = useRef(new Set<string>());
   useEffect(() => {
-    const next = new Set(Object.values(formulaDrawingSessions).flatMap(value => value ? [value.previewUrl] : []));
+    const next = new Set(
+      Object.values(formulaDrawingSessions).flatMap((value) => (value ? [value.previewUrl] : [])),
+    );
     for (const url of formulaPreviewUrls.current) if (!next.has(url)) URL.revokeObjectURL(url);
     formulaPreviewUrls.current = next;
   }, [formulaDrawingSessions]);
-  useEffect(() => () => {
-    for (const url of formulaPreviewUrls.current) URL.revokeObjectURL(url);
-  }, []);
+  useEffect(
+    () => () => {
+      for (const url of formulaPreviewUrls.current) URL.revokeObjectURL(url);
+    },
+    [],
+  );
 
   const openFormulaDrawingInsert = async (
     request: FormulaDrawingRequest,
     target?: { patentId: string; sessionId: string },
     sourceEditor?: "drawing-formula" | "drawing-chemistry",
   ): Promise<void> => {
-
     const session = target
       ? (patents.state.sessions.find(
           (candidate) =>
@@ -3164,8 +3344,10 @@ function WorkbenchWindow() {
     const generation = (formulaDrawingGeneration.current.get(session.sessionId) ?? 0) + 1;
     formulaDrawingGeneration.current.set(session.sessionId, generation);
     const restoreSource = () => {
-      if (sourceEditor === "drawing-formula") setDrawingFormulaEditorOpenForSession(session.sessionId, true);
-      if (sourceEditor === "drawing-chemistry") setDrawingChemistryEditorOpenForSession(session.sessionId, true);
+      if (sourceEditor === "drawing-formula")
+        setDrawingFormulaEditorOpenForSession(session.sessionId, true);
+      if (sourceEditor === "drawing-chemistry")
+        setDrawingChemistryEditorOpenForSession(session.sessionId, true);
     };
     if (!availablePatentBookKinds(session.patent).includes("description-drawings")) {
       showAppAlert("当前专利未启用说明书附图。");
@@ -3233,10 +3415,14 @@ function WorkbenchWindow() {
   const closeFormulaDrawingInsert = (restoreSourceEditor = true, current = formulaDrawing) => {
     if (!current) return;
     const owner = current.sessionId;
-    formulaDrawingGeneration.current.set(owner, (formulaDrawingGeneration.current.get(owner) ?? 0) + 1);
+    formulaDrawingGeneration.current.set(
+      owner,
+      (formulaDrawingGeneration.current.get(owner) ?? 0) + 1,
+    );
     setFormulaDrawingForSession(owner, null);
     if (!restoreSourceEditor || !current.sourceEditor) return;
-    if (current.sourceEditor === "drawing-formula") setDrawingFormulaEditorOpenForSession(owner, true);
+    if (current.sourceEditor === "drawing-formula")
+      setDrawingFormulaEditorOpenForSession(owner, true);
     else setDrawingChemistryEditorOpenForSession(owner, true);
   };
 
@@ -3727,7 +3913,9 @@ function WorkbenchWindow() {
         setPatentFolderExportNotice(null);
         setPatentFolder(patents.getReferenceMarkPatentSnapshot(summary.patentId) ?? session.patent);
       });
-    } finally { patentFolderOperation.current = false; }
+    } finally {
+      patentFolderOperation.current = false;
+    }
   };
 
   const openFolderEntry = async (entry: PatentFolderEntry) => {
@@ -3739,31 +3927,65 @@ function WorkbenchWindow() {
     if (entry.kind === "book") {
       const bookKind = entry.id as import("../../../shared/patent/model").PatentBookKind;
       patents.activateBook(patentId, bookKind);
-      target = {kind: "book", patentId, bookKind};
+      target = { kind: "book", patentId, bookKind };
     } else if (entry.kind === "auxiliary") {
       patents.activateAuxiliaryDocument(patentId, entry.id);
-      target = {kind: "auxiliary", patentId, auxiliaryDocumentId: entry.id};
+      target = { kind: "auxiliary", patentId, auxiliaryDocumentId: entry.id };
     } else {
-      target = {kind: "tool", patentId, tool: entry.kind === "drawing" ? "drawing-markup" : "flowchart"};
+      target = {
+        kind: "tool",
+        patentId,
+        tool: entry.kind === "drawing" ? "drawing-markup" : "flowchart",
+      };
     }
-    setWorkspaceLayout(current => exitDualWorkspace(current, target));
+    setWorkspaceLayout((current) => exitDualWorkspace(current, target));
     if (entry.kind === "drawing") {
-      setFlowchartForSession(session.sessionId, current => current ? {...current, active: false} : current);
+      setFlowchartForSession(session.sessionId, (current) =>
+        current ? { ...current, active: false } : current,
+      );
       setDrawingForSession(session.sessionId, patentId);
       setDrawingShownForSession(session.sessionId, true);
-      setFolderDrawingTargets(current => ({...current, [patentId]: {projectId: entry.id, key: Date.now()}}));
+      setFolderDrawingTargets((current) => ({
+        ...current,
+        [patentId]: { projectId: entry.id, key: Date.now() },
+      }));
     } else if (entry.kind === "flowchart") {
       setDrawingShownForSession(session.sessionId, false);
-      setFlowchartForSession(session.sessionId, {patentId, patentRevision: session.persistedRevision, active: true, initialProjectId: entry.id, defaultReplaceFigureId: null, editorMode: "flowchart"});
+      setFlowchartForSession(session.sessionId, {
+        patentId,
+        patentRevision: session.persistedRevision,
+        active: true,
+        initialProjectId: entry.id,
+        defaultReplaceFigureId: null,
+        editorMode: "flowchart",
+      });
     } else {
       setDrawingShownForSession(session.sessionId, false);
-      setFlowchartForSession(session.sessionId, current => current ? {...current, active: false} : current);
+      setFlowchartForSession(session.sessionId, (current) =>
+        current ? { ...current, active: false } : current,
+      );
     }
     setPatentFolder(null);
     library.setView("editor");
   };
 
-  const exportFolderEntries = async (items: {key: string; format: FolderFormat}[]) => {
+  const openDesignFolderStep = async (step: DesignFolderStep) => {
+    if (!patentFolder || patentFolderOperation.current) return;
+    patentFolderOperation.current = true;
+    setPatentFolderBusy(true);
+    try {
+      const session = await patents.openPatent(patentFolder.patentId);
+      if (!session || session.patent.patentType !== "design") return;
+      setDesignFolderNavigation({ sessionId: session.sessionId, request: { step } });
+      setPatentFolder(null);
+      library.setView("editor");
+    } finally {
+      setPatentFolderBusy(false);
+      patentFolderOperation.current = false;
+    }
+  };
+
+  const exportFolderEntries = async (items: { key: string; format: FolderFormat }[]) => {
     if (!patentFolder || patentFolderOperation.current) return;
     patentFolderOperation.current = true;
     setPatentFolderBusy(true);
@@ -3775,30 +3997,65 @@ function WorkbenchWindow() {
       if (!prepared) return;
       const snapshot = patents.getReferenceMarkPatentSnapshot(patentFolder.patentId);
       if (!snapshot) throw new Error("专利已关闭，请重新打开文件夹。");
+      const selectedBooks = snapshot.books.filter((book) =>
+        items.some((item) => item.key === `book:${book.kind}`),
+      );
+      if (
+        selectedBooks.some((book) => hasExtraPatentFormatting(book.document)) &&
+        !(await confirmAppAction(
+          "所选书册仍有多余格式或缺少正文首行缩进。建议先使用“清除多余格式”整理。是否仍要继续导出？继续导出不会自动修改原文。",
+          { title: "导出前格式提醒", confirmLabel: "继续导出", cancelLabel: "返回整理" },
+        ))
+      )
+        return;
       const cad: import("../../../shared/patent/folder").PatentFolderExportRequest["cad"] = [];
       for (const item of items) {
-        const project = snapshot.drawingProjects.find(p => `drawing:${p.projectId}` === item.key);
+        const project = snapshot.drawingProjects.find((p) => `drawing:${p.projectId}` === item.key);
         if (!project?.cad) continue;
         client ??= new CadcraftClient();
-        const ids = new Set([project.cad.assetId, ...(project.detailViews ?? []).flatMap(d => d.cadSource ? [d.cadSource.assetId] : [])]);
+        const ids = new Set([
+          project.cad.assetId,
+          ...(project.detailViews ?? []).flatMap((d) => (d.cadSource ? [d.cadSource.assetId] : [])),
+        ]);
         const sources = [];
         for (const id of ids) {
           const source = await window.patentApi.assets.readDrawingSource(prepared.sessionId, id);
           if (!source.ok) throw new Error(source.error.message);
           sources.push([id, source.value] as const);
         }
-        const compiled = await client.request<{bytes: Uint8Array; warnings: string[]}>("compose", project, sources);
-        if (compiled.warnings.length) throw new Error(`CAD 导出需要处理：${compiled.warnings.join("；")}`);
-        cad.push({projectId: project.projectId, bytes: Uint8Array.from(compiled.bytes)});
+        const compiled = await client.request<{ bytes: Uint8Array; warnings: string[] }>(
+          "compose",
+          project,
+          sources,
+        );
+        if (compiled.warnings.length)
+          throw new Error(`CAD 导出需要处理：${compiled.warnings.join("；")}`);
+        cad.push({ projectId: project.projectId, bytes: Uint8Array.from(compiled.bytes) });
       }
-      if (!window.patentApi.patents.exportFolder) throw new Error("请重新启动此分支实例以加载文件夹导出功能。");
-      const result = await window.patentApi.patents.exportFolder({patentId: prepared.patentId, sessionId: prepared.sessionId, expectedRevision: prepared.expectedRevision, items, cad});
-      if (!result.ok) { showError(result.error); return; }
+      if (!window.patentApi.patents.exportFolder)
+        throw new Error("请重新启动此分支实例以加载文件夹导出功能。");
+      const result = await window.patentApi.patents.exportFolder({
+        patentId: prepared.patentId,
+        sessionId: prepared.sessionId,
+        expectedRevision: prepared.expectedRevision,
+        items,
+        cad,
+      });
+      if (!result.ok) {
+        showError(result.error);
+        return;
+      }
       if (result.value) {
-        setPatentFolderExportNotice(items.length > 1 ? `✓ 已成功导出 ${items.length} 个文件（ZIP）` : "✓ 文件已成功导出");
-        setOperationFeedback({tone: "success", title: "所选文件已成功导出"});
+        setPatentFolderExportNotice(
+          items.length > 1 ? `✓ 已成功导出 ${items.length} 个文件（ZIP）` : "✓ 文件已成功导出",
+        );
+        setOperationFeedback({ tone: "success", title: "所选文件已成功导出" });
       }
-    } finally { client?.close(); setPatentFolderBusy(false); patentFolderOperation.current = false; }
+    } finally {
+      client?.close();
+      setPatentFolderBusy(false);
+      patentFolderOperation.current = false;
+    }
   };
 
   const openLibraryDocument = async (document: LibraryDocumentSummary) => {
@@ -3835,6 +4092,32 @@ function WorkbenchWindow() {
   const confirmLibraryPatentExport = async (format: "patdoc" | "docx" | "pdf") => {
     const selected = libraryPatentExport;
     if (!selected?.length) return;
+    if (format !== "patdoc") {
+      const flushed = await applicationPersistence.flushAll("full-data-transfer");
+      if (!flushed.ok) return;
+      const inspect = window.patentApi.patents.inspectFormatting;
+      if (!inspect) {
+        showAppAlert("请重启软件以加载导出格式检查。");
+        return;
+      }
+      let affected = 0;
+      for (const patent of selected) {
+        const result = await inspect(patent.patentId);
+        if (!result.ok) {
+          showError(result.error);
+          return;
+        }
+        if (result.value.length) affected++;
+      }
+      if (
+        affected &&
+        !(await confirmAppAction(
+          `所选专利中有 ${affected} 项仍有多余格式或缺少正文首行缩进。建议先使用“清除多余格式”整理。是否仍要继续导出？继续导出不会自动修改原文。`,
+          { title: "导出前格式提醒", confirmLabel: "继续导出", cancelLabel: "返回整理" },
+        ))
+      )
+        return;
+    }
     setLibraryPatentExport(null);
     await runFileOperation(`正在导出 ${selected.length} 项专利，请稍候…`, async () => {
       const flushed = await applicationPersistence.flushAll("full-data-transfer");
@@ -4067,12 +4350,28 @@ function WorkbenchWindow() {
     // Closing an owning patent must flush its tools without first navigating back
     // to a book. Keep the current workspace mounted until save/release succeeds.
     if (
-      !((await flowchartHandles.current.get(patents.state.sessions.find(session => session.patentId === patentId)?.sessionId ?? "")?.requestClose()) ?? true)
+      !(
+        (await flowchartHandles.current
+          .get(
+            patents.state.sessions.find((session) => session.patentId === patentId)?.sessionId ??
+              "",
+          )
+          ?.requestClose()) ?? true
+      )
     ) {
       return false;
     }
 
-    if (!((await drawingHandles.current.get(patents.state.sessions.find(session => session.patentId === patentId)?.sessionId ?? "")?.requestClose()) ?? true))
+    if (
+      !(
+        (await drawingHandles.current
+          .get(
+            patents.state.sessions.find((session) => session.patentId === patentId)?.sessionId ??
+              "",
+          )
+          ?.requestClose()) ?? true
+      )
+    )
       return false;
     const closed = await patents.closePatent(patentId, {
       allowDiscardOnSaveFailure: workspaceLayout.mode !== "dual",
@@ -4123,27 +4422,29 @@ function WorkbenchWindow() {
       if (result && !result.ok) showError(result.error);
       return;
     }
-    const closesLastPatent = patents.state.sessions.length === 1;
-    const returnToLibrary = closesLastPatent && library.view === "editor";
-    const isDesign = patents.state.sessions.some(
-      (session) => session.patentId === patentId && session.patent.patentType === "design",
-    );
-    if (returnToLibrary && !isDesign) library.setView("library");
+    const lastSession = patents.state.sessions.length === 1 ? patents.state.sessions[0] : undefined;
+    const designSessionId =
+      lastSession?.patentId === patentId && lastSession.patent.patentType === "design"
+        ? lastSession.sessionId
+        : null;
+    // A design close can ask about temporary images or block on a pending edit.
+    // Leave those controls visible until the session actually closes.
+    if (designSessionId) lastDesignCloseSession.current = designSessionId;
+    const showLibraryDuringClose = !!lastSession && !designSessionId && library.view === "editor";
+    if (showLibraryDuringClose) library.setView("library");
     let closed = false;
     try {
       closed = await closePatentWithEmbeddedEditors(patentId);
-      if (closed) {
-        if (returnToLibrary && isDesign && closeNavigationRef.current.view === "editor" &&
-            [null, patentId].includes(closeNavigationRef.current.activePatentId)) {
-          library.setView("library");
-        }
-        await library.refreshActive();
-      }
+      if (closed) await library.refreshActive();
     } finally {
+      if (!closed && designSessionId && lastDesignCloseSession.current === designSessionId)
+        lastDesignCloseSession.current = null;
       // Keep the live editor mounted during persistence. Restore it on cancellation,
       // but never steal navigation from another patent opened in the meantime.
       if (
-        !closed && returnToLibrary && closeNavigationRef.current.view === "library" &&
+        !closed &&
+        showLibraryDuringClose &&
+        closeNavigationRef.current.view === "library" &&
         closeNavigationRef.current.activePatentId === patentId
       ) {
         library.setView("editor");
@@ -4155,7 +4456,8 @@ function WorkbenchWindow() {
     const pending = pendingUiCloses.current.get(patentId);
     if (pending) return pending;
     const operation = performClosePatent(patentId).finally(() => {
-      if (pendingUiCloses.current.get(patentId) === operation) pendingUiCloses.current.delete(patentId);
+      if (pendingUiCloses.current.get(patentId) === operation)
+        pendingUiCloses.current.delete(patentId);
     });
     pendingUiCloses.current.set(patentId, operation);
     return operation;
@@ -4167,96 +4469,113 @@ function WorkbenchWindow() {
     inspectionPane: "single" | WorkspacePane = "single",
   ) => (
     <EditorSessionScope sessionId={bookSession.sessionId}>
-    <PatentEditorViewport
-      key={patents.automationEditorEpoch(bookSession.patentId)}
-      automationReadOnly={patents.isAutomationReadOnly(bookSession.patentId)}
-      session={bookSession}
-      displayWidthMm={windowLayout.layout?.displayWidthMm}
-      zoomPercent={Math.min(bookZoomPercent, zoomLimits[inspectionPane])}
-      animateZoom={
-        inspectionPane === "single" ||
-        Boolean(
-          workspaceLayout[inspectionPane].kind === "document" &&
-            workspaceLayout[inspectionPane].dualZoomManual,
-        )
-      }
-      onAutoFit={
-        inspectionPane === "single" ||
-        workspaceLayout[inspectionPane].kind !== "document" ||
-        workspaceLayout[inspectionPane].dualZoomManual
-          ? undefined
-          : (zoom) => fitPaneAutomatically(inspectionPane, zoom)
-      }
-      onZoomLimit={
-        inspectionPane === "single" ? undefined : (max) => reportZoomLimit(inspectionPane, max)
-      }
-    >
-      <div className="patent-drafting-shell">
-        <DualColumnSurface
-          enabled={
-            columnsRequested &&
-            workspaceLayout.mode === "single" &&
-            bookSession.patentId === activePatentSession?.patentId &&
-            bookSession.activeBookKind === activePatentSession?.activeBookKind &&
-            supportsDualColumns(bookSession.activeBookKind)
-          }
-          commandBus={commandBus}
-          editorId={patentBookEditorId(bookSession.sessionId, bookSession.activeBookKind)}
-          zoomPercent={columnZoomPercent}
-          flowSettings={documents.settings.dualColumnFlow}
-          onZoomLimit={(max) => reportZoomLimit("columns", max)}
-        >
-          <BookEditor
-            session={bookSession}
+      <PatentEditorViewport
+        key={patents.automationEditorEpoch(bookSession.patentId)}
+        automationReadOnly={patents.isAutomationReadOnly(bookSession.patentId)}
+        session={bookSession}
+        displayWidthMm={windowLayout.layout?.displayWidthMm}
+        zoomPercent={Math.min(bookZoomPercent, zoomLimits[inspectionPane])}
+        animateZoom={
+          inspectionPane === "single" ||
+          Boolean(
+            workspaceLayout[inspectionPane].kind === "document" &&
+              workspaceLayout[inspectionPane].dualZoomManual,
+          )
+        }
+        onAutoFit={
+          inspectionPane === "single" ||
+          workspaceLayout[inspectionPane].kind !== "document" ||
+          workspaceLayout[inspectionPane].dualZoomManual
+            ? undefined
+            : (zoom) => fitPaneAutomatically(inspectionPane, zoom)
+        }
+        onZoomLimit={
+          inspectionPane === "single" ? undefined : (max) => reportZoomLimit(inspectionPane, max)
+        }
+      >
+        <div className="patent-drafting-shell">
+          <DualColumnSurface
+            enabled={
+              !tabletLayout &&
+              columnsRequested &&
+              workspaceLayout.mode === "single" &&
+              bookSession.patentId === activePatentSession?.patentId &&
+              bookSession.activeBookKind === activePatentSession?.activeBookKind &&
+              supportsDualColumns(bookSession.activeBookKind)
+            }
             commandBus={commandBus}
-            inactiveSelectionVisible={
-              workspaceLayout.mode === "dual" &&
-              inspectionPane !== "single" &&
-              inspectionPane !== workspaceLayout.activePane
-            }
-            onBookDocumentChange={(bookKind, document, editorState, assets) =>
-              patents.updateBookDocument(
-                bookSession.patentId,
-                bookKind,
-                document,
-                editorState,
-                assets,
-              )
-            }
-            onTextCounts={(bookKind, counts) => {
-              if (!isTextPatentBook(bookKind)) return;
-              const key = patentTextCountsKey({ patentId: bookSession.patentId, bookKind });
-              setPatentTextCounts((current) => ({ ...current, [key]: counts }));
-            }}
-            onPatentFiguresChange={(figures, abstractDrawingFigureId, assets, history) =>
-              patents.updatePatentFigures(
-                bookSession.patentId,
-                figures,
-                abstractDrawingFigureId,
-                assets,
-                history,
-              )
-            }
-            onImportDrawingImages={() => runSafely(importPatentDrawingImages())}
-            onOpenDrawingMarkup={() => void launchDrawing()}
-            onOpenFlowchartEditor={(projectId, figureId) =>
-              void openFlowchartWorkspace(projectId ?? null, figureId ?? null)
-            }
-            onPasteDrawingImages={(images) => runSafely(importPastedPatentDrawingImages(images))}
-            onRetrySave={() => runSafely(patents.persistActivePatent())}
-            onInsertFormulaDrawing={(request) => openFormulaDrawingInsert(request, bookSession)}
-            onOpenDrawingFormula={(kind) => {
-              if (kind === "physics") {
-                setPhysicsFormulaTargetForSession(bookSession.sessionId, {
-                  drawingsOnly: true,
-                  patentId: bookSession.patentId,
-                  sessionId: bookSession.sessionId,
-                });
-              } else {
-                setDrawingFormulaEditorForSession(bookSession.sessionId, (current) =>
+            editorId={patentBookEditorId(bookSession.sessionId, bookSession.activeBookKind)}
+            zoomPercent={columnZoomPercent}
+            flowSettings={documents.settings.dualColumnFlow}
+            onZoomLimit={(max) => reportZoomLimit("columns", max)}
+          >
+            <BookEditor
+              session={bookSession}
+              commandBus={commandBus}
+              inactiveSelectionVisible={
+                workspaceLayout.mode === "dual" &&
+                inspectionPane !== "single" &&
+                inspectionPane !== workspaceLayout.activePane
+              }
+              onBookDocumentChange={(bookKind, document, editorState, assets) =>
+                patents.updateBookDocument(
+                  bookSession.patentId,
+                  bookKind,
+                  document,
+                  editorState,
+                  assets,
+                )
+              }
+              onTextCounts={(bookKind, counts) => {
+                if (!isTextPatentBook(bookKind)) return;
+                const key = patentTextCountsKey({ patentId: bookSession.patentId, bookKind });
+                setPatentTextCounts((current) => ({ ...current, [key]: counts }));
+              }}
+              onPatentFiguresChange={(figures, abstractDrawingFigureId, assets, history) =>
+                patents.updatePatentFigures(
+                  bookSession.patentId,
+                  figures,
+                  abstractDrawingFigureId,
+                  assets,
+                  history,
+                )
+              }
+              onImportDrawingImages={() => runSafely(importPatentDrawingImages())}
+              onOpenDrawingMarkup={() => void launchDrawing()}
+              onOpenFlowchartEditor={(projectId, figureId) =>
+                void openFlowchartWorkspace(projectId ?? null, figureId ?? null)
+              }
+              onPasteDrawingImages={(images) => runSafely(importPastedPatentDrawingImages(images))}
+              onRetrySave={() => runSafely(patents.persistActivePatent())}
+              onInsertFormulaDrawing={(request) => openFormulaDrawingInsert(request, bookSession)}
+              onOpenDrawingFormula={(kind) => {
+                if (kind === "physics") {
+                  setPhysicsFormulaTargetForSession(bookSession.sessionId, {
+                    drawingsOnly: true,
+                    patentId: bookSession.patentId,
+                    sessionId: bookSession.sessionId,
+                  });
+                } else {
+                  setDrawingFormulaEditorForSession(bookSession.sessionId, (current) =>
+                    current?.patentId === bookSession.patentId &&
+                    current.sessionId === bookSession.sessionId &&
+                    current.kind === kind
+                      ? current
+                      : {
+                          patentId: bookSession.patentId,
+                          sessionId: bookSession.sessionId,
+                          kind,
+                        },
+                  );
+                  setDrawingFormulaEditorOpenForSession(bookSession.sessionId, true);
+                }
+              }}
+              onOpenDrawingChemistry={(kind) => {
+                setDrawingChemistryEditorForSession(bookSession.sessionId, (current) =>
                   current?.patentId === bookSession.patentId &&
                   current.sessionId === bookSession.sessionId &&
-                  current.kind === kind
+                  current.kind === kind &&
+                  !current.editTarget
                     ? current
                     : {
                         patentId: bookSession.patentId,
@@ -4264,199 +4583,11 @@ function WorkbenchWindow() {
                         kind,
                       },
                 );
-                setDrawingFormulaEditorOpenForSession(bookSession.sessionId, true);
+                setDrawingChemistryEditorOpenForSession(bookSession.sessionId, true);
+              }}
+              onEditChemicalFigure={(figureId, assetId) =>
+                void openChemicalFigureEditor(bookSession, figureId, assetId)
               }
-            }}
-            onOpenDrawingChemistry={(kind) => {
-              setDrawingChemistryEditorForSession(bookSession.sessionId, (current) =>
-                current?.patentId === bookSession.patentId &&
-                current.sessionId === bookSession.sessionId &&
-                current.kind === kind &&
-                !current.editTarget
-                  ? current
-                  : {
-                      patentId: bookSession.patentId,
-                      sessionId: bookSession.sessionId,
-                      kind,
-                    },
-              );
-              setDrawingChemistryEditorOpenForSession(bookSession.sessionId, true);
-            }}
-            onEditChemicalFigure={(figureId, assetId) =>
-              void openChemicalFigureEditor(bookSession, figureId, assetId)
-            }
-            findSession={visibleFindSession}
-            findQuery={findQuery}
-            findReplacement={findReplacement}
-            findOptions={findOptions}
-            onFindOptionsChange={(options) =>
-              setFindOptions((current) => ({ ...current, ...options }))
-            }
-            onOpenFindRail={openFindRail}
-            onFindModeChange={changeFindSessionMode}
-            onFindQueryChange={updateFindQuery}
-            onFindReplacementChange={setFindReplacement}
-            zoomPercent={bookZoomPercent}
-            onApplyReferenceMarkPlan={(plan) => {
-              const ownerBookKind =
-                plan.after.referenceMarkSettings.pendingReview?.ownerBookKind ??
-                plan.before.referenceMarkSettings.pendingReview?.ownerBookKind ??
-                (isTextPatentBook(bookSession.activeBookKind)
-                  ? (bookSession.activeBookKind as "claims" | "description" | "abstract")
-                  : "description-drawings");
-              return patents.applyReferenceMarkPlan(bookSession.patentId, ownerBookKind, plan);
-            }}
-            getReferenceMarkPatentSnapshot={() =>
-              patents.getReferenceMarkPatentSnapshot(bookSession.patentId)
-            }
-            canUndoReferenceMarkPlan={(ownerBookKind) =>
-              patents.canUndoReferenceMarkOperation(bookSession.patentId, ownerBookKind)
-            }
-            onUndoReferenceMarkPlan={(ownerBookKind) =>
-              patents.undoReferenceMarkOperation(bookSession.patentId, ownerBookKind)
-            }
-            referenceMarkLocatorEnabled={documents.settings.referenceMarkLocatorEnabled}
-            inventionContentPrefix={documents.settings.inventionContentPrefix}
-            onOpenInventionContentSettings={() => setInventionContentSettingsOpen(true)}
-            activeReferenceMarkId={activeReferenceMarksByPatent[bookSession.patentId] ?? null}
-            recentReferenceMarkId={recentReferenceMarksByPatent[bookSession.patentId] ?? null}
-            onReferenceMarkActivate={(referenceMarkId) => {
-              setRecentReferenceMarksByPatent((current) => {
-                if (!current[bookSession.patentId]) return current;
-                const next = { ...current };
-                delete next[bookSession.patentId];
-                return next;
-              });
-              setActiveReferenceMarksByPatent((current) => {
-                if (referenceMarkId) {
-                  return { ...current, [bookSession.patentId]: referenceMarkId };
-                }
-                if (!current[bookSession.patentId]) return current;
-                const next = { ...current };
-                delete next[bookSession.patentId];
-                return next;
-              });
-            }}
-            onCancelReferenceMarkLocator={() =>
-              setActiveReferenceMarksByPatent((current) => {
-                if (!current[bookSession.patentId]) return current;
-                const next = { ...current };
-                delete next[bookSession.patentId];
-                return next;
-              })
-            }
-            onReferenceMarkLocatorEnabledChange={(enabled) => {
-              void documents
-                .updateAppSettings({ referenceMarkLocatorEnabled: enabled })
-                .then((saved) => {
-                  if (!saved || enabled) return;
-                  setActiveReferenceMarksByPatent({});
-                  setRecentReferenceMarksByPatent({});
-                });
-            }}
-            onRecentReferenceMarkChange={(referenceMarkId) =>
-              setRecentReferenceMarksByPatent((current) => {
-                if (referenceMarkId) {
-                  return { ...current, [bookSession.patentId]: referenceMarkId };
-                }
-                if (!current[bookSession.patentId]) return current;
-                const next = { ...current };
-                delete next[bookSession.patentId];
-                return next;
-              })
-            }
-            referenceMarkIssueNavigation={
-              referenceMarkIssueNavigationByPatent[bookSession.patentId] ?? null
-            }
-            onReferenceMarkIssueNavigationChange={(navigation) =>
-              setReferenceMarkIssueNavigationByPatent((current) => {
-                if (navigation) {
-                  return { ...current, [bookSession.patentId]: navigation };
-                }
-                if (!current[bookSession.patentId]) return current;
-                const next = { ...current };
-                delete next[bookSession.patentId];
-                return next;
-              })
-            }
-            referenceMarkIntroDismissed={documents.settings.referenceMarkSyncIntroDismissed}
-            onDismissReferenceMarkIntro={() =>
-              documents.updateAppSettings({ referenceMarkSyncIntroDismissed: true })
-            }
-            onRequestReferenceMarkRepair={() =>
-              patents.activateBook(bookSession.patentId, "description")
-            }
-            onActivateBook={(bookKind) => patents.activateBook(bookSession.patentId, bookKind)}
-            onOperationFeedback={setOperationFeedback}
-            onCheckProblems={() => {
-              setAiCorrectionOpen(false);
-              setTextPolishOpen(false);
-              setPatentCheckRunToken(null);
-              setPatentCheckRequest({
-                patentId: bookSession.patentId,
-                pane: inspectionPane,
-                nonce: Date.now(),
-              });
-            }}
-            onAiCorrection={() => {
-              if (!isNetworkAiAvailable()) return;
-              setPatentCheckRequest(null);
-              setTextPolishOpen(false);
-              setAiCorrectionOpen(true);
-            }}
-            onTextPolish={() => {
-              if (!isNetworkAiAvailable()) return;
-              setPatentCheckRequest(null);
-              setAiCorrectionOpen(false);
-              setTextPolishActionError(null);
-              setTextPolishOpen(true);
-            }}
-          />
-        </DualColumnSurface>
-      </div>
-    </PatentEditorViewport>
-    </EditorSessionScope>
-  );
-
-  const renderAuxiliaryDocument = (
-    session: PatentSession,
-    auxiliaryDocumentId: string,
-    documentZoomPercent = Math.min(zoomPercent, zoomLimits.single),
-    pane: "single" | WorkspacePane = "single",
-  ) => (
-    <EditorSessionScope sessionId={session.sessionId}>
-    <PatentEditorViewport
-      displayWidthMm={windowLayout.layout?.displayWidthMm}
-      key={patents.automationEditorEpoch(session.patentId)}
-      automationReadOnly={patents.isAutomationReadOnly(session.patentId)}
-      session={{ ...session, activeAuxiliaryDocumentId: auxiliaryDocumentId }}
-      zoomPercent={Math.min(documentZoomPercent, zoomLimits[pane])}
-      animateZoom={
-        pane === "single" ||
-        Boolean(workspaceLayout[pane].kind === "document" && workspaceLayout[pane].dualZoomManual)
-      }
-      onAutoFit={
-        pane === "single" ||
-        workspaceLayout[pane].kind !== "document" ||
-        workspaceLayout[pane].dualZoomManual
-          ? undefined
-          : (zoom) => fitPaneAutomatically(pane, zoom)
-      }
-      onZoomLimit={pane === "single" ? undefined : (max) => reportZoomLimit(pane, max)}
-    >
-      <div className="patent-drafting-shell">
-        <div className="patent-drafting-workspace">
-          <div
-            data-patent-text-projection={auxiliaryDocumentEditorId(
-              session.sessionId,
-              auxiliaryDocumentId,
-            )}
-          >
-            <AuxiliaryDocumentEditor
-              session={session}
-              auxiliaryDocumentId={auxiliaryDocumentId}
-              commandBus={commandBus}
-              zoomPercent={documentZoomPercent}
               findSession={visibleFindSession}
               findQuery={findQuery}
               findReplacement={findReplacement}
@@ -4468,20 +4599,198 @@ function WorkbenchWindow() {
               onFindModeChange={changeFindSessionMode}
               onFindQueryChange={updateFindQuery}
               onFindReplacementChange={setFindReplacement}
-              inactiveSelectionVisible={
-                workspaceLayout.mode === "dual" &&
-                pane !== "single" &&
-                pane !== workspaceLayout.activePane
+              zoomPercent={bookZoomPercent}
+              onApplyReferenceMarkPlan={(plan) => {
+                const ownerBookKind =
+                  plan.after.referenceMarkSettings.pendingReview?.ownerBookKind ??
+                  plan.before.referenceMarkSettings.pendingReview?.ownerBookKind ??
+                  (isTextPatentBook(bookSession.activeBookKind)
+                    ? (bookSession.activeBookKind as "claims" | "description" | "abstract")
+                    : "description-drawings");
+                return patents.applyReferenceMarkPlan(bookSession.patentId, ownerBookKind, plan);
+              }}
+              getReferenceMarkPatentSnapshot={() =>
+                patents.getReferenceMarkPatentSnapshot(bookSession.patentId)
               }
-              onDocumentChange={(id, document, editorState, assets) =>
-                patents.updateAuxiliaryDocument(session.patentId, id, document, editorState, assets)
+              canUndoReferenceMarkPlan={(ownerBookKind) =>
+                patents.canUndoReferenceMarkOperation(bookSession.patentId, ownerBookKind)
               }
-              onRetrySave={() => runSafely(patents.persistActivePatent())}
+              onUndoReferenceMarkPlan={(ownerBookKind) =>
+                patents.undoReferenceMarkOperation(bookSession.patentId, ownerBookKind)
+              }
+              referenceMarkLocatorEnabled={documents.settings.referenceMarkLocatorEnabled}
+              inventionContentPrefix={documents.settings.inventionContentPrefix}
+              onOpenInventionContentSettings={() => setInventionContentSettingsOpen(true)}
+              activeReferenceMarkId={activeReferenceMarksByPatent[bookSession.patentId] ?? null}
+              recentReferenceMarkId={recentReferenceMarksByPatent[bookSession.patentId] ?? null}
+              onReferenceMarkActivate={(referenceMarkId) => {
+                setRecentReferenceMarksByPatent((current) => {
+                  if (!current[bookSession.patentId]) return current;
+                  const next = { ...current };
+                  delete next[bookSession.patentId];
+                  return next;
+                });
+                setActiveReferenceMarksByPatent((current) => {
+                  if (referenceMarkId) {
+                    return { ...current, [bookSession.patentId]: referenceMarkId };
+                  }
+                  if (!current[bookSession.patentId]) return current;
+                  const next = { ...current };
+                  delete next[bookSession.patentId];
+                  return next;
+                });
+              }}
+              onCancelReferenceMarkLocator={() =>
+                setActiveReferenceMarksByPatent((current) => {
+                  if (!current[bookSession.patentId]) return current;
+                  const next = { ...current };
+                  delete next[bookSession.patentId];
+                  return next;
+                })
+              }
+              onReferenceMarkLocatorEnabledChange={(enabled) => {
+                void documents
+                  .updateAppSettings({ referenceMarkLocatorEnabled: enabled })
+                  .then((saved) => {
+                    if (!saved || enabled) return;
+                    setActiveReferenceMarksByPatent({});
+                    setRecentReferenceMarksByPatent({});
+                  });
+              }}
+              onRecentReferenceMarkChange={(referenceMarkId) =>
+                setRecentReferenceMarksByPatent((current) => {
+                  if (referenceMarkId) {
+                    return { ...current, [bookSession.patentId]: referenceMarkId };
+                  }
+                  if (!current[bookSession.patentId]) return current;
+                  const next = { ...current };
+                  delete next[bookSession.patentId];
+                  return next;
+                })
+              }
+              referenceMarkIssueNavigation={
+                referenceMarkIssueNavigationByPatent[bookSession.patentId] ?? null
+              }
+              onReferenceMarkIssueNavigationChange={(navigation) =>
+                setReferenceMarkIssueNavigationByPatent((current) => {
+                  if (navigation) {
+                    return { ...current, [bookSession.patentId]: navigation };
+                  }
+                  if (!current[bookSession.patentId]) return current;
+                  const next = { ...current };
+                  delete next[bookSession.patentId];
+                  return next;
+                })
+              }
+              referenceMarkIntroDismissed={documents.settings.referenceMarkSyncIntroDismissed}
+              onDismissReferenceMarkIntro={() =>
+                documents.updateAppSettings({ referenceMarkSyncIntroDismissed: true })
+              }
+              onRequestReferenceMarkRepair={() =>
+                patents.activateBook(bookSession.patentId, "description")
+              }
+              onActivateBook={(bookKind) => patents.activateBook(bookSession.patentId, bookKind)}
+              onOperationFeedback={setOperationFeedback}
+              onCheckProblems={() => {
+                setAiCorrectionOpen(false);
+                setTextPolishOpen(false);
+                setPatentCheckRunToken(null);
+                setPatentCheckRequest({
+                  patentId: bookSession.patentId,
+                  pane: inspectionPane,
+                  nonce: Date.now(),
+                });
+              }}
+              onAiCorrection={() => {
+                if (!isNetworkAiAvailable()) return;
+                setPatentCheckRequest(null);
+                setTextPolishOpen(false);
+                setAiCorrectionOpen(true);
+              }}
+              onTextPolish={() => {
+                if (!isNetworkAiAvailable()) return;
+                setPatentCheckRequest(null);
+                setAiCorrectionOpen(false);
+                setTextPolishActionError(null);
+                setTextPolishOpen(true);
+              }}
             />
+          </DualColumnSurface>
+        </div>
+      </PatentEditorViewport>
+    </EditorSessionScope>
+  );
+
+  const renderAuxiliaryDocument = (
+    session: PatentSession,
+    auxiliaryDocumentId: string,
+    documentZoomPercent = Math.min(zoomPercent, zoomLimits.single),
+    pane: "single" | WorkspacePane = "single",
+  ) => (
+    <EditorSessionScope sessionId={session.sessionId}>
+      <PatentEditorViewport
+        displayWidthMm={windowLayout.layout?.displayWidthMm}
+        key={patents.automationEditorEpoch(session.patentId)}
+        automationReadOnly={patents.isAutomationReadOnly(session.patentId)}
+        session={{ ...session, activeAuxiliaryDocumentId: auxiliaryDocumentId }}
+        zoomPercent={Math.min(documentZoomPercent, zoomLimits[pane])}
+        animateZoom={
+          pane === "single" ||
+          Boolean(workspaceLayout[pane].kind === "document" && workspaceLayout[pane].dualZoomManual)
+        }
+        onAutoFit={
+          pane === "single" ||
+          workspaceLayout[pane].kind !== "document" ||
+          workspaceLayout[pane].dualZoomManual
+            ? undefined
+            : (zoom) => fitPaneAutomatically(pane, zoom)
+        }
+        onZoomLimit={pane === "single" ? undefined : (max) => reportZoomLimit(pane, max)}
+      >
+        <div className="patent-drafting-shell">
+          <div className="patent-drafting-workspace">
+            <div
+              data-patent-text-projection={auxiliaryDocumentEditorId(
+                session.sessionId,
+                auxiliaryDocumentId,
+              )}
+            >
+              <AuxiliaryDocumentEditor
+                session={session}
+                auxiliaryDocumentId={auxiliaryDocumentId}
+                commandBus={commandBus}
+                zoomPercent={documentZoomPercent}
+                findSession={visibleFindSession}
+                findQuery={findQuery}
+                findReplacement={findReplacement}
+                findOptions={findOptions}
+                onFindOptionsChange={(options) =>
+                  setFindOptions((current) => ({ ...current, ...options }))
+                }
+                onOpenFindRail={openFindRail}
+                onFindModeChange={changeFindSessionMode}
+                onFindQueryChange={updateFindQuery}
+                onFindReplacementChange={setFindReplacement}
+                inactiveSelectionVisible={
+                  workspaceLayout.mode === "dual" &&
+                  pane !== "single" &&
+                  pane !== workspaceLayout.activePane
+                }
+                onDocumentChange={(id, document, editorState, assets) =>
+                  patents.updateAuxiliaryDocument(
+                    session.patentId,
+                    id,
+                    document,
+                    editorState,
+                    assets,
+                  )
+                }
+                onRetrySave={() => runSafely(patents.persistActivePatent())}
+              />
+            </div>
           </div>
         </div>
-      </div>
-    </PatentEditorViewport>
+      </PatentEditorViewport>
     </EditorSessionScope>
   );
 
@@ -4495,7 +4804,7 @@ function WorkbenchWindow() {
         }
         excludedTarget={targetForPane(workspaceLayout, other)}
         onSelectPatent={(patentId) => selectPickerPatent(pane, patentId)}
-        onSelectTarget={(target) => selectTargetInPane(pane, target)}
+        onSelectTarget={(target) => void selectTargetInPane(pane, target)}
         onRevealExistingPane={() => activatePane(other)}
         onOpenOtherPatent={() => setLibraryPickerRequest({ pane, origin: "body-picker" })}
       />
@@ -4519,7 +4828,7 @@ function WorkbenchWindow() {
         onRequestedPatentApplied={() =>
           setPaneSwitcherPatentRequest((current) => (current?.pane === pane ? null : current))
         }
-        onSelectTarget={(target) => selectTargetInPane(pane, target)}
+        onSelectTarget={(target) => void selectTargetInPane(pane, target)}
         onRevealExistingPane={() => activatePane(other)}
         onOpenOtherPatent={() => setLibraryPickerRequest({ pane, origin: "header-switcher" })}
       />
@@ -4596,12 +4905,16 @@ function WorkbenchWindow() {
               : patentsAvailable && workspaceLayout.mode === "dual"
                 ? "editor-dual"
                 : "editor-single";
+  const designWorkspaceActive =
+    library.view === "editor" && activePatentSession?.patent.patentType === "design";
   const dataSafetyGuideVisible =
     !isToolTutorial &&
     !startupRecoveryReport &&
     !applicationSettingsOpen &&
     shouldOfferDataSafetyGuide({
-      hasOpenPatent: patents.state.sessions.length > 0,
+      hasOpenPatent:
+        patents.state.sessions.some((session) => session.patent.patentType !== "design") &&
+        activePatentSession?.patent.patentType !== "design",
       dismissed: dataSafetyGuideDismissed,
       backupEnabled: documents.settings.backup.enabled,
       snapshotEnabled: documents.settings.snapshot.enabled,
@@ -4786,7 +5099,9 @@ function WorkbenchWindow() {
     // Finish the previous save/close before reopening. Its delayed completion
     // must never remove the workspace that the user has just opened again.
     if (drawingCloseOperation.current && !(await drawingCloseOperation.current)) return false;
-    setFlowchartForSession(owner.sessionId, (current) => (current ? { ...current, active: false } : current));
+    setFlowchartForSession(owner.sessionId, (current) =>
+      current ? { ...current, active: false } : current,
+    );
     setDrawingShownForSession(owner.sessionId, true);
     library.setView("editor");
     setDrawingForSession(owner.sessionId, owner.patentId);
@@ -5023,7 +5338,7 @@ function WorkbenchWindow() {
         });
       }}
       onAiCorrection={() => {
-              if (!isNetworkAiAvailable()) return;
+        if (!isNetworkAiAvailable()) return;
         if (!activePatentSession || !isTextPatentBook(activePatentSession.activeBookKind)) {
           showAppAlert("请先打开权利要求书、说明书或说明书摘要。");
           return;
@@ -5033,7 +5348,7 @@ function WorkbenchWindow() {
         setAiCorrectionOpen(true);
       }}
       onTextPolish={() => {
-              if (!isNetworkAiAvailable()) return;
+        if (!isNetworkAiAvailable()) return;
         if (!activePatentSession || !isTextPatentBook(activePatentSession.activeBookKind)) {
           showAppAlert("请先打开权利要求书、说明书或说明书摘要。");
           return;
@@ -5056,6 +5371,7 @@ function WorkbenchWindow() {
             splitViewActive: workspaceLayout.mode === "dual",
             columnsActive,
             onToggleColumns: () => {
+              if (isTabletLayout()) return;
               runSafely(
                 (async () => {
                   if (columnsRequested && workspaceLayout.mode === "single") {
@@ -5194,7 +5510,7 @@ function WorkbenchWindow() {
           }
         : {})}
     >
-      {patentsAvailable && library.view === "editor" && activePatentSession && activePatentSession.patent.patentType !== "design" ? (
+      {patentsAvailable && library.view === "editor" && activePatentSession ? (
         <PatentBookTabs
           session={activePatentSession}
           inactive={embeddedEditorActive}
@@ -5222,1523 +5538,1659 @@ function WorkbenchWindow() {
   );
 
   return (
-    <ActiveEditorSessionContext.Provider value={library.view === "editor" ? activePatentSession?.sessionId ?? null : null}>
-    <ShortcutProvider settings={documents.settings.shortcuts}>
-      {!isToolTutorial && <SoftwareUpdates />}
-      <ToolTutorial
-        patent={activePatentSession?.patent ?? null}
-        onOpen={async (patentId, bookKind) => {
-          const session = await patents.openPatent(patentId);
-          if (!session) throw new Error("示例专利打开失败，请重试。");
-          setDrawingMarkupShown(false);
-          setFlowchartWorkspace((current) => (current ? { ...current, active: false } : current));
-          patents.activateBook(patentId, bookKind);
-          library.setView("editor");
-        }}
-        onClose={async (patentId) => {
-          if (!patents.state.sessions.some((session) => session.patentId === patentId)) return true;
-          return closePatentWithEmbeddedEditors(patentId);
-        }}
-        onNavigate={async (bookKind) => {
-          if (!activePatentSession) throw new Error("请先打开本课示例。");
-          setDrawingMarkupShown(false);
-          setFlowchartWorkspace((current) => (current ? { ...current, active: false } : current));
-          patents.activateBook(activePatentSession.patentId, bookKind);
-        }}
-      />
-      <ToolActionTooltips settings={documents.settings.shortcuts} />
-      <div
-        className={`window-shell ${library.view !== "editor" ? "is-library-active" : ""} ${embeddedEditorActive && workspaceLayout.mode === "single" ? "is-flowchart-active" : ""}`}
-        {...drawingDrop.handlers}
-        data-testid="app-shell"
-        data-tool-tutorial={isToolTutorial ? "true" : undefined}
-        ref={assistantPanelBoundsRef}
-      >
-        {drawingDrop.hint && (
-          <div className="cad-file-drop-hint" role="status">
-            {drawingDrop.hint}
-          </div>
-        )}
-        {patentsAvailable ? (
-          <PatentTabs
-            windowActions={
-              !isToolTutorial ? (
-                <TabletControls
-                  editorMode={library.view === "editor"}
-                  toolbarAvailable={!embeddedEditorActive || workspaceLayout.mode === "dual"}
-                />
-              ) : undefined
-            }
-            tutorialMode={isToolTutorial}
-            guidance={
-              <WritingGuidance
-                onOpenPractice={openToolTutorial}
-                readSelection={() => {
-                  if (!activeEditorId) return "";
-                  const selection = commandBus.getPlainTextSelection(activeEditorId);
-                  return selection.ok ? selection.text : "";
-                }}
-                introductionSeen={documents.settings.editorIntroductionSeen}
-                onIntroductionSeen={() => {
-                  void documents.updateAppSettings({ editorIntroductionSeen: true });
-                }}
-                enabled={
-                  !isToolTutorial && library.view === "editor" && Boolean(activePatentSession)
-                }
-                ownerKey={`${activePatentSession?.patentId ?? ""}:${workspaceLayout.mode === "dual" ? workspaceLayout.activePane : "single"}`}
-                book={
-                  activeWorkspaceTarget?.kind === "book" &&
-                  !(workspaceLayout.mode === "single" && (drawingActive || flowchartActive))
-                    ? activeWorkspaceTarget.bookKind
-                    : null
-                }
-                scope={workspaceLayout.mode === "dual" ? workspaceLayout.activePane : "single"}
-                onNavigate={async (bookKind) => {
-                  if (!activePatentSession) throw new Error("请先打开专利。");
-                  if (workspaceLayout.mode === "dual") {
-                    await selectTargetInPane(workspaceLayout.activePane, {
-                      patentId: activePatentSession.patentId,
-                      bookKind,
-                    });
-                  } else {
-                    setDrawingMarkupShown(false);
-                    setFlowchartWorkspace((current) =>
-                      current ? { ...current, active: false } : current,
-                    );
-                    patents.activateBook(activePatentSession.patentId, bookKind);
-                  }
-                }}
-              />
-            }
-            sessions={patents.state.sessions}
-            onNewPatent={() => runSafely(createNewDocument())}
-            activePatentId={patents.state.activePatentId}
-            libraryActive={library.view === "library"}
-            workspaceTabDrag={workspaceTabDrag.bindings}
-            onActivatePatent={(patentId) => {
-              runSafely(
-                (async () => {
-                  const pendingClose = pendingUiCloses.current.get(patentId);
-                  if (pendingClose) {
-                    await pendingClose;
-                    if (!(await patents.openPatent(patentId))) return;
-                  }
-                  selectPatentInActivePane(patentId);
-                  library.setView("editor");
-                })(),
-              );
-            }}
-            onRequestClose={(patentId) => {
-              const operation = requestClosePatent(patentId);
-              runSafely(operation);
-              return operation.catch(() => undefined);
-            }}
-            onOpenLibrary={() => {
-              runSafely(
-                (async () => {
-                  library.setView("library");
-                })(),
-              );
-            }}
-          />
-        ) : (
-          <DocumentTabs
-            sessions={documents.state.sessions}
-            activeSessionId={documents.state.activeSessionId}
-            libraryActive={library.view === "library"}
-            onActivate={activateDocumentTab}
-            onRequestClose={documents.requestClose}
-            onReorder={documents.reorderDocuments}
-            onNewDocument={() => runSafely(createNewDocument())}
-            onOpenLibrary={() => library.setView("library")}
-          />
-        )}
-        {patentsAvailable && library.view === "library" ? null : applicationMenu}
-        {activePatentSession?.patent.patentType !== "design" && (!embeddedEditorActive || workspaceLayout.mode === "dual") && library.view === "editor" ? (
-          <ToolBar
-            tutorialMode={isToolTutorial}
-            showNewDocumentButton={!patentsAvailable}
-            workspaceToolDrag={
-              workspaceTabDragEnabled && activePatentSession
-                ? { patentId: activePatentSession.patentId, bindings: workspaceTabDrag.bindings }
-                : undefined
-            }
-            onOpenDrawingMarkup={() => launchDrawing()}
-            auxiliaryDocumentActive={activeWorkspaceTarget?.kind === "auxiliary"}
-            editorAvailable={Boolean(activeEditorId) && !activeAutomationReadOnly}
-            historyAvailable={historyAvailable && !activeAutomationReadOnly}
-            canUndo={canUndo}
-            canRedo={canRedo}
-            historyUnavailableReason={historyUnavailableReason}
-            showTextEditingTools={showTextEditingTools}
-            textEditingToolsDisabled={textEditingToolsDisabled || activeAutomationReadOnly}
-            showDrawingInsertionTools={showDrawingInsertionTools && !activeAutomationReadOnly}
-            imageInsertionAvailable={imageInsertionAvailable && !activeAutomationReadOnly}
-            onNewDocument={() => runSafely(createNewDocument())}
-            onOpenDocument={() => runSafely(importPatdoc())}
-            onImportDocx={() => runSafely(startDocxImport())}
-            onSaveDocument={() => runSafely(saveCurrentWorkspace())}
-            onExportDocx={() => requestPatentExport("docx")}
-            onExportPdf={() => requestPatentExport("pdf")}
-            onExportPatdoc={() => requestPatentExport("patdoc")}
-            onPrint={() => runSafely(printDocument())}
-            onInsertFlowchart={() => openFlowchartWorkspace(null, null, "flowchart")}
-            onInsertCircuitDiagram={() => openFlowchartWorkspace(null, null, "circuit")}
-            onCommand={executeEditorCommand}
-            onParagraphStyle={(style) => commandBus.setParagraphStyle(activeEditorId, style)}
-            onFontFamily={(fontFamily) => commandBus.setFontFamily(activeEditorId, fontFamily)}
-            onFontSize={(fontSizePt) => commandBus.setFontSizePt(activeEditorId, fontSizePt)}
-            onColor={(color, preserveSelection, focusEditor) =>
-              commandBus.setColor(activeEditorId, color, preserveSelection, focusEditor)
-            }
-            onHighlightColor={(color, preserveSelection, focusEditor) =>
-              commandBus.setHighlightColor(activeEditorId, color, preserveSelection, focusEditor)
-            }
-            onInsertTable={(request) => commandBus.insertTable(activeEditorId, request)}
-            onInsertImage={handleWorkspaceInsertImage}
-            onInsertFormula={handleWorkspaceInsertFormula}
-            onInsertChemistry={handleWorkspaceInsertChemistry}
-            onInsertChemicalStructure={handleWorkspaceInsertChemicalStructure}
-            onInsertPhysicsFormula={handleWorkspaceInsertPhysicsFormula}
-            onFind={() => openFindRail("find")}
-            findMode={visibleFindSession?.mode ?? null}
-            activeAssistantPanel={
-              patentCheckRequest && patentCheckSession
-                ? "本地检查"
-                : aiCorrectionOpen
-                  ? "AI 纠错"
-                  : textPolishOpen
-                    ? "小栈AI助手"
-                    : null
-            }
-            onReplace={() => openFindRail("replace")}
-            onCheckProblems={() => {
-              if (patentCheckRequest) {
-                patentCheckInspection.cancel();
-                setPatentCheckRequest(null);
-                setPatentCheckRunToken(null);
-                setPatentCheckInitialRunning(false);
-                return;
+    <ActiveEditorSessionContext.Provider
+      value={library.view === "editor" ? (activePatentSession?.sessionId ?? null) : null}
+    >
+      <ShortcutProvider settings={documents.settings.shortcuts}>
+        {!isToolTutorial && <SoftwareUpdates />}
+        <ToolTutorial
+          patent={activePatentSession?.patent ?? null}
+          onOpen={async (patentId, bookKind) => {
+            const session = await patents.openPatent(patentId);
+            if (!session) throw new Error("示例专利打开失败，请重试。");
+            setDrawingMarkupShown(false);
+            setFlowchartWorkspace((current) => (current ? { ...current, active: false } : current));
+            patents.activateBook(patentId, bookKind);
+            library.setView("editor");
+          }}
+          onClose={async (patentId) => {
+            if (!patents.state.sessions.some((session) => session.patentId === patentId))
+              return true;
+            return closePatentWithEmbeddedEditors(patentId);
+          }}
+          onNavigate={async (bookKind) => {
+            if (!activePatentSession) throw new Error("请先打开本课示例。");
+            setDrawingMarkupShown(false);
+            setFlowchartWorkspace((current) => (current ? { ...current, active: false } : current));
+            patents.activateBook(activePatentSession.patentId, bookKind);
+          }}
+        />
+        <ToolActionTooltips settings={documents.settings.shortcuts} />
+        <div
+          className={`window-shell ${library.view !== "editor" ? "is-library-active" : ""} ${embeddedEditorActive && workspaceLayout.mode === "single" ? "is-flowchart-active" : ""}${designWorkspaceActive ? " is-design-workspace" : ""}`}
+          {...drawingDrop.handlers}
+          data-testid="app-shell"
+          data-tool-tutorial={isToolTutorial ? "true" : undefined}
+          ref={assistantPanelBoundsRef}
+        >
+          {drawingDrop.hint && (
+            <div className="cad-file-drop-hint" role="status">
+              {drawingDrop.hint}
+            </div>
+          )}
+          {patentsAvailable ? (
+            <PatentTabs
+              windowActions={
+                !isToolTutorial ? (
+                  <TabletControls
+                    editorMode={library.view === "editor"}
+                    toolbarAvailable={!embeddedEditorActive || workspaceLayout.mode === "dual"}
+                  />
+                ) : undefined
               }
-              if (!activePatentSession) return;
-              setAiCorrectionOpen(false);
-              setTextPolishOpen(false);
-              setPatentCheckRunToken(null);
-              setPatentCheckRequest({
-                patentId: activePatentSession.patentId,
-                pane: workspaceLayout.mode === "dual" ? workspaceLayout.activePane : "single",
-                nonce: Date.now(),
-              });
-            }}
-            onAiCorrection={() => {
-              if (!isNetworkAiAvailable()) return;
-              setPatentCheckRequest(null);
-              setTextPolishOpen(false);
-              setAiCorrectionOpen((open) => !open);
-            }}
-            onTextPolish={() => {
-              if (!isNetworkAiAvailable()) return;
-              setPatentCheckRequest(null);
-              setAiCorrectionOpen(false);
-              setTextPolishActionError(null);
-              setTextPolishOpen((open) => !open);
-            }}
-            formatState={formatState}
-            capabilities={activeEditorCapabilities}
-          />
-        ) : null}
-        <AnimatedMainView viewKey={mainViewKey} onStageRef={setMainViewStageNode}>
-          {patents.state.sessions.filter(session => drawingSessions[session.sessionId]).map(drawingPatentSession => {
- const ownerId = drawingPatentSession.sessionId;
- const visible = drawingActive && drawingMarkupPatentId === drawingPatentSession.patentId;
- const enabled = drawingRuntime.owner === ownerId;
- return (
-            <PersistentWorkspace key={ownerId}
-              onActivate={() => {
-                if (drawingPane) activatePane(drawingPane);
-              }}
-              className="embedded-drawing-pane"
-              readOnly={patents.isAutomationReadOnly(drawingPatentSession.patentId)}
-              visible={visible}
-              hostKey={toolPane("drawing-markup", drawingPatentSession.patentId) ? `${drawingPatentSession.patentId}:tool:drawing-markup` : null}
-            >
-              <EditorSessionScope sessionId={ownerId}>
-              <div inert={!enabled} style={{ display: "contents" }}>
-              <DrawingWorkspace
-                ref={handle => {
-                  if (handle) drawingHandles.current.set(ownerId, handle); else drawingHandles.current.delete(ownerId);
-                  if (drawingOwner?.sessionId === ownerId) drawingWorkspaceRef.current = handle;
-                }}
-                key={drawingPatentSession.patentId}
-                session={drawingPatentSession}
-                openProjectRequest={folderDrawingTargets[drawingPatentSession.patentId]}
-                active={visible && enabled}
-                runtimeEnabled={enabled}
-              />
-              </div></EditorSessionScope>
-              {visible && !enabled ? <div role="status">{drawingRuntime.failed ? "原专利图纸尚未保存，切换已暂停，请返回原专利检查或重试。" : "正在保存并切换图纸…"}{drawingRuntime.failed ? <button type="button" onClick={drawingRuntime.retry}>重试切换</button> : null}</div> : null}
-            </PersistentWorkspace>
-          ); })}
-          {patents.state.sessions.filter(session => flowchartSessions[session.sessionId]).map(flowchartPatentSession => {
- const ownerId = flowchartPatentSession.sessionId;
- const entry = flowchartSessions[ownerId];
- if (!entry) return null;
- const visible = flowchartActive && flowchartOwner?.sessionId === ownerId;
- const enabled = flowchartRuntime.owner === ownerId;
- const flowchartWorkspace = entry;
- const setFlowchartWorkspace = (action: import("react").SetStateAction<typeof entry | null>) => setFlowchartForSession(ownerId, action);
- const flowchartFigureOptions = flowchartPatentSession.patent.figures.map((figure, index) => ({...figure, label: `图${index + 1}`}));
- const flowchartLinkedFigureLabels = new Map<string, string[]>();
- flowchartPatentSession.patent.figures.forEach((figure, index) => {
-   const projectId = figure.flowchartLink?.projectId;
-   if (projectId) flowchartLinkedFigureLabels.set(projectId, [...(flowchartLinkedFigureLabels.get(projectId) ?? []), `图${index + 1}`]);
- });
- return (
-            <PersistentWorkspace key={ownerId}
-              onActivate={() => {
-                if (flowchartPane) activatePane(flowchartPane);
-              }}
-              className="embedded-flowchart-pane"
-              readOnly={patents.isAutomationReadOnly(flowchartWorkspace.patentId)}
-              visible={visible}
-              hostKey={toolPane("flowchart", entry.patentId) ? `${entry.patentId}:tool:flowchart` : null}
-            >
-              <EditorSessionScope sessionId={ownerId}>
-              <div inert={!enabled} style={{ display: "contents" }}>
-              <FlowchartWorkspace
-                ref={handle => {
-                  if (handle) flowchartHandles.current.set(ownerId, handle); else flowchartHandles.current.delete(ownerId);
-                  if (flowchartOwner?.sessionId === ownerId) flowchartWorkspaceRef.current = handle;
-                }}
-                key={flowchartWorkspace.patentId}
-                patentId={flowchartWorkspace.patentId}
-                patentName={flowchartPatentSession?.patent.name ?? null}
-                patentRevision={flowchartWorkspace.patentRevision}
-                {...(flowchartPatentSession
-                  ? { patentSessionId: flowchartPatentSession.sessionId }
-                  : {})}
-                active={visible && enabled}
-                runtimeEnabled={enabled}
-                embedded
-                initialProjectId={flowchartWorkspace.initialProjectId}
-                initialMode={flowchartWorkspace.editorMode}
-                {...(flowchartWorkspace.defaultReplaceFigureId
-                  ? { defaultReplaceFigureId: flowchartWorkspace.defaultReplaceFigureId }
-                  : {})}
-                api={patents.flowcharts}
-                linkedFigureLabels={flowchartLinkedFigureLabels}
-                figureOptions={flowchartFigureOptions}
-                drawingPage={
-                  flowchartPatentSession?.patent.books.find(
-                    (book) => book.kind === "description-drawings",
-                  )?.document.page
-                }
-                onExit={() => {
-                  runSafely(
-                    closeToolPane("flowchart", () =>
+              tutorialMode={isToolTutorial}
+              guidance={
+                <WritingGuidance
+                  onOpenPractice={openToolTutorial}
+                  readSelection={() => {
+                    if (!activeEditorId) return "";
+                    const selection = commandBus.getPlainTextSelection(activeEditorId);
+                    return selection.ok ? selection.text : "";
+                  }}
+                  introductionSeen={documents.settings.editorIntroductionSeen}
+                  onIntroductionSeen={() => {
+                    void documents.updateAppSettings({ editorIntroductionSeen: true });
+                  }}
+                  enabled={
+                    !isToolTutorial && library.view === "editor" && Boolean(activePatentSession)
+                  }
+                  ownerKey={`${activePatentSession?.patentId ?? ""}:${workspaceLayout.mode === "dual" ? workspaceLayout.activePane : "single"}`}
+                  book={
+                    activeWorkspaceTarget?.kind === "book" &&
+                    !(workspaceLayout.mode === "single" && (drawingActive || flowchartActive))
+                      ? activeWorkspaceTarget.bookKind
+                      : null
+                  }
+                  scope={workspaceLayout.mode === "dual" ? workspaceLayout.activePane : "single"}
+                  onNavigate={async (bookKind) => {
+                    if (!activePatentSession) throw new Error("请先打开专利。");
+                    if (workspaceLayout.mode === "dual") {
+                      await selectTargetInPane(workspaceLayout.activePane, {
+                        patentId: activePatentSession.patentId,
+                        bookKind,
+                      });
+                    } else {
+                      setDrawingMarkupShown(false);
                       setFlowchartWorkspace((current) =>
                         current ? { ...current, active: false } : current,
-                      ),
-                    ),
-                  );
-                }}
-                onEditorModeChange={(editorMode) =>
-                  setFlowchartWorkspace((current) =>
-                    current ? { ...current, editorMode } : current,
-                  )
+                      );
+                      patents.activateBook(activePatentSession.patentId, bookKind);
+                    }
+                  }}
+                />
+              }
+              sessions={patents.state.sessions}
+              onNewPatent={() => runSafely(createNewDocument())}
+              activePatentId={patents.state.activePatentId}
+              libraryActive={library.view === "library"}
+              workspaceTabDrag={workspaceTabDrag.bindings}
+              onActivatePatent={(patentId) => {
+                runSafely(
+                  (async () => {
+                    const pendingClose = pendingUiCloses.current.get(patentId);
+                    if (pendingClose) {
+                      await pendingClose;
+                      if (!(await patents.openPatent(patentId))) return;
+                    }
+                    if (await selectPatentInActivePane(patentId)) library.setView("editor");
+                  })(),
+                );
+              }}
+              onRequestClose={(patentId) => {
+                const operation = requestClosePatent(patentId);
+                runSafely(operation);
+                return operation.catch(() => undefined);
+              }}
+              onOpenLibrary={() => {
+                runSafely(
+                  (async () => {
+                    library.setView("library");
+                  })(),
+                );
+              }}
+            />
+          ) : (
+            <DocumentTabs
+              sessions={documents.state.sessions}
+              activeSessionId={documents.state.activeSessionId}
+              libraryActive={library.view === "library"}
+              onActivate={activateDocumentTab}
+              onRequestClose={documents.requestClose}
+              onReorder={documents.reorderDocuments}
+              onNewDocument={() => runSafely(createNewDocument())}
+              onOpenLibrary={() => library.setView("library")}
+            />
+          )}
+          {patentsAvailable && library.view === "library" ? null : applicationMenu}
+          {!designWorkspaceActive &&
+          (!embeddedEditorActive || workspaceLayout.mode === "dual") &&
+          library.view === "editor" ? (
+            <ToolBar
+              tutorialMode={isToolTutorial}
+              showNewDocumentButton={!patentsAvailable}
+              workspaceToolDrag={
+                workspaceTabDragEnabled && activePatentSession
+                  ? { patentId: activePatentSession.patentId, bindings: workspaceTabDrag.bindings }
+                  : undefined
+              }
+              onOpenDrawingMarkup={() => launchDrawing()}
+              auxiliaryDocumentActive={activeWorkspaceTarget?.kind === "auxiliary"}
+              editorAvailable={Boolean(activeEditorId) && !activeAutomationReadOnly}
+              historyAvailable={historyAvailable && !activeAutomationReadOnly}
+              canUndo={canUndo}
+              canRedo={canRedo}
+              historyUnavailableReason={historyUnavailableReason}
+              showTextEditingTools={showTextEditingTools}
+              textEditingToolsDisabled={textEditingToolsDisabled || activeAutomationReadOnly}
+              showDrawingInsertionTools={showDrawingInsertionTools && !activeAutomationReadOnly}
+              imageInsertionAvailable={imageInsertionAvailable && !activeAutomationReadOnly}
+              onNewDocument={() => runSafely(createNewDocument())}
+              onOpenDocument={() => runSafely(importPatdoc())}
+              onImportDocx={() => runSafely(startDocxImport())}
+              onSaveDocument={() => runSafely(saveCurrentWorkspace())}
+              onExportDocx={() => requestPatentExport("docx")}
+              onExportPdf={() => requestPatentExport("pdf")}
+              onExportPatdoc={() => requestPatentExport("patdoc")}
+              onPrint={() => runSafely(printDocument())}
+              onInsertFlowchart={() => openFlowchartWorkspace(null, null, "flowchart")}
+              onInsertCircuitDiagram={() => openFlowchartWorkspace(null, null, "circuit")}
+              onCommand={executeEditorCommand}
+              onParagraphStyle={(style) => commandBus.setParagraphStyle(activeEditorId, style)}
+              onFontFamily={(fontFamily) => commandBus.setFontFamily(activeEditorId, fontFamily)}
+              onFontSize={(fontSizePt) => commandBus.setFontSizePt(activeEditorId, fontSizePt)}
+              onColor={(color, preserveSelection, focusEditor) =>
+                commandBus.setColor(activeEditorId, color, preserveSelection, focusEditor)
+              }
+              onHighlightColor={(color, preserveSelection, focusEditor) =>
+                commandBus.setHighlightColor(activeEditorId, color, preserveSelection, focusEditor)
+              }
+              onInsertTable={(request) => commandBus.insertTable(activeEditorId, request)}
+              onInsertImage={handleWorkspaceInsertImage}
+              onInsertFormula={handleWorkspaceInsertFormula}
+              onInsertChemistry={handleWorkspaceInsertChemistry}
+              onInsertChemicalStructure={handleWorkspaceInsertChemicalStructure}
+              onInsertPhysicsFormula={handleWorkspaceInsertPhysicsFormula}
+              onFind={() => openFindRail("find")}
+              findMode={visibleFindSession?.mode ?? null}
+              activeAssistantPanel={
+                patentCheckRequest && patentCheckSession
+                  ? "本地检查"
+                  : aiCorrectionOpen
+                    ? "AI 纠错"
+                    : textPolishOpen
+                      ? "小栈AI助手"
+                      : null
+              }
+              onReplace={() => openFindRail("replace")}
+              onCheckProblems={() => {
+                if (patentCheckRequest) {
+                  patentCheckInspection.cancel();
+                  setPatentCheckRequest(null);
+                  setPatentCheckRunToken(null);
+                  setPatentCheckInitialRunning(false);
+                  return;
                 }
-                onExportToCad={async (file, ownerPatentId) => {
-                  if (activePatentSession?.patentId !== ownerPatentId)
-                    throw new Error("当前专利已切换，请返回原专利后重新导出。");
-                  if (drawingDropInFlight.current) throw new Error("正在导入图纸，请完成后重试。");
-                  drawingDropInFlight.current = true;
-                  try {
-                    if (!(await launchDrawing()))
-                      throw new Error("无法打开CAD标号，请先保存当前工作稿。");
-                    setPendingDrawingImport({
-                      id: randomUuid(),
-                      patentId: ownerPatentId,
-                      files: [file],
-                    });
-                  } catch (error) {
-                    drawingDropInFlight.current = false;
-                    throw error;
+                if (!activePatentSession) return;
+                setAiCorrectionOpen(false);
+                setTextPolishOpen(false);
+                setPatentCheckRunToken(null);
+                setPatentCheckRequest({
+                  patentId: activePatentSession.patentId,
+                  pane: workspaceLayout.mode === "dual" ? workspaceLayout.activePane : "single",
+                  nonce: Date.now(),
+                });
+              }}
+              onAiCorrection={() => {
+                if (!isNetworkAiAvailable()) return;
+                setPatentCheckRequest(null);
+                setTextPolishOpen(false);
+                setAiCorrectionOpen((open) => !open);
+              }}
+              onTextPolish={() => {
+                if (!isNetworkAiAvailable()) return;
+                setPatentCheckRequest(null);
+                setAiCorrectionOpen(false);
+                setTextPolishActionError(null);
+                setTextPolishOpen((open) => !open);
+              }}
+              formatState={formatState}
+              capabilities={activeEditorCapabilities}
+            />
+          ) : null}
+          <AnimatedMainView viewKey={mainViewKey} onStageRef={setMainViewStageNode}>
+            {patents.state.sessions
+              .filter((session) => drawingSessions[session.sessionId])
+              .map((drawingPatentSession) => {
+                const ownerId = drawingPatentSession.sessionId;
+                const visible =
+                  drawingActive && drawingMarkupPatentId === drawingPatentSession.patentId;
+                const enabled = drawingRuntime.owner === ownerId;
+                return (
+                  <PersistentWorkspace
+                    key={ownerId}
+                    onActivate={() => {
+                      if (drawingPane) activatePane(drawingPane);
+                    }}
+                    className="embedded-drawing-pane"
+                    readOnly={patents.isAutomationReadOnly(drawingPatentSession.patentId)}
+                    visible={visible}
+                    hostKey={
+                      toolPane("drawing-markup", drawingPatentSession.patentId)
+                        ? `${drawingPatentSession.patentId}:tool:drawing-markup`
+                        : null
+                    }
+                  >
+                    <EditorSessionScope sessionId={ownerId}>
+                      <div inert={!enabled} style={{ display: "contents" }}>
+                        <DrawingWorkspace
+                          ref={(handle) => {
+                            if (handle) drawingHandles.current.set(ownerId, handle);
+                            else drawingHandles.current.delete(ownerId);
+                            if (drawingOwner?.sessionId === ownerId)
+                              drawingWorkspaceRef.current = handle;
+                          }}
+                          key={drawingPatentSession.patentId}
+                          session={drawingPatentSession}
+                          openProjectRequest={folderDrawingTargets[drawingPatentSession.patentId]}
+                          active={visible && enabled}
+                          runtimeEnabled={enabled}
+                        />
+                      </div>
+                    </EditorSessionScope>
+                    {visible && !enabled ? (
+                      <div role="status">
+                        {drawingRuntime.failed
+                          ? "原专利图纸尚未保存，切换已暂停，请返回原专利检查或重试。"
+                          : "正在保存并切换图纸…"}
+                        {drawingRuntime.failed ? (
+                          <button type="button" onClick={drawingRuntime.retry}>
+                            重试切换
+                          </button>
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </PersistentWorkspace>
+                );
+              })}
+            {patents.state.sessions
+              .filter((session) => flowchartSessions[session.sessionId])
+              .map((flowchartPatentSession) => {
+                const ownerId = flowchartPatentSession.sessionId;
+                const entry = flowchartSessions[ownerId];
+                if (!entry) return null;
+                const visible = flowchartActive && flowchartOwner?.sessionId === ownerId;
+                const enabled = flowchartRuntime.owner === ownerId;
+                const flowchartWorkspace = entry;
+                const setFlowchartWorkspace = (
+                  action: import("react").SetStateAction<typeof entry | null>,
+                ) => setFlowchartForSession(ownerId, action);
+                const flowchartFigureOptions = flowchartPatentSession.patent.figures.map(
+                  (figure, index) => ({ ...figure, label: `图${index + 1}` }),
+                );
+                const flowchartLinkedFigureLabels = new Map<string, string[]>();
+                flowchartPatentSession.patent.figures.forEach((figure, index) => {
+                  const projectId = figure.flowchartLink?.projectId;
+                  if (projectId)
+                    flowchartLinkedFigureLabels.set(projectId, [
+                      ...(flowchartLinkedFigureLabels.get(projectId) ?? []),
+                      `图${index + 1}`,
+                    ]);
+                });
+                return (
+                  <PersistentWorkspace
+                    key={ownerId}
+                    onActivate={() => {
+                      if (flowchartPane) activatePane(flowchartPane);
+                    }}
+                    className="embedded-flowchart-pane"
+                    readOnly={patents.isAutomationReadOnly(flowchartWorkspace.patentId)}
+                    visible={visible}
+                    hostKey={
+                      toolPane("flowchart", entry.patentId)
+                        ? `${entry.patentId}:tool:flowchart`
+                        : null
+                    }
+                  >
+                    <EditorSessionScope sessionId={ownerId}>
+                      <div inert={!enabled} style={{ display: "contents" }}>
+                        <FlowchartWorkspace
+                          ref={(handle) => {
+                            if (handle) flowchartHandles.current.set(ownerId, handle);
+                            else flowchartHandles.current.delete(ownerId);
+                            if (flowchartOwner?.sessionId === ownerId)
+                              flowchartWorkspaceRef.current = handle;
+                          }}
+                          key={flowchartWorkspace.patentId}
+                          patentId={flowchartWorkspace.patentId}
+                          patentName={flowchartPatentSession?.patent.name ?? null}
+                          patentRevision={flowchartWorkspace.patentRevision}
+                          {...(flowchartPatentSession
+                            ? { patentSessionId: flowchartPatentSession.sessionId }
+                            : {})}
+                          active={visible && enabled}
+                          runtimeEnabled={enabled}
+                          embedded
+                          initialProjectId={flowchartWorkspace.initialProjectId}
+                          initialMode={flowchartWorkspace.editorMode}
+                          {...(flowchartWorkspace.defaultReplaceFigureId
+                            ? { defaultReplaceFigureId: flowchartWorkspace.defaultReplaceFigureId }
+                            : {})}
+                          api={patents.flowcharts}
+                          linkedFigureLabels={flowchartLinkedFigureLabels}
+                          figureOptions={flowchartFigureOptions}
+                          drawingPage={
+                            flowchartPatentSession?.patent.books.find(
+                              (book) => book.kind === "description-drawings",
+                            )?.document.page
+                          }
+                          onExit={() => {
+                            runSafely(
+                              closeToolPane("flowchart", () =>
+                                setFlowchartWorkspace((current) =>
+                                  current ? { ...current, active: false } : current,
+                                ),
+                              ),
+                            );
+                          }}
+                          onEditorModeChange={(editorMode) =>
+                            setFlowchartWorkspace((current) =>
+                              current ? { ...current, editorMode } : current,
+                            )
+                          }
+                          onExportToCad={async (file, ownerPatentId) => {
+                            if (activePatentSession?.patentId !== ownerPatentId)
+                              throw new Error("当前专利已切换，请返回原专利后重新导出。");
+                            if (drawingDropInFlight.current)
+                              throw new Error("正在导入图纸，请完成后重试。");
+                            drawingDropInFlight.current = true;
+                            try {
+                              if (!(await launchDrawing()))
+                                throw new Error("无法打开CAD标号，请先保存当前工作稿。");
+                              setPendingDrawingImport({
+                                id: randomUuid(),
+                                patentId: ownerPatentId,
+                                files: [file],
+                              });
+                            } catch (error) {
+                              drawingDropInFlight.current = false;
+                              throw error;
+                            }
+                          }}
+                          {...(activePatentSession?.sessionId === ownerId
+                            ? { onExplicitSave: saveCurrentWorkspace }
+                            : {})}
+                        />
+                      </div>
+                    </EditorSessionScope>
+                    {visible && !enabled ? (
+                      <div role="status">
+                        {flowchartRuntime.failed
+                          ? "原专利流程图尚未保存，切换已暂停，请返回原专利检查或重试。"
+                          : "正在保存并切换流程图…"}
+                        {flowchartRuntime.failed ? (
+                          <button type="button" onClick={flowchartRuntime.retry}>
+                            重试切换
+                          </button>
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </PersistentWorkspace>
+                );
+              })}
+            <div
+              ref={standardWorkspaceRef}
+              className="standard-workspace-pane"
+              data-testid="patent-workspace-drop-region"
+              data-workspace-tab-drag-status={workspaceTabDragPreview?.status}
+              data-workspace-tab-drag-effect={workspaceTabDragPreview?.effect ?? undefined}
+              data-workspace-tab-drag-pane={workspaceTabDragPreview?.pane ?? undefined}
+              hidden={embeddedEditorActive && workspaceLayout.mode === "single"}
+              aria-hidden={embeddedEditorActive && workspaceLayout.mode === "single"}
+            >
+              {library.view === "library" && !isToolTutorial ? (
+                <DocumentLibrary
+                  applicationMenu={
+                    <>
+                      <ToolTutorialLibraryEntry />
+                      {applicationMenu}
+                    </>
                   }
-                }}
-                {...(activePatentSession?.sessionId === ownerId ? { onExplicitSave: saveCurrentWorkspace } : {})}
-              />
-              </div></EditorSessionScope>
-              {visible && !enabled ? <div role="status">{flowchartRuntime.failed ? "原专利流程图尚未保存，切换已暂停，请返回原专利检查或重试。" : "正在保存并切换流程图…"}{flowchartRuntime.failed ? <button type="button" onClick={flowchartRuntime.retry}>重试切换</button> : null}</div> : null}
-            </PersistentWorkspace>
-          ); })}
-          <div
-            ref={standardWorkspaceRef}
-            className="standard-workspace-pane"
-            data-testid="patent-workspace-drop-region"
-            data-workspace-tab-drag-status={workspaceTabDragPreview?.status}
-            data-workspace-tab-drag-effect={workspaceTabDragPreview?.effect ?? undefined}
-            data-workspace-tab-drag-pane={workspaceTabDragPreview?.pane ?? undefined}
-            hidden={embeddedEditorActive && workspaceLayout.mode === "single"}
-            aria-hidden={embeddedEditorActive && workspaceLayout.mode === "single"}
-          >
-            {library.view === "library" && !isToolTutorial ? (
-              <DocumentLibrary
-                applicationMenu={
-                  <>
-                    <ToolTutorialLibraryEntry />
-                    {applicationMenu}
-                  </>
-                }
-                onCreateDesktopShortcut={() => runSafely(createDesktopShortcut())}
-                onExitApplication={() =>
-                  runSafely(
-                    requestApplicationExit(window.patentApi.application, () => window.close()).then(
-                      (result) => {
+                  onCreateDesktopShortcut={() => runSafely(createDesktopShortcut())}
+                  onExitApplication={() =>
+                    runSafely(
+                      requestApplicationExit(window.patentApi.application, () =>
+                        window.close(),
+                      ).then((result) => {
                         if (!result.ok) showError(result.error);
-                      },
-                    ),
-                  )
+                      }),
+                    )
+                  }
+                  navigationStateRef={patentLibraryNavigationRef}
+                  documents={library.activeDocuments}
+                  patents={patentsAvailable ? library.activePatents : undefined}
+                  loading={library.activeLoading}
+                  activeError={library.activeError}
+                  onRetryActive={() => runSafely(library.refreshActive())}
+                  onNewDocument={() => runSafely(createNewDocument())}
+                  onNewPatent={() => setCreatePatentOpen(true)}
+                  onImportPatdoc={() => runSafely(importPatdoc())}
+                  onImportDocx={() => runSafely(startDocxImport())}
+                  onOpenTrash={() => {
+                    setTrashOpen(true);
+                    runSafely(library.refreshTrash());
+                  }}
+                  onOpenDocument={(document) => runSafely(openLibraryDocument(document))}
+                  onOpenPatent={(patent, target, resultKey) =>
+                    runSafely(openLibraryPatent(patent, target, resultKey))
+                  }
+                  onRenameDocument={(document) => runSafely(renameLibraryDocument(document))}
+                  onEditPatentSettings={(patent) => setSettingsPatent(patent)}
+                  onOpenSnapshots={(patent) =>
+                    setRecoveryCenter({
+                      initialTab: "snapshots",
+                      ...(patent ? { patentId: patent.patentId } : {}),
+                    })
+                  }
+                  onOpenBackups={(patent) =>
+                    setRecoveryCenter({
+                      initialTab: "backups",
+                      ...(patent ? { patentId: patent.patentId } : {}),
+                    })
+                  }
+                  onRecoverPatent={async (patent) => {
+                    const recovered = await library.recoverPatent(patent);
+                    if (!recovered) return;
+                    runSafely(openLibraryPatent(patent));
+                  }}
+                  onExportPatdoc={(document) => runSafely(exportLibraryPatdoc(document))}
+                  onExportPatent={(patent) => setLibraryPatentExport([patent])}
+                  onOpenPatentFolder={(patent) => runSafely(openPatentFolder(patent))}
+                  onExportPatents={(selected) => {
+                    if (selected.length > 100) {
+                      showAppAlert("每次最多导出 100 项专利，请分批导出。");
+                      return;
+                    }
+                    setLibraryPatentExport(selected);
+                  }}
+                  onImportBundle={() => runSafely(importLibraryBundle())}
+                  onExportDocx={(document) => runSafely(exportLibraryDocument(document, "docx"))}
+                  onExportPdf={(document) => runSafely(exportLibraryDocument(document, "pdf"))}
+                  onMoveToTrash={(document) => runSafely(moveLibraryDocumentToTrash(document))}
+                  onMovePatentToTrash={(patent) => runSafely(moveLibraryPatentToTrash(patent))}
+                  onMovePatentsToTrash={moveLibraryPatentsToTrash}
+                  deletingPatents={batchTrashBusy}
+                  patentLibraryViewMode={documents.settings.patentLibraryViewMode}
+                  onPatentLibraryViewModeChange={async (patentLibraryViewMode) =>
+                    Boolean(await documents.updateAppSettings({ patentLibraryViewMode }))
+                  }
+                  patentFocusRequest={patentLibraryFocusRequest}
+                  onPatentFocusHandled={(requestKey) => {
+                    setPatentLibraryFocusRequest((current) =>
+                      current?.requestKey === requestKey ? null : current,
+                    );
+                  }}
+                />
+              ) : null}
+              <div
+                className="persistent-editor-workspace"
+                hidden={designWorkspaceActive || (library.view === "library" && !isToolTutorial)}
+              >
+                {patentsAvailable ? (
+                  <PatentBookViewportProvider store={patentBookViewportStore}>
+                    {patents.activeSession && workspaceLayout.mode === "dual" ? (
+                      <DualDocumentWorkspace
+                        left={paneView("left")}
+                        right={paneView("right")}
+                        activePane={workspaceLayout.activePane}
+                        initialRailSpace={windowLayout.fit?.initialRailSpace ?? "constrained"}
+                        toolIdsByPane={
+                          findSession?.scope === "left"
+                            ? { left: ["find-replace"] }
+                            : findSession?.scope === "right"
+                              ? { right: ["find-replace"] }
+                              : {}
+                        }
+                        switchers={{
+                          left: renderPaneSwitcher("left"),
+                          right: renderPaneSwitcher("right"),
+                        }}
+                        hasNonEmptyTextSelection={(editorId) =>
+                          commandBus.hasNonEmptyTextSelection(editorId)
+                        }
+                        onPreserveSelectionPointer={preservePatentSelectionForPointer}
+                        onRestoreRetainedSelection={(editorId) => commandBus.focus(editorId)}
+                        onActivatePane={activatePane}
+                        onClosePane={closePane}
+                        onOpenPicker={openPickerInPane}
+                        onOpenSinglePane={openPaneAsSingle}
+                        onSwap={() => {
+                          retainSelectionsForLayoutChange();
+                          setWorkspaceLayout((current) => swapWorkspacePanes(current));
+                        }}
+                      />
+                    ) : patents.activeSession ? (
+                      <PatentFunctionRailScope
+                        scopeKey="single"
+                        externalToolIds={
+                          visibleFindSession?.scope === "single" ? ["find-replace"] : []
+                        }
+                      >
+                        {patents.state.sessions
+                          .filter((session) => session.patent.patentType !== "design")
+                          .map((session) => {
+                            const active =
+                              library.view === "editor" &&
+                              session.patentId === patents.activeSession?.patentId;
+                            return (
+                              <Fragment key={session.patentId}>
+                                {active && session.activeAuxiliaryDocumentId
+                                  ? renderAuxiliaryDocument(
+                                      session,
+                                      session.activeAuxiliaryDocumentId,
+                                    )
+                                  : null}
+                                <PersistentBookWorkspace
+                                  session={session}
+                                  active={active && session.activeAuxiliaryDocumentId === null}
+                                  renderBook={(bookSession) => renderPatentBook(bookSession)}
+                                />
+                              </Fragment>
+                            );
+                          })}
+                      </PatentFunctionRailScope>
+                    ) : (
+                      <main
+                        className="editor-workspace patent-editor-workspace"
+                        aria-label="专利编辑区"
+                      >
+                        <p>
+                          {isToolTutorial ? "正在准备教学示例…" : "请从专利库打开或新建一个专利。"}
+                        </p>
+                      </main>
+                    )}
+                    <SpatialPresence>
+                      {contentSearchOrigin &&
+                      activeWorkspaceTarget?.patentId === contentSearchOrigin ? (
+                        <fieldset className="content-search-return">
+                          <legend className="screen-reader-only">正文搜索导航</legend>
+                          <button type="button" onClick={() => library.setView("library")}>
+                            返回搜索结果
+                          </button>
+                          <button
+                            type="button"
+                            className="content-search-return__close"
+                            aria-label="关闭搜索并取消高亮"
+                            title="关闭搜索并取消高亮"
+                            onClick={() => {
+                              setContentSearchNavigation(null);
+                              setContentSearchOrigin(null);
+                              setFindSession(null);
+                              setFindQuery("");
+                              const editor = activeEditorId
+                                ? commandBus.getEditor(activeEditorId)
+                                : null;
+                              if (editor)
+                                editor.commands.setTextSelection(editor.state.selection.to);
+                              requestAnimationFrame(() => window.getSelection()?.removeAllRanges());
+                              if (patentLibraryNavigationRef.current) {
+                                patentLibraryNavigationRef.current = {
+                                  ...patentLibraryNavigationRef.current,
+                                  query: "",
+                                  searchContent: false,
+                                  selectedResultKey: null,
+                                  contentSearchSnapshot: null,
+                                };
+                              }
+                            }}
+                          >
+                            ×
+                          </button>
+                        </fieldset>
+                      ) : null}
+                    </SpatialPresence>
+                  </PatentBookViewportProvider>
+                ) : (
+                  <EditorWorkspace
+                    sessions={documents.state.sessions}
+                    activeSessionId={activeSessionId}
+                    commandBus={commandBus}
+                    onModelChange={documents.updateDocumentModel}
+                    onTextCounts={documents.updateTextCounts}
+                    zoomPercent={zoomPercent}
+                  />
+                )}
+              </div>
+            </div>
+          </AnimatedMainView>
+          {patentsAvailable
+            ? patents.state.sessions
+                .filter((session) => session.patent.patentType === "design")
+                .map((session) => {
+                  const visible =
+                    designWorkspaceActive && session.patentId === activePatentSession?.patentId;
+                  return (
+                    <div
+                      key={session.sessionId}
+                      className="app-view-transition-stage design-workbench-stage"
+                      hidden={!visible}
+                      style={{
+                        display: visible ? "block" : "none",
+                        minHeight: 0,
+                        overflow: "hidden",
+                      }}
+                    >
+                      <DesignPatentWorkbench
+                        session={session}
+                        active={visible}
+                        backupEnabled={documents.settings.backup.enabled}
+                        defaultExportFormat={documents.settings.designBriefExportFormat}
+                        folderNavigation={
+                          designFolderNavigation?.sessionId === session.sessionId
+                            ? designFolderNavigation.request
+                            : undefined
+                        }
+                        briefZoomPercent={effectiveZoomPercent}
+                        onUpdate={(design, assets, briefOnly) =>
+                          patents.updateDesignPatent(session.patentId, design, assets, briefOnly)
+                        }
+                        onAssignView={(viewId, kind) =>
+                          patents.assignDesignPatentView(session.patentId, viewId, kind)
+                        }
+                        onRemoveView={(viewId) =>
+                          patents.removeDesignBoardView(session.patentId, viewId)
+                        }
+                        onSwitchImageMode={(mode) =>
+                          patents.switchDesignImageMode(session.patentId, mode)
+                        }
+                        onResizeSixViews={(request) =>
+                          patents.resizeDesignBoardViews(
+                            session.patentId,
+                            session.localRevision,
+                            request,
+                          )
+                        }
+                        boardHistory={{
+                          ...patents.designBoardHistory(session.patentId),
+                          step: (redo) => patents.stepDesignBoardHistory(session.patentId, redo),
+                        }}
+                        onPrepareExport={(revision, signal) =>
+                          patents.prepareDesignPatentExport(session.patentId, revision, signal)
+                        }
+                        onExportCommitted={(patent, savedAt) =>
+                          patents.adoptDesignPatentExport(session.patentId, patent, savedAt)
+                        }
+                        renderCorrection={(options) => (
+                          <KlecksCorrectionWorkspace
+                            session={session}
+                            autoTrimDefaults={documents.settings.designAutoTrimDefaults}
+                            active={visible}
+                            {...options}
+                          />
+                        )}
+                      />
+                    </div>
+                  );
+                })
+            : null}
+          {!embeddedEditorActive || workspaceLayout.mode === "dual" ? (
+            <StatusBar
+              libraryPatents={
+                library.view === "library" && patentsAvailable ? library.activePatents : undefined
+              }
+              session={documents.activeSession}
+              patentSession={patentsAvailable ? activePatentSession : null}
+              patentTextCounts={
+                patentsAvailable && activeWorkspaceTarget ? activePatentTextCounts : undefined
+              }
+              zoomPercent={effectiveZoomPercent}
+              zoomMode={columnsActive ? "fit-width" : "absolute"}
+              maxZoomPercent={activeZoomLimit}
+              onZoomIn={() => handleZoom(10)}
+              onZoomOut={() => handleZoom(-10)}
+              onZoomReset={resetZoom}
+            />
+          ) : null}
+          <MotionPresence>
+            {trashOpen && library.view === "library" ? (
+              <TrashDialog
+                documents={library.trashDocuments}
+                patents={library.trashPatents}
+                loading={library.trashLoading}
+                error={library.trashError}
+                onRetry={() => runSafely(library.refreshTrash())}
+                onClose={() => setTrashOpen(false)}
+                onRestoreDocument={library.restoreDocument}
+                onRestorePatent={library.restorePatent}
+                onDeleteDocument={library.permanentlyDeleteDocument}
+                onDeletePatent={library.permanentlyDeletePatent}
+              />
+            ) : null}
+          </MotionPresence>
+          <MotionPresence>
+            {documents.pendingCloseSession ? (
+              <CloseDecisionDialog
+                documentTitle={documents.pendingCloseSession.model.title}
+                onSave={() => runSafely(documents.savePendingClose())}
+                onDiscard={documents.discardPendingClose}
+                onCancel={documents.cancelPendingClose}
+              />
+            ) : null}
+          </MotionPresence>
+          <MotionPresence>
+            {printCenterRequest ? (
+              <PrintCenter
+                sessionId={printCenterRequest.sessionId}
+                sessionTargetId={printCenterRequest.sessionTargetId}
+                document={printCenterRequest.document}
+                {...(printCenterRequest.documents
+                  ? { documents: printCenterRequest.documents }
+                  : {})}
+                {...(printCenterRequest.figureLabels
+                  ? { figureLabels: printCenterRequest.figureLabels }
+                  : {})}
+                {...(printCenterRequest.combinedSuggestedName
+                  ? { combinedSuggestedName: printCenterRequest.combinedSuggestedName }
+                  : {})}
+                suggestedName={printCenterRequest.suggestedName}
+                preferences={documents.settings.printPreferences}
+                structureIssues={
+                  activePatentSession?.activeBookKind === "claims" ||
+                  activePatentSession?.activeBookKind === "description"
+                    ? activePatentStructureIssues.filter(
+                        (issue) => issue.bookKind === activePatentSession.activeBookKind,
+                      )
+                    : []
                 }
-                navigationStateRef={patentLibraryNavigationRef}
-                documents={library.activeDocuments}
-                patents={patentsAvailable ? library.activePatents : undefined}
-                loading={library.activeLoading}
-                activeError={library.activeError}
-                onRetryActive={() => runSafely(library.refreshActive())}
-                onNewDocument={() => runSafely(createNewDocument())}
-                onNewPatent={() => setCreatePatentOpen(true)}
-                onImportPatdoc={() => runSafely(importPatdoc())}
-                onImportDocx={() => runSafely(startDocxImport())}
-                onOpenTrash={() => {
-                  setTrashOpen(true);
-                  runSafely(library.refreshTrash());
+                onClose={() => setPrintCenterRequest(null)}
+                onExportReport={(report) => {
+                  setPrintCenterRequest(null);
+                  setExportReport(report);
                 }}
-                onOpenDocument={(document) => runSafely(openLibraryDocument(document))}
-                onOpenPatent={(patent, target, resultKey) =>
-                  runSafely(openLibraryPatent(patent, target, resultKey))
+                onError={showError}
+              />
+            ) : null}
+          </MotionPresence>
+          <MotionPresence>
+            {exportReport ? (
+              <ExportReportDialog report={exportReport} onClose={() => setExportReport(null)} />
+            ) : null}
+          </MotionPresence>
+          <MotionPresence>
+            {fileOperationMessage ? <FileOperationStatus message={fileOperationMessage} /> : null}
+          </MotionPresence>
+          <MotionPresence>{importNotice.dialog}</MotionPresence>
+          <MotionPresence kind="panel">
+            {patentCheckRequest && patentCheckSession ? (
+              <PatentCheckPanel
+                phase={patentCheckPhase}
+                report={patentCheckReport}
+                stale={patentCheckStale}
+                stage={patentCheckStage}
+                patentName={patentCheckSession.patent.name ?? "未命名专利"}
+                refreshing={
+                  patentCheckRunToken !== null &&
+                  patentCheckPhase === "result" &&
+                  patentCheckStage !== null
                 }
-                onRenameDocument={(document) => runSafely(renameLibraryDocument(document))}
-                onEditPatentSettings={(patent) => setSettingsPatent(patent)}
-                onOpenSnapshots={(patent) =>
-                  setRecoveryCenter({
-                    initialTab: "snapshots",
-                    ...(patent ? { patentId: patent.patentId } : {}),
-                  })
-                }
-                onOpenBackups={(patent) =>
-                  setRecoveryCenter({
-                    initialTab: "backups",
-                    ...(patent ? { patentId: patent.patentId } : {}),
-                  })
-                }
-                onRecoverPatent={async (patent) => {
-                  const recovered = await library.recoverPatent(patent);
-                  if (!recovered) return;
-                  runSafely(openLibraryPatent(patent));
+                onRun={() => runPatentCheck(true)}
+                onRecheck={() => runPatentCheck(false)}
+                onCancel={() => {
+                  patentCheckRunGeneration.current++;
+                  patentCheckInspection.cancel();
+                  setPatentCheckInitialRunning(false);
+                  setPatentCheckStage(null);
+                  if (patentCheckInitialRunning || !patentCheckReport) setPatentCheckRunToken(null);
                 }}
-                onExportPatdoc={(document) => runSafely(exportLibraryPatdoc(document))}
-                onExportPatent={(patent) => setLibraryPatentExport([patent])}
-                onOpenPatentFolder={(patent) => runSafely(openPatentFolder(patent))}
-                onExportPatents={(selected) => {
-                  if (selected.length > 100) {
-                    showAppAlert("每次最多导出 100 项专利，请分批导出。");
+                onClose={() => {
+                  patentCheckRunGeneration.current++;
+                  patentCheckInspection.cancel();
+                  setPatentCheckRequest(null);
+                  setPatentCheckRunToken(null);
+                  setPatentCheckInitialRunning(false);
+                  setPatentCheckStage(null);
+                }}
+                onLocate={(issue: InspectionIssue) => {
+                  const location = issue.locations[0];
+                  if (!location || !patentCheckRequest) return;
+                  const generation = ++patentCheckLocateGeneration.current;
+                  const request = patentCheckRequest;
+                  if (location.metadataField === "patent-name") {
+                    const summary = library.activePatents.find(
+                      (candidate) => candidate.patentId === request.patentId,
+                    );
+                    if (!summary) {
+                      showAppAlert("当前专利信息尚未加载完成，请稍后重试。");
+                      return;
+                    }
+                    setSettingsPatent(summary);
                     return;
                   }
-                  setLibraryPatentExport(selected);
+                  const session = patents.state.sessions.find(
+                    (candidate) => candidate.patentId === request.patentId,
+                  );
+                  const paneStale =
+                    request.pane !== "single" &&
+                    (workspaceLayout.mode !== "dual" ||
+                      targetForPane(workspaceLayout, request.pane)?.patentId !== request.patentId);
+                  if (paneStale) {
+                    showAppAlert("检查结果已过期，请重新打开专利后检查。");
+                    setPatentCheckRequest(null);
+                    return;
+                  }
+                  const switchToBook = () => {
+                    if (request.pane === "single") {
+                      patents.activateBook(request.patentId, location.bookKind);
+                    } else {
+                      selectTargetInPane(request.pane, {
+                        patentId: request.patentId,
+                        bookKind: location.bookKind,
+                      });
+                    }
+                  };
+                  if (!session) {
+                    showAppAlert("当前专利尚未加载完成，请稍后重试。");
+                    return;
+                  }
+                  if (location.targetId === null) {
+                    switchToBook();
+                    return;
+                  }
+                  const excerpt = issue.evidence[0]?.excerpt ?? null;
+                  void (async () => {
+                    const editor = await resolvePatentCheckEditor({
+                      commandBus,
+                      sessionId: session.sessionId,
+                      targetBookKind: location.bookKind,
+                      switchToBook,
+                    });
+                    if (generation !== patentCheckLocateGeneration.current) return;
+                    if (!editor) {
+                      if (isTextPatentBook(location.bookKind)) {
+                        showAppAlert("原文已变化，请重新检查。");
+                      }
+                      return;
+                    }
+                    const outcome = selectPatentIssueInEditor(editor, location, excerpt);
+                    if (
+                      outcome === "paragraph" &&
+                      location.startOffset !== undefined &&
+                      location.endOffset !== undefined
+                    ) {
+                      showAppAlert("未找到精确文字范围，已定位到相关段落。");
+                    } else if (outcome === "missing") {
+                      showAppAlert("未找到对应文字位置。");
+                      return;
+                    }
+                  })();
                 }}
-                onImportBundle={() => runSafely(importLibraryBundle())}
-                onExportDocx={(document) => runSafely(exportLibraryDocument(document, "docx"))}
-                onExportPdf={(document) => runSafely(exportLibraryDocument(document, "pdf"))}
-                onMoveToTrash={(document) => runSafely(moveLibraryDocumentToTrash(document))}
-                onMovePatentToTrash={(patent) => runSafely(moveLibraryPatentToTrash(patent))}
-                onMovePatentsToTrash={moveLibraryPatentsToTrash}
-                deletingPatents={batchTrashBusy}
-                patentLibraryViewMode={documents.settings.patentLibraryViewMode}
-                onPatentLibraryViewModeChange={async (patentLibraryViewMode) =>
-                  Boolean(await documents.updateAppSettings({ patentLibraryViewMode }))
+              />
+            ) : null}
+          </MotionPresence>
+          <AiCorrectionPanel
+            open={aiCorrectionOpen}
+            taskKey={`${activePatentSession?.patentId ?? "draft"}:${activeAiBookKind}`}
+            bookKind={activeAiBookKind}
+            hidden={aiCorrectionHidden}
+            status={aiCorrection.status}
+            issues={aiCorrection.issues}
+            error={aiCorrection.error}
+            selectionAvailable={aiCorrection.selectionAvailable}
+            modelConfigured={correctionModelReady}
+            connectionDisabled={!documents.settings.aiConnectionsEnabled}
+            resultScope={aiCorrection.resultScope}
+            checkedAt={aiCorrection.checkedAt}
+            checkedRevision={aiCorrection.checkedRevision}
+            contentChanged={aiCorrection.contentChanged}
+            modelName={aiCorrection.modelName}
+            phase={aiCorrection.phase}
+            reasoning={aiCorrection.reasoning}
+            reasoningTruncated={aiCorrection.reasoningTruncated}
+            resultLimitReached={aiCorrection.resultLimitReached}
+            discardedIssueCount={aiCorrection.discardedIssueCount}
+            reportedIssueCount={aiCorrection.reportedIssueCount}
+            progress={aiCorrection.progress}
+            onStart={(scope) => {
+              void aiCorrection.start(scope).catch((error: unknown) => {
+                showAppAlert(error instanceof Error ? error.message : "AI 纠错启动失败。");
+              });
+            }}
+            onRestart={aiCorrection.restart}
+            onCancel={() => void aiCorrection.cancel()}
+            onClose={() => setAiCorrectionOpen(false)}
+            onOpenSettings={() => openApplicationSettings("ai-models")}
+            onLocate={(issue) => {
+              void editorForCorrectionIssue(issue).then((editor) => {
+                if (!editor || !selectCorrectionAnchor(editor, issue)) {
+                  showAppAlert("原文已变化，请重新检查。");
                 }
-                patentFocusRequest={patentLibraryFocusRequest}
-                onPatentFocusHandled={(requestKey) => {
-                  setPatentLibraryFocusRequest((current) =>
-                    current?.requestKey === requestKey ? null : current,
+              });
+            }}
+            onAccept={(issue) => {
+              void applyAiCorrectionIssues([issue]).then((result) => {
+                if (result.skippedIssueIds.length > 0)
+                  showAppAlert(result.skippedReasons.join("\n"));
+              });
+            }}
+            onBatchAccept={async (issues) => {
+              if (!(await confirmAppAction(`确定接受选中的 ${issues.length} 项修改吗？`))) return;
+              void applyAiCorrectionIssues(issues).then((result) => {
+                if (result.skippedIssueIds.length > 0) {
+                  showAppAlert(
+                    `${result.skippedIssueIds.length} 项未应用。\n${result.skippedReasons.join("\n")}`,
+                  );
+                }
+              });
+            }}
+          />
+          <TextPolishPanel
+            onApplyResult={(result) => {
+              const editor = activeEditorId ? commandBus.getEditor(activeEditorId) : null;
+              if (
+                !editor ||
+                activeWorkspaceTarget?.kind !== "book" ||
+                activeWorkspaceTarget.bookKind !== result.anchor.bookKind
+              ) {
+                setTextPolishActionError("请切回原文档后采纳修改。");
+                return;
+              }
+              const applied = applyTextPolish(editor, result);
+              setTextPolishActionError(applied.ok ? null : applied.message);
+            }}
+            documentKey={activePatentSession?.patentId ?? "draft"}
+            open={textPolishOpen}
+            hidden={
+              library.view !== "editor" ||
+              embeddedEditorActive ||
+              !activeWorkspaceTarget ||
+              !activePatentSession
+            }
+            inputDraft={textPolish.inputDraft}
+            onInputDraftChange={textPolish.saveInputDraft}
+            history={textPolish.history}
+            onOpenHistory={textPolish.openHistory}
+            onRefreshHistory={textPolish.refreshHistory}
+            onManageHistory={textPolish.manageHistory}
+            maxUploadCharacters={documents.settings.aiCorrection.maxUploadCharacters}
+            onRecoverHistory={textPolish.recoverHistory}
+            historyRecoveryAvailable={textPolish.historyRecoveryAvailable}
+            historyLoading={textPolish.historyLoading}
+            storageError={textPolish.storageError}
+            status={textPolish.status}
+            selection={textPolish.selection}
+            result={textPolish.result}
+            error={textPolish.error ?? textPolishActionError}
+            modelConfigured={activeAiCorrectionProfile !== null}
+            phase={textPolish.phase}
+            summaryBatch={textPolish.summaryBatch}
+            reasoning={textPolish.reasoning}
+            reasoningByTurn={textPolish.reasoningByTurn}
+            reasoningTruncated={textPolish.reasoningTruncated}
+            conversationId={textPolish.conversationId}
+            messages={textPolish.messages}
+            source={textPolish.source}
+            model={textPolish.model}
+            configuredModelName={activeAiCorrectionProfile?.displayName}
+            configuredModel={
+              activeAiCorrectionProfile
+                ? {
+                    profileId: activeAiCorrectionProfile.profileId,
+                    providerId: activeAiCorrectionProfile.providerId,
+                    displayName: activeAiCorrectionProfile.displayName,
+                    baseUrl: activeAiCorrectionProfile.baseUrl,
+                    model: activeAiCorrectionProfile.model,
+                  }
+                : null
+            }
+            onChangeModel={textPolish.changeModel}
+            summary={textPolish.summary}
+            latestValidDraft={textPolish.latestValidDraft}
+            canRetry={textPolish.canRetry}
+            onStart={(requirement) => {
+              setTextPolishActionError(null);
+              void textPolish.start(requirement).catch((error: unknown) => {
+                setTextPolishActionError(
+                  error instanceof Error ? error.message : "小栈AI助手启动失败。",
+                );
+              });
+            }}
+            onCancel={() => {
+              setTextPolishActionError(null);
+              void textPolish.cancel().catch((error: unknown) => {
+                setTextPolishActionError(
+                  error instanceof Error ? error.message : "停止本轮失败，请重试。",
+                );
+              });
+            }}
+            onSend={async (instruction, referenceText) => {
+              setTextPolishActionError(null);
+              try {
+                return await textPolish.send(instruction, referenceText);
+              } catch (error: unknown) {
+                setTextPolishActionError(
+                  error instanceof Error ? error.message : "发送连续润色要求失败。",
+                );
+                return false;
+              }
+            }}
+            onRetry={async () => {
+              setTextPolishActionError(null);
+              try {
+                return await textPolish.retry();
+              } catch (error: unknown) {
+                setTextPolishActionError(
+                  error instanceof Error ? error.message : "重试连续润色失败。",
+                );
+                return false;
+              }
+            }}
+            onReset={async () => {
+              setTextPolishActionError(null);
+              try {
+                await textPolish.reset();
+              } catch (error: unknown) {
+                setTextPolishActionError(
+                  error instanceof Error ? error.message : "新建连续对话失败。",
+                );
+                throw error;
+              }
+            }}
+            onClose={() => {
+              setTextPolishOpen(false);
+              setTextPolishActionError(null);
+            }}
+            onOpenSettings={() => openApplicationSettings("ai-models")}
+            onCopyText={async (text) => {
+              const copyResult = await window.patentApi.clipboard.writeText(text);
+              return copyResult.ok;
+            }}
+          />
+          {patents.state.sessions.map((owner) => {
+            const physicsFormulaTarget = physicsFormulaTargetSessions[owner.sessionId];
+            const drawingFormulaEditor = drawingFormulaEditorSessions[owner.sessionId];
+            const drawingChemistryEditor = drawingChemistryEditorSessions[owner.sessionId];
+            const formulaDrawing = formulaDrawingSessions[owner.sessionId];
+            const drawingFormulaEditorOpen =
+              drawingFormulaEditorOpenSessions[owner.sessionId] ?? false;
+            const drawingChemistryEditorOpen =
+              drawingChemistryEditorOpenSessions[owner.sessionId] ?? false;
+            const setPhysicsFormulaTarget = (value: null) =>
+              setPhysicsFormulaTargetForSession(owner.sessionId, value);
+            const setDrawingFormulaEditorOpen = (value: boolean) =>
+              setDrawingFormulaEditorOpenForSession(owner.sessionId, value);
+            const setDrawingChemistryEditorOpen = (value: boolean) =>
+              setDrawingChemistryEditorOpenForSession(owner.sessionId, value);
+            return (
+              <EditorSessionScope key={owner.sessionId} sessionId={owner.sessionId}>
+                <div
+                  hidden={
+                    library.view !== "editor" || activePatentSession?.sessionId !== owner.sessionId
+                  }
+                  inert={activePatentSession?.sessionId !== owner.sessionId}
+                >
+                  <MotionPresence>
+                    {physicsFormulaTarget ? (
+                      <FormulaCollectionDialog
+                        titleId={`${owner.sessionId}-physics-formula-title`}
+                        title="物理公式"
+                        groups={PHYSICS_FORMULA_GROUPS}
+                        displayMode="modeless"
+                        positionKey={`${owner.sessionId}:physics-formula`}
+                        drawingsOnly={typeof physicsFormulaTarget !== "string"}
+                        onCancel={() => setPhysicsFormulaTarget(null)}
+                        onInsert={(latex) => {
+                          if (typeof physicsFormulaTarget !== "string") return;
+                          const targetEditorId =
+                            focusedPatentEditorId &&
+                            editorBelongsToSession(focusedPatentEditorId, owner.sessionId)
+                              ? focusedPatentEditorId
+                              : physicsFormulaTarget;
+                          const editor = commandBus.getEditor(targetEditorId);
+                          if (editor) {
+                            editor.chain().focus().insertBlockMath({ latex }).run();
+                            setPhysicsFormulaTarget(null);
+                          } else {
+                            showAppAlert("原文档已关闭，无法插入公式。");
+                            setPhysicsFormulaTarget(null);
+                          }
+                        }}
+                        onInsertToDrawings={(latex) => {
+                          const target = physicsFormulaTarget;
+                          setPhysicsFormulaTarget(null);
+                          void openFormulaDrawingInsert(
+                            { kind: "physics", latex },
+                            typeof target === "string" ? owner : target,
+                          );
+                        }}
+                        onReplaceToDrawings={(latex) => {
+                          const target = physicsFormulaTarget;
+                          setPhysicsFormulaTarget(null);
+                          void openFormulaDrawingInsert(
+                            { kind: "physics", latex, operation: "replace" },
+                            typeof target === "string" ? owner : target,
+                          );
+                        }}
+                      />
+                    ) : null}
+                  </MotionPresence>
+                  <MotionPresence>
+                    {drawingFormulaEditor ? (
+                      <FormulaDialog
+                        displayMode="modeless"
+                        positionKey={`${owner.sessionId}:drawing-formula`}
+                        open={drawingFormulaEditorOpen}
+                        initialLatex=""
+                        initialMode="block"
+                        allowModeChange={false}
+                        drawingsOnly
+                        onConfirm={() => undefined}
+                        onCancel={() => setDrawingFormulaEditorOpen(false)}
+                        onInsertToDrawings={(latex) => {
+                          const target = drawingFormulaEditor;
+                          setDrawingFormulaEditorOpen(false);
+                          void openFormulaDrawingInsert(
+                            { kind: target.kind, latex },
+                            target,
+                            "drawing-formula",
+                          );
+                        }}
+                        onReplaceToDrawings={(latex) => {
+                          const target = drawingFormulaEditor;
+                          setDrawingFormulaEditorOpen(false);
+                          void openFormulaDrawingInsert(
+                            { kind: target.kind, latex, operation: "replace" },
+                            target,
+                            "drawing-formula",
+                          );
+                        }}
+                      />
+                    ) : null}
+                  </MotionPresence>
+                  <MotionPresence>
+                    {drawingChemistryEditor ? (
+                      <ChemistryDialog
+                        displayMode="modeless"
+                        positionKey={`${owner.sessionId}:drawing-chemistry`}
+                        open={drawingChemistryEditorOpen}
+                        sessionId={drawingChemistryEditor.sessionId}
+                        request={
+                          drawingChemistryEditor.request ?? {
+                            type: "new",
+                            initialKind: drawingChemistryEditor.kind,
+                          }
+                        }
+                        drawingsOnly
+                        onConfirm={(draft) => {
+                          if (draft.kind === "structure")
+                            saveChemicalFigure(draft, drawingChemistryEditor);
+                        }}
+                        onCancel={() => setDrawingChemistryEditorOpen(false)}
+                        onInsertEquationToDrawings={(latex) => {
+                          const target = drawingChemistryEditor;
+                          setDrawingChemistryEditorOpen(false);
+                          void openFormulaDrawingInsert(
+                            { kind: "chemical-equation", latex },
+                            target,
+                            "drawing-chemistry",
+                          );
+                        }}
+                        onReplaceEquationToDrawings={(latex) => {
+                          const target = drawingChemistryEditor;
+                          setDrawingChemistryEditorOpen(false);
+                          void openFormulaDrawingInsert(
+                            { kind: "chemical-equation", latex, operation: "replace" },
+                            target,
+                            "drawing-chemistry",
+                          );
+                        }}
+                        onReplaceStructureToDrawings={(drawing) => {
+                          const target = drawingChemistryEditor;
+                          setDrawingChemistryEditorOpen(false);
+                          void openFormulaDrawingInsert(
+                            {
+                              kind: "chemical-structure",
+                              ...drawing,
+                              operation: "replace",
+                            },
+                            target,
+                            "drawing-chemistry",
+                          );
+                        }}
+                        onInsertStructureToDrawings={(drawing) => {
+                          const target = drawingChemistryEditor;
+                          setDrawingChemistryEditorOpen(false);
+                          void openFormulaDrawingInsert(
+                            {
+                              kind: "chemical-structure",
+                              ...drawing,
+                            },
+                            target,
+                            "drawing-chemistry",
+                          );
+                        }}
+                      />
+                    ) : null}
+                  </MotionPresence>
+                  <MotionPresence>
+                    {formulaDrawing ? (
+                      <FormulaFigureInsertDialog
+                        mode={formulaDrawing.request.operation === "replace" ? "replace" : "insert"}
+                        sessionId={formulaDrawing.sessionId}
+                        figureOptions={(
+                          patents.state.sessions.find(
+                            (session) => session.patentId === formulaDrawing.patentId,
+                          )?.patent.figures ?? []
+                        ).map((figure, index) => ({
+                          ...figure,
+                          label: `图${index + 1}`,
+                        }))}
+                        contentKind={formulaDrawing.request.kind}
+                        previewUrl={formulaDrawing.previewUrl}
+                        onReplacementPreview={(widthMm) =>
+                          renderFormulaDrawingReplacement(
+                            formulaDrawing.sessionId,
+                            formulaDrawing.request,
+                            widthMm,
+                          )
+                        }
+                        previewWidthMm={(target) => {
+                          const session = patents.state.sessions.find(
+                            (candidate) => candidate.patentId === formulaDrawing.patentId,
+                          );
+                          return session
+                            ? formulaDrawingFigureWidthMm(
+                                session.patent,
+                                formulaDrawing.request,
+                                formulaDrawing,
+                                target.kind === "replace" ? target.figureId : undefined,
+                              )
+                            : formulaDrawingRequestedWidthMm(formulaDrawing.widthPx);
+                        }}
+                        onConfirm={(target, rendered) =>
+                          insertFormulaDrawing(target, rendered, formulaDrawing)
+                        }
+                        onCancel={() => closeFormulaDrawingInsert(true, formulaDrawing)}
+                      />
+                    ) : null}
+                  </MotionPresence>
+                </div>
+              </EditorSessionScope>
+            );
+          })}
+          <MotionPresence>
+            {patentExport ? (
+              <PatentExportDialog
+                key={patentExport.requestId}
+                format={patentExport.format}
+                bookKind={patentExport.bookKind}
+                suggestedName={patentExport.suggestedName}
+                onExport={(format, mode, suggestedName) =>
+                  runSafely(confirmPatentExport(format, mode, suggestedName))
+                }
+                onCancel={() => setPatentExport(null)}
+              />
+            ) : null}
+          </MotionPresence>
+          <MotionPresence>
+            {patentFolder?.patentType === "design" ? (
+              <DesignPatentFolder
+                patent={patentFolder}
+                busy={patentFolderBusy}
+                onNavigate={(step) => runSafely(openDesignFolderStep(step))}
+                onClose={() => {
+                  if (!patentFolderOperation.current) setPatentFolder(null);
+                }}
+              />
+            ) : patentFolder ? (
+              <PatentFolderDialog
+                patent={patentFolder}
+                busy={patentFolderBusy}
+                exportNotice={patentFolderExportNotice}
+                onOpen={(entry) => runSafely(openFolderEntry(entry))}
+                onExport={(items) => runSafely(exportFolderEntries(items))}
+                onCancel={() => {
+                  if (!patentFolderOperation.current) setPatentFolder(null);
+                }}
+              />
+            ) : null}
+          </MotionPresence>
+          <MotionPresence>
+            {libraryPatentExport ? (
+              <LibraryPatentExportDialog
+                count={libraryPatentExport.length}
+                onExport={(format) => runSafely(confirmLibraryPatentExport(format))}
+                onCancel={() => setLibraryPatentExport(null)}
+              />
+            ) : null}
+          </MotionPresence>
+          <MotionPresence>
+            {libraryPickerRequest ? (
+              <div
+                data-dual-switcher-trigger={
+                  libraryPickerRequest.origin === "header-switcher"
+                    ? libraryPickerRequest.pane
+                    : undefined
+                }
+              >
+                <PatentLibraryPickerDialog
+                  sessions={patents.state.sessions}
+                  onOpenPatent={patents.openPatent}
+                  onSelectPatent={(patentId) => {
+                    if (libraryPickerRequest.origin === "header-switcher") {
+                      setPaneSwitcherPatentRequest({ pane: libraryPickerRequest.pane, patentId });
+                    } else {
+                      selectPickerPatent(libraryPickerRequest.pane, patentId);
+                    }
+                    setLibraryPickerRequest(null);
+                  }}
+                  onCancel={() => setLibraryPickerRequest(null)}
+                />
+              </div>
+            ) : null}
+          </MotionPresence>
+          <MotionPresence>
+            {library.view === "library" &&
+            library.legacyDrafts.length > 0 &&
+            !library.legacyMigrationDismissed ? (
+              <LegacyMigrationDialog
+                drafts={library.legacyDrafts}
+                onImport={importLegacyDraft}
+                onLater={library.dismissLegacyMigration}
+              />
+            ) : null}
+          </MotionPresence>
+          <MotionPresence>
+            {appError ? <ErrorDialog error={appError} onClose={() => setAppError(null)} /> : null}
+          </MotionPresence>
+          <MotionPresence>
+            {operationFeedback ? (
+              <OperationFeedbackOverlay
+                feedback={operationFeedback}
+                onClose={() => setOperationFeedback(null)}
+              />
+            ) : null}
+            {docxImportPreview ? (
+              <DocxImportDialog
+                preview={docxImportPreview}
+                busy={docxImportBusy}
+                onUpdate={updateDocxImport}
+                onCancel={cancelDocxImport}
+                onCommit={commitDocxImport}
+              />
+            ) : null}
+          </MotionPresence>
+          <MotionPresence>
+            {createPatentOpen ? (
+              <CreatePatentDialog
+                busy={createPatentBusy}
+                onCreate={(request) => runSafely(createNewPatent(request))}
+                onCancel={() => setCreatePatentOpen(false)}
+              />
+            ) : null}
+          </MotionPresence>
+          <MotionPresence>
+            {settingsPatent ? (
+              <PatentSettingsDialog
+                busy={settingsBusy}
+                name={settingsPatent.name}
+                customer={settingsPatent.customer}
+                patentType={settingsPatent.patentType}
+                onSave={(request) => runSafely(savePatentSettings(request))}
+                onCancel={() => setSettingsPatent(null)}
+              />
+            ) : null}
+          </MotionPresence>
+          <MotionPresence>
+            {recoveryCenter ? (
+              <RecoveryCenter
+                {...recoveryCenter}
+                report={startupRecoveryReport}
+                onClose={() => setRecoveryCenter(null)}
+                onImportFile={() => runSafely(importPatdoc())}
+                onRestored={async () => {
+                  const refreshed = await library.refreshActive();
+                  if (!refreshed) throw new Error("恢复副本已创建，请刷新专利库后查看。");
+                }}
+              />
+            ) : null}
+          </MotionPresence>
+          <ApplicationSettingsDialog
+            open={applicationSettingsOpen}
+            closeGuardRegistrar={applicationPersistence}
+            onClose={closeApplicationSettings}
+            workspaceProps={{
+              preferences: documents.settings,
+              onSavePreferences: async (patch) => Boolean(await documents.updateAppSettings(patch)),
+              initialRoute: applicationSettingsInitialRoute,
+              prepareCurrentPatentTemplate: async () => {
+                const prepared = await patents.prepareActivePatentExport();
+                return prepared
+                  ? {
+                      patentId: prepared.patentId,
+                      expectedRevision: prepared.expectedRevision,
+                    }
+                  : null;
+              },
+              pageMarginContext: {
+                hasEditableDocument: hasEditablePageForMargins,
+                pageWidthMm: activePageForMargins?.widthMm ?? 210,
+                pageHeightMm: activePageForMargins?.heightMm ?? 297,
+                onSaved: handlePageMarginsSaved,
+                validateChange: validateTablePageMargins,
+              },
+              shortcutSettings: documents.settings.shortcuts,
+              customDualViewPresets: documents.settings.customDualViewPresets,
+              referenceMarkLocatorEnabled: documents.settings.referenceMarkLocatorEnabled,
+              onReferenceMarkLocatorEnabledChange: async (enabled) => {
+                const saved = Boolean(
+                  await documents.updateAppSettings({ referenceMarkLocatorEnabled: enabled }),
+                );
+                if (saved && !enabled) {
+                  setActiveReferenceMarksByPatent({});
+                  setRecentReferenceMarksByPatent({});
+                }
+                return saved;
+              },
+              onSaveShortcutSettings: async (shortcuts) =>
+                Boolean(await documents.updateAppSettings({ shortcuts })),
+              onOpenCustomDualView: () => setCustomDualViewOpen(true),
+              onOpenInventionContentSettings: () => setInventionContentSettingsOpen(true),
+              onAiCorrectionSettingsChanged: () => {
+                void documents.refreshSettings();
+              },
+              onBackupRestored: library.refreshActive,
+              prepareSnapshot: patents.preparePatentSnapshot,
+              onSnapshotRestored: async (documentId) => {
+                const refreshed = await library.refreshActive();
+                if (!refreshed) throw new Error("专利库刷新失败，请重试读取专利库。");
+                patentLibraryFocusRequestKeyRef.current += 1;
+                setPatentLibraryFocusRequest({
+                  patentId: documentId,
+                  requestKey: patentLibraryFocusRequestKeyRef.current,
+                });
+                library.setView("library");
+              },
+            }}
+          />
+          <MotionPresence>
+            {startupRecoveryReport && !applicationSettingsOpen ? (
+              isSuccessfulDataImportRecovery(startupRecoveryReport) ? (
+                <section role="status" aria-label="完整数据迁移完成">
+                  <h2>完整数据迁移已完成</h2>
+                  <p>完整专利库和可移植设置已恢复。</p>
+                  <p>启动后的二次完整性验证通过，现在可以继续使用专利库。</p>
+                  <p>
+                    {isNetworkAiAvailable()
+                      ? "备份位置和 AI 密钥等本机设置需要在这台电脑重新配置。"
+                      : "备份位置等本机设置需要在这台电脑重新配置。"}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStartupRecoveryReport(null);
+                      openApplicationSettings("data-safety");
+                    }}
+                  >
+                    设置数据安全
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStartupRecoveryReport(null);
+                      dismissDataSafetyGuide();
+                      try {
+                        window.localStorage.setItem(POST_IMPORT_REMINDER_KEY, "pending");
+                        window.sessionStorage.setItem(POST_IMPORT_REMINDER_DEFERRED_KEY, "true");
+                      } catch {
+                        // Keep the current notice dismissible even if storage is unavailable.
+                      }
+                    }}
+                  >
+                    稍后设置
+                  </button>
+                </section>
+              ) : startupRecoveryReport.dataImportRecovery === "manual-safe-recovery" ? (
+                <section
+                  className="manual-recovery-notice"
+                  role="alert"
+                  aria-label="完整数据迁移需要人工恢复"
+                >
+                  <h2>完整数据迁移需要人工恢复</h2>
+                  <p>任务编号：当前启动恢复任务</p>
+                  <p>发生阶段：启动后的安全恢复检查</p>
+                  <p>不要删除迁移候选目录，也不要自行移动其中的文件。</p>
+                  <p>请从已有 PATDOC 备份恢复到独立的新库；原文档库和迁移候选目录都会保留。</p>
+                  <div className="manual-recovery-notice__actions">
+                    <button
+                      type="button"
+                      className="primary-button"
+                      onClick={() => setRecoveryCenter({ initialTab: "backups" })}
+                    >
+                      从备份恢复
+                    </button>
+                    <button type="button" onClick={() => openApplicationSettings("data-safety")}>
+                      查看数据安全
+                    </button>
+                  </div>
+                </section>
+              ) : (
+                <StartupRecoveryNotice
+                  report={startupRecoveryReport}
+                  onDismiss={() => setStartupRecoveryReport(null)}
+                  onOpenDataSafety={() => openApplicationSettings("data-safety")}
+                  onOpenSnapshots={() => setRecoveryCenter({ initialTab: "snapshots" })}
+                  onOpenBackups={() => setRecoveryCenter({ initialTab: "backups" })}
+                />
+              )
+            ) : null}
+          </MotionPresence>
+          <MotionPresence>
+            {postImportReminder && !startupRecoveryReport && !applicationSettingsOpen ? (
+              <section
+                role="status"
+                aria-label="完整迁移数据安全提示"
+                className="data-safety-guide"
+              >
+                <h2 className="data-safety-guide__title">建议完成这台电脑的数据安全设置</h2>
+                <p className="data-safety-guide__message">
+                  完整数据已经恢复；备份位置和 AI 密钥仍需要在本机重新配置。
+                </p>
+                <div className="data-safety-guide__actions">
+                  <button
+                    type="button"
+                    className="primary-button"
+                    onClick={() => {
+                      setPostImportReminder(false);
+                      clearPostImportReminder();
+                      dismissDataSafetyGuide();
+                      openApplicationSettings("data-safety");
+                    }}
+                  >
+                    设置数据安全
+                  </button>
+                  <button
+                    type="button"
+                    className="data-safety-guide__secondary"
+                    onClick={() => {
+                      setPostImportReminder(false);
+                      clearPostImportReminder();
+                      dismissDataSafetyGuide();
+                    }}
+                  >
+                    知道了
+                  </button>
+                </div>
+              </section>
+            ) : null}
+          </MotionPresence>
+          <MotionPresence>
+            {dataSafetyGuideVisible ? (
+              <DataSafetyGuide
+                backupEnabled={documents.settings.backup.enabled}
+                snapshotEnabled={documents.settings.snapshot.enabled}
+                onDismiss={dismissDataSafetyGuide}
+                onOpenSettings={() => {
+                  dismissDataSafetyGuide();
+                  openApplicationSettings(
+                    documents.settings.backup.enabled ? "snapshot-settings" : "data-safety",
                   );
                 }}
               />
             ) : null}
-            <div
-              className="persistent-editor-workspace"
-              hidden={library.view === "library" && !isToolTutorial}
-            >
-            {patentsAvailable ? (
-              <PatentBookViewportProvider store={patentBookViewportStore}>
-                {patents.state.sessions
-                  .filter((session) => session.patent.patentType === "design")
-                  .map((session) => {
-                    const visible = activePatentSession?.sessionId === session.sessionId;
-                    return (
-                      <div
-                        key={session.sessionId}
-                        className="design-workbench-stage"
-                        hidden={!visible}
-                        style={{ minHeight: 0, overflow: "hidden" }}
-                      >
-                        <DesignPatentWorkbench
-                          session={session}
-                          defaultExportFormat={documents.settings.designBriefExportFormat}
-
-                          briefZoomPercent={documents.settings.zoomPercent}
-                          onUpdate={(design, assets) =>
-                            patents.updateDesignPatent(session.patentId, design, assets)
-                          }
-                          onAssignView={(viewId, kind) =>
-                            patents.assignDesignPatentView(session.patentId, viewId, kind)
-                          }
-                          onRemoveView={(viewId) =>
-                            patents.removeDesignBoardView(session.patentId, viewId)
-                          }
-                          onSwitchImageMode={(mode) =>
-                            patents.switchDesignImageMode(session.patentId, mode)
-                          }
-                          onResizeSixViews={(request) =>
-                            patents.resizeDesignBoardViews(
-                              session.patentId,
-                              session.localRevision,
-                              request,
-                            )
-                          }
-                          boardHistory={{
-                            ...patents.designBoardHistory(session.patentId),
-                            step: (redo) => patents.stepDesignBoardHistory(session.patentId, redo),
-                          }}
-                          onPrepareExport={(revision, signal) =>
-                            patents.prepareDesignPatentExport(session.patentId, revision, signal)
-                          }
-                          onExportCommitted={(patent, savedAt) =>
-                            patents.adoptDesignPatentExport(session.patentId, patent, savedAt)
-                          }
-                          renderCorrection={(options) => (
-                            <KlecksCorrectionWorkspace
-                              session={session}
-                              autoTrimDefaults={documents.settings.designAutoTrimDefaults}
-                              active={visible && library.view !== "library"}
-                              {...options}
-                            />
-                          )}
-                        />
-                      </div>
-                    );
-                  })}
-                {activePatentSession?.patent.patentType === "design" ? null : patents.activeSession && workspaceLayout.mode === "dual" ? (
-                  <DualDocumentWorkspace
-                    left={paneView("left")}
-                    right={paneView("right")}
-                    activePane={workspaceLayout.activePane}
-                    initialRailSpace={windowLayout.fit?.initialRailSpace ?? "constrained"}
-                    toolIdsByPane={
-                      findSession?.scope === "left"
-                        ? { left: ["find-replace"] }
-                        : findSession?.scope === "right"
-                          ? { right: ["find-replace"] }
-                          : {}
-                    }
-                    switchers={{
-                      left: renderPaneSwitcher("left"),
-                      right: renderPaneSwitcher("right"),
-                    }}
-                    hasNonEmptyTextSelection={(editorId) =>
-                      commandBus.hasNonEmptyTextSelection(editorId)
-                    }
-                    onPreserveSelectionPointer={preservePatentSelectionForPointer}
-                    onRestoreRetainedSelection={(editorId) => commandBus.focus(editorId)}
-                    onActivatePane={activatePane}
-                    onClosePane={closePane}
-                    onOpenPicker={openPickerInPane}
-                    onOpenSinglePane={openPaneAsSingle}
-                    onSwap={() => {
-                      retainSelectionsForLayoutChange();
-                      setWorkspaceLayout((current) => swapWorkspacePanes(current));
-                    }}
-                  />
-                ) : patents.activeSession ? (
-                  <PatentFunctionRailScope
-                    scopeKey="single"
-                    externalToolIds={visibleFindSession?.scope === "single" ? ["find-replace"] : []}
-                  >
-                    {patents.state.sessions.map((session) => {
-                      const active = library.view === "editor" && session.patentId === patents.activeSession?.patentId;
-                      return (
-                        <Fragment key={session.patentId}>
-                          {active && session.activeAuxiliaryDocumentId
-                            ? renderAuxiliaryDocument(session, session.activeAuxiliaryDocumentId)
-                            : null}
-                          <PersistentBookWorkspace
-                            session={session}
-                            active={active && session.activeAuxiliaryDocumentId === null}
-                            renderBook={(bookSession) => renderPatentBook(bookSession)}
-                          />
-                        </Fragment>
-                      );
-                    })}
-                  </PatentFunctionRailScope>
-                ) : (
-                  <main
-                    className="editor-workspace patent-editor-workspace"
-                    aria-label="专利编辑区"
-                  >
-                    <p>{isToolTutorial ? "正在准备教学示例…" : "请从专利库打开或新建一个专利。"}</p>
-                  </main>
-                )}
-                <SpatialPresence>
-                  {contentSearchOrigin &&
-                  activeWorkspaceTarget?.patentId === contentSearchOrigin ? (
-                    <fieldset className="content-search-return">
-                      <legend className="screen-reader-only">正文搜索导航</legend>
-                      <button type="button" onClick={() => library.setView("library")}>
-                        返回搜索结果
-                      </button>
-                      <button
-                        type="button"
-                        className="content-search-return__close"
-                        aria-label="关闭搜索并取消高亮"
-                        title="关闭搜索并取消高亮"
-                        onClick={() => {
-                          setContentSearchNavigation(null);
-                          setContentSearchOrigin(null);
-                          setFindSession(null);
-                          setFindQuery("");
-                          const editor = activeEditorId
-                            ? commandBus.getEditor(activeEditorId)
-                            : null;
-                          if (editor) editor.commands.setTextSelection(editor.state.selection.to);
-                          requestAnimationFrame(() => window.getSelection()?.removeAllRanges());
-                          if (patentLibraryNavigationRef.current) {
-                            patentLibraryNavigationRef.current = {
-                              ...patentLibraryNavigationRef.current,
-                              query: "",
-                              searchContent: false,
-                              selectedResultKey: null,
-                              contentSearchSnapshot: null,
-                            };
-                          }
-                        }}
-                      >
-                        ×
-                      </button>
-                    </fieldset>
-                  ) : null}
-                </SpatialPresence>
-              </PatentBookViewportProvider>
-            ) : (
-              <EditorWorkspace
-                sessions={documents.state.sessions}
-                activeSessionId={activeSessionId}
-                commandBus={commandBus}
-                onModelChange={documents.updateDocumentModel}
-                onTextCounts={documents.updateTextCounts}
-                zoomPercent={zoomPercent}
+          </MotionPresence>
+          <MotionPresence>
+            {pageMarginOpen ? (
+              <PageMarginDialog
+                open
+                onClose={() => setPageMarginOpen(false)}
+                onSaved={handlePageMarginsSaved}
+                validateChange={validateTablePageMargins}
+                pageWidthMm={activePageForMargins?.widthMm ?? 210}
+                pageHeightMm={activePageForMargins?.heightMm ?? 297}
+                hasEditableDocument={hasEditablePageForMargins}
               />
-            )}
-            </div>
-          </div>
-        </AnimatedMainView>
-        {!embeddedEditorActive || workspaceLayout.mode === "dual" ? (
-          <StatusBar
-            libraryPatents={
-              library.view === "library" && patentsAvailable ? library.activePatents : undefined
-            }
-            session={documents.activeSession}
-            patentSession={patentsAvailable ? activePatentSession : null}
-            patentTextCounts={
-              patentsAvailable && activeWorkspaceTarget ? activePatentTextCounts : undefined
-            }
-            zoomPercent={effectiveZoomPercent}
-            zoomMode={columnsActive ? "fit-width" : "absolute"}
-            maxZoomPercent={activeZoomLimit}
-            onZoomIn={() => handleZoom(10)}
-            onZoomOut={() => handleZoom(-10)}
-            onZoomReset={resetZoom}
+            ) : null}
+          </MotionPresence>
+          <MotionPresence>
+            {customDualViewOpen ? (
+              <CustomDualViewDialog
+                open
+                presets={documents.settings.customDualViewPresets}
+                shortcuts={documents.settings.shortcuts}
+                onClose={() => setCustomDualViewOpen(false)}
+                onSave={async (customDualViewPresets, shortcuts) =>
+                  Boolean(await documents.updateAppSettings({ customDualViewPresets, shortcuts }))
+                }
+              />
+            ) : null}
+          </MotionPresence>
+          <MotionPresence>
+            {inventionContentSettingsOpen ? (
+              <InventionContentSettingsDialog
+                value={documents.settings.inventionContentPrefix}
+                onClose={() => setInventionContentSettingsOpen(false)}
+                onSave={async (inventionContentPrefix) =>
+                  Boolean(await documents.updateAppSettings({ inventionContentPrefix }))
+                }
+              />
+            ) : null}
+          </MotionPresence>
+          <CustomDualViewShortcutBindings
+            presets={documents.settings.customDualViewPresets}
+            onSelect={(index) => void selectCustomDualViewPreset(index)}
           />
-        ) : null}
-        <MotionPresence>
-          {trashOpen && library.view === "library" ? (
-            <TrashDialog
-              documents={library.trashDocuments}
-              patents={library.trashPatents}
-              loading={library.trashLoading}
-              error={library.trashError}
-              onRetry={() => runSafely(library.refreshTrash())}
-              onClose={() => setTrashOpen(false)}
-              onRestoreDocument={library.restoreDocument}
-              onRestorePatent={library.restorePatent}
-              onDeleteDocument={library.permanentlyDeleteDocument}
-              onDeletePatent={library.permanentlyDeletePatent}
-            />
-          ) : null}
-        </MotionPresence>
-        <MotionPresence>
-          {documents.pendingCloseSession ? (
-            <CloseDecisionDialog
-              documentTitle={documents.pendingCloseSession.model.title}
-              onSave={() => runSafely(documents.savePendingClose())}
-              onDiscard={documents.discardPendingClose}
-              onCancel={documents.cancelPendingClose}
-            />
-          ) : null}
-        </MotionPresence>
-        <MotionPresence>
-          {printCenterRequest ? (
-            <PrintCenter
-              sessionId={printCenterRequest.sessionId}
-              sessionTargetId={printCenterRequest.sessionTargetId}
-              document={printCenterRequest.document}
-              {...(printCenterRequest.documents ? { documents: printCenterRequest.documents } : {})}
-              {...(printCenterRequest.figureLabels
-                ? { figureLabels: printCenterRequest.figureLabels }
-                : {})}
-              {...(printCenterRequest.combinedSuggestedName
-                ? { combinedSuggestedName: printCenterRequest.combinedSuggestedName }
-                : {})}
-              suggestedName={printCenterRequest.suggestedName}
-              preferences={documents.settings.printPreferences}
-              structureIssues={
-                activePatentSession?.activeBookKind === "claims" ||
-                activePatentSession?.activeBookKind === "description"
-                  ? activePatentStructureIssues.filter(
-                      (issue) => issue.bookKind === activePatentSession.activeBookKind,
-                    )
-                  : []
-              }
-              onClose={() => setPrintCenterRequest(null)}
-              onExportReport={(report) => {
-                setPrintCenterRequest(null);
-                setExportReport(report);
-              }}
-              onError={showError}
-            />
-          ) : null}
-        </MotionPresence>
-        <MotionPresence>
-          {exportReport ? (
-            <ExportReportDialog report={exportReport} onClose={() => setExportReport(null)} />
-          ) : null}
-        </MotionPresence>
-        <MotionPresence>
-          {fileOperationMessage ? <FileOperationStatus message={fileOperationMessage} /> : null}
-        </MotionPresence>
-        <MotionPresence>{importNotice.dialog}</MotionPresence>
-        <MotionPresence kind="panel">
-          {patentCheckRequest && patentCheckSession ? (
-            <PatentCheckPanel
-              phase={patentCheckPhase}
-              report={patentCheckReport}
-              stale={patentCheckStale}
-              patentName={patentCheckSession.patent.name ?? "未命名专利"}
-              refreshing={
-                patentCheckRunToken !== null &&
-                patentCheckPhase === "result" &&
-                patentCheckInspection.running
-              }
-              onRun={() => runPatentCheck(true)}
-              onRecheck={() => runPatentCheck(false)}
-              onCancel={() => {
-                patentCheckRunGeneration.current++;
-                patentCheckInspection.cancel();
-                setPatentCheckInitialRunning(false);
-              }}
-              onClose={() => {
-                patentCheckRunGeneration.current++;
-                patentCheckInspection.cancel();
-                setPatentCheckRequest(null);
-                setPatentCheckRunToken(null);
-                setPatentCheckInitialRunning(false);
-              }}
-              onLocate={(issue: InspectionIssue) => {
-                const location = issue.locations[0];
-                if (!location || !patentCheckRequest) return;
-                const generation = ++patentCheckLocateGeneration.current;
-                const request = patentCheckRequest;
-                if (location.metadataField === "patent-name") {
-                  const summary = library.activePatents.find(
-                    (candidate) => candidate.patentId === request.patentId,
-                  );
-                  if (!summary) {
-                    showAppAlert("当前专利信息尚未加载完成，请稍后重试。");
-                    return;
-                  }
-                  setSettingsPatent(summary);
-                  return;
-                }
-                const session = patents.state.sessions.find(
-                  (candidate) => candidate.patentId === request.patentId,
-                );
-                const paneStale =
-                  request.pane !== "single" &&
-                  (workspaceLayout.mode !== "dual" ||
-                    targetForPane(workspaceLayout, request.pane)?.patentId !== request.patentId);
-                if (paneStale) {
-                  showAppAlert("检查结果已过期，请重新打开专利后检查。");
-                  setPatentCheckRequest(null);
-                  return;
-                }
-                const switchToBook = () => {
-                  if (request.pane === "single") {
-                    patents.activateBook(request.patentId, location.bookKind);
-                  } else {
-                    selectTargetInPane(request.pane, {
-                      patentId: request.patentId,
-                      bookKind: location.bookKind,
-                    });
-                  }
-                };
-                if (!session) {
-                  showAppAlert("当前专利尚未加载完成，请稍后重试。");
-                  return;
-                }
-                if (location.targetId === null) {
-                  switchToBook();
-                  return;
-                }
-                const excerpt = issue.evidence[0]?.excerpt ?? null;
-                void (async () => {
-                  const editor = await resolvePatentCheckEditor({
-                    commandBus,
-                    sessionId: session.sessionId,
-                    targetBookKind: location.bookKind,
-                    switchToBook,
-                  });
-                  if (generation !== patentCheckLocateGeneration.current) return;
-                  if (!editor) {
-                    if (isTextPatentBook(location.bookKind)) {
-                      showAppAlert("原文已变化，请重新检查。");
-                    }
-                    return;
-                  }
-                  const outcome = selectPatentIssueInEditor(editor, location, excerpt);
-                  if (
-                    outcome === "paragraph" &&
-                    location.startOffset !== undefined &&
-                    location.endOffset !== undefined
-                  ) {
-                    showAppAlert("未找到精确文字范围，已定位到相关段落。");
-                  } else if (outcome === "missing") {
-                    showAppAlert("未找到对应文字位置。");
-                    return;
-                  }
-                })();
-              }}
-            />
-          ) : null}
-        </MotionPresence>
-        <AiCorrectionPanel
-          open={aiCorrectionOpen}
-          taskKey={`${activePatentSession?.patentId ?? "draft"}:${activeAiBookKind}`}
-          bookKind={activeAiBookKind}
-          hidden={aiCorrectionHidden}
-          status={aiCorrection.status}
-          issues={aiCorrection.issues}
-          error={aiCorrection.error}
-          selectionAvailable={aiCorrection.selectionAvailable}
-          modelConfigured={correctionModelReady}
-          connectionDisabled={!documents.settings.aiConnectionsEnabled}
-          resultScope={aiCorrection.resultScope}
-          checkedAt={aiCorrection.checkedAt}
-          checkedRevision={aiCorrection.checkedRevision}
-          contentChanged={aiCorrection.contentChanged}
-          modelName={aiCorrection.modelName}
-          phase={aiCorrection.phase}
-          reasoning={aiCorrection.reasoning}
-          reasoningTruncated={aiCorrection.reasoningTruncated}
-          resultLimitReached={aiCorrection.resultLimitReached}
-          discardedIssueCount={aiCorrection.discardedIssueCount}
-          reportedIssueCount={aiCorrection.reportedIssueCount}
-          progress={aiCorrection.progress}
-          onStart={(scope) => {
-            void aiCorrection.start(scope).catch((error: unknown) => {
-              showAppAlert(error instanceof Error ? error.message : "AI 纠错启动失败。");
-            });
-          }}
-          onRestart={aiCorrection.restart}
-          onCancel={() => void aiCorrection.cancel()}
-          onClose={() => setAiCorrectionOpen(false)}
-          onOpenSettings={() => openApplicationSettings("ai-models")}
-          onLocate={(issue) => {
-            void editorForCorrectionIssue(issue).then((editor) => {
-              if (!editor || !selectCorrectionAnchor(editor, issue)) {
-                showAppAlert("原文已变化，请重新检查。");
-              }
-            });
-          }}
-          onAccept={(issue) => {
-            void applyAiCorrectionIssues([issue]).then((result) => {
-              if (result.skippedIssueIds.length > 0) showAppAlert(result.skippedReasons.join("\n"));
-            });
-          }}
-          onBatchAccept={async (issues) => {
-            if (!(await confirmAppAction(`确定接受选中的 ${issues.length} 项修改吗？`))) return;
-            void applyAiCorrectionIssues(issues).then((result) => {
-              if (result.skippedIssueIds.length > 0) {
-                showAppAlert(
-                  `${result.skippedIssueIds.length} 项未应用。\n${result.skippedReasons.join("\n")}`,
-                );
-              }
-            });
-          }}
-        />
-        <TextPolishPanel
-          onApplyResult={(result) => {
-            const editor = activeEditorId ? commandBus.getEditor(activeEditorId) : null;
-            if (
-              !editor ||
-              activeWorkspaceTarget?.kind !== "book" ||
-              activeWorkspaceTarget.bookKind !== result.anchor.bookKind
-            ) {
-              setTextPolishActionError("请切回原文档后采纳修改。");
-              return;
-            }
-            const applied = applyTextPolish(editor, result);
-            setTextPolishActionError(applied.ok ? null : applied.message);
-          }}
-          documentKey={activePatentSession?.patentId ?? "draft"}
-          open={textPolishOpen}
-          hidden={
-            library.view !== "editor" ||
-            embeddedEditorActive ||
-            !activeWorkspaceTarget ||
-            !activePatentSession
-          }
-          inputDraft={textPolish.inputDraft}
-          onInputDraftChange={textPolish.saveInputDraft}
-          history={textPolish.history}
-          onOpenHistory={textPolish.openHistory}
-          onRefreshHistory={textPolish.refreshHistory}
-          onManageHistory={textPolish.manageHistory}
-          maxUploadCharacters={documents.settings.aiCorrection.maxUploadCharacters}
-          onRecoverHistory={textPolish.recoverHistory}
-          historyRecoveryAvailable={textPolish.historyRecoveryAvailable}
-          historyLoading={textPolish.historyLoading}
-          storageError={textPolish.storageError}
-          status={textPolish.status}
-          selection={textPolish.selection}
-          result={textPolish.result}
-          error={textPolish.error ?? textPolishActionError}
-          modelConfigured={activeAiCorrectionProfile !== null}
-          phase={textPolish.phase}
-          summaryBatch={textPolish.summaryBatch}
-          reasoning={textPolish.reasoning}
-          reasoningByTurn={textPolish.reasoningByTurn}
-          reasoningTruncated={textPolish.reasoningTruncated}
-          conversationId={textPolish.conversationId}
-          messages={textPolish.messages}
-          source={textPolish.source}
-          model={textPolish.model}
-          configuredModelName={activeAiCorrectionProfile?.displayName}
-          configuredModel={
-            activeAiCorrectionProfile
-              ? {
-                  profileId: activeAiCorrectionProfile.profileId,
-                  providerId: activeAiCorrectionProfile.providerId,
-                  displayName: activeAiCorrectionProfile.displayName,
-                  baseUrl: activeAiCorrectionProfile.baseUrl,
-                  model: activeAiCorrectionProfile.model,
-                }
-              : null
-          }
-          onChangeModel={textPolish.changeModel}
-          summary={textPolish.summary}
-          latestValidDraft={textPolish.latestValidDraft}
-          canRetry={textPolish.canRetry}
-          onStart={(requirement) => {
-            setTextPolishActionError(null);
-            void textPolish.start(requirement).catch((error: unknown) => {
-              setTextPolishActionError(
-                error instanceof Error ? error.message : "小栈AI助手启动失败。",
-              );
-            });
-          }}
-          onCancel={() => {
-            setTextPolishActionError(null);
-            void textPolish.cancel().catch((error: unknown) => {
-              setTextPolishActionError(
-                error instanceof Error ? error.message : "停止本轮失败，请重试。",
-              );
-            });
-          }}
-          onSend={async (instruction, referenceText) => {
-            setTextPolishActionError(null);
-            try {
-              return await textPolish.send(instruction, referenceText);
-            } catch (error: unknown) {
-              setTextPolishActionError(
-                error instanceof Error ? error.message : "发送连续润色要求失败。",
-              );
-              return false;
-            }
-          }}
-          onRetry={async () => {
-            setTextPolishActionError(null);
-            try {
-              return await textPolish.retry();
-            } catch (error: unknown) {
-              setTextPolishActionError(
-                error instanceof Error ? error.message : "重试连续润色失败。",
-              );
-              return false;
-            }
-          }}
-          onReset={async () => {
-            setTextPolishActionError(null);
-            try {
-              await textPolish.reset();
-            } catch (error: unknown) {
-              setTextPolishActionError(
-                error instanceof Error ? error.message : "新建连续对话失败。",
-              );
-              throw error;
-            }
-          }}
-          onClose={() => {
-            setTextPolishOpen(false);
-            setTextPolishActionError(null);
-          }}
-          onOpenSettings={() => openApplicationSettings("ai-models")}
-          onCopyText={async (text) => {
-            const copyResult = await window.patentApi.clipboard.writeText(text);
-            return copyResult.ok;
-          }}
-        />
-        {patents.state.sessions.map(owner => {
-          const physicsFormulaTarget = physicsFormulaTargetSessions[owner.sessionId];
-          const drawingFormulaEditor = drawingFormulaEditorSessions[owner.sessionId];
-          const drawingChemistryEditor = drawingChemistryEditorSessions[owner.sessionId];
-          const formulaDrawing = formulaDrawingSessions[owner.sessionId];
-          const drawingFormulaEditorOpen = drawingFormulaEditorOpenSessions[owner.sessionId] ?? false;
-          const drawingChemistryEditorOpen = drawingChemistryEditorOpenSessions[owner.sessionId] ?? false;
-          const setPhysicsFormulaTarget = (value: null) => setPhysicsFormulaTargetForSession(owner.sessionId, value);
-          const setDrawingFormulaEditorOpen = (value: boolean) => setDrawingFormulaEditorOpenForSession(owner.sessionId, value);
-          const setDrawingChemistryEditorOpen = (value: boolean) => setDrawingChemistryEditorOpenForSession(owner.sessionId, value);
-          return <EditorSessionScope key={owner.sessionId} sessionId={owner.sessionId}>
-          <div hidden={library.view !== "editor" || activePatentSession?.sessionId !== owner.sessionId} inert={activePatentSession?.sessionId !== owner.sessionId}>
-        <MotionPresence>
-          {physicsFormulaTarget ? (
-            <FormulaCollectionDialog
-              titleId={`${owner.sessionId}-physics-formula-title`}
-              title="物理公式"
-              groups={PHYSICS_FORMULA_GROUPS}
-              displayMode="modeless"
-              positionKey={`${owner.sessionId}:physics-formula`}
-              drawingsOnly={typeof physicsFormulaTarget !== "string"}
-              onCancel={() => setPhysicsFormulaTarget(null)}
-              onInsert={(latex) => {
-                if (typeof physicsFormulaTarget !== "string") return;
-                const targetEditorId = focusedPatentEditorId && editorBelongsToSession(focusedPatentEditorId, owner.sessionId) ? focusedPatentEditorId : physicsFormulaTarget;
-                const editor = commandBus.getEditor(targetEditorId);
-                if (editor) {
-                  editor.chain().focus().insertBlockMath({ latex }).run();
-                  setPhysicsFormulaTarget(null);
-                } else {
-                  showAppAlert("原文档已关闭，无法插入公式。");
-                  setPhysicsFormulaTarget(null);
-                }
-              }}
-              onInsertToDrawings={(latex) => {
-                const target = physicsFormulaTarget;
-                setPhysicsFormulaTarget(null);
-                void openFormulaDrawingInsert(
-                  { kind: "physics", latex },
-                  typeof target === "string" ? owner : target,
-                );
-              }}
-              onReplaceToDrawings={(latex) => {
-                const target = physicsFormulaTarget;
-                setPhysicsFormulaTarget(null);
-                void openFormulaDrawingInsert(
-                  { kind: "physics", latex, operation: "replace" },
-                  typeof target === "string" ? owner : target,
-                );
-              }}
-            />
-          ) : null}
-        </MotionPresence>
-        <MotionPresence>
-          {drawingFormulaEditor ? (
-            <FormulaDialog
-              displayMode="modeless"
-              positionKey={`${owner.sessionId}:drawing-formula`}
-              open={drawingFormulaEditorOpen}
-              initialLatex=""
-              initialMode="block"
-              allowModeChange={false}
-              drawingsOnly
-              onConfirm={() => undefined}
-              onCancel={() => setDrawingFormulaEditorOpen(false)}
-              onInsertToDrawings={(latex) => {
-                const target = drawingFormulaEditor;
-                setDrawingFormulaEditorOpen(false);
-                void openFormulaDrawingInsert(
-                  { kind: target.kind, latex },
-                  target,
-                  "drawing-formula",
-                );
-              }}
-              onReplaceToDrawings={(latex) => {
-                const target = drawingFormulaEditor;
-                setDrawingFormulaEditorOpen(false);
-                void openFormulaDrawingInsert(
-                  { kind: target.kind, latex, operation: "replace" },
-                  target,
-                  "drawing-formula",
-                );
-              }}
-            />
-          ) : null}
-        </MotionPresence>
-        <MotionPresence>
-          {drawingChemistryEditor ? (
-            <ChemistryDialog
-              displayMode="modeless"
-              positionKey={`${owner.sessionId}:drawing-chemistry`}
-              open={drawingChemistryEditorOpen}
-              sessionId={drawingChemistryEditor.sessionId}
-              request={
-                drawingChemistryEditor.request ?? {
-                  type: "new",
-                  initialKind: drawingChemistryEditor.kind,
-                }
-              }
-              drawingsOnly
-              onConfirm={(draft) => {
-                if (draft.kind === "structure") saveChemicalFigure(draft, drawingChemistryEditor);
-              }}
-              onCancel={() => setDrawingChemistryEditorOpen(false)}
-              onInsertEquationToDrawings={(latex) => {
-                const target = drawingChemistryEditor;
-                setDrawingChemistryEditorOpen(false);
-                void openFormulaDrawingInsert(
-                  { kind: "chemical-equation", latex },
-                  target,
-                  "drawing-chemistry",
-                );
-              }}
-              onReplaceEquationToDrawings={(latex) => {
-                const target = drawingChemistryEditor;
-                setDrawingChemistryEditorOpen(false);
-                void openFormulaDrawingInsert(
-                  { kind: "chemical-equation", latex, operation: "replace" },
-                  target,
-                  "drawing-chemistry",
-                );
-              }}
-              onReplaceStructureToDrawings={(drawing) => {
-                const target = drawingChemistryEditor;
-                setDrawingChemistryEditorOpen(false);
-                void openFormulaDrawingInsert(
-                  {
-                    kind: "chemical-structure",
-                    ...drawing,
-                    operation: "replace",
-                  },
-                  target,
-                  "drawing-chemistry",
-                );
-              }}
-              onInsertStructureToDrawings={(drawing) => {
-                const target = drawingChemistryEditor;
-                setDrawingChemistryEditorOpen(false);
-                void openFormulaDrawingInsert(
-                  {
-                    kind: "chemical-structure",
-                    ...drawing,
-                  },
-                  target,
-                  "drawing-chemistry",
-                );
-              }}
-            />
-          ) : null}
-        </MotionPresence>
-        <MotionPresence>
-          {formulaDrawing ? (
-            <FormulaFigureInsertDialog
-              mode={formulaDrawing.request.operation === "replace" ? "replace" : "insert"}
-              sessionId={formulaDrawing.sessionId}
-              figureOptions={(
-                patents.state.sessions.find(
-                  (session) => session.patentId === formulaDrawing.patentId,
-                )?.patent.figures ?? []
-              ).map((figure, index) => ({
-                ...figure,
-                label: `图${index + 1}`,
-              }))}
-              contentKind={formulaDrawing.request.kind}
-              previewUrl={formulaDrawing.previewUrl}
-              onReplacementPreview={(widthMm) =>
-                renderFormulaDrawingReplacement(
-                  formulaDrawing.sessionId,
-                  formulaDrawing.request,
-                  widthMm,
-                )
-              }
-              previewWidthMm={(target) => {
-                const session = patents.state.sessions.find(
-                  (candidate) => candidate.patentId === formulaDrawing.patentId,
-                );
-                return session
-                  ? formulaDrawingFigureWidthMm(
-                      session.patent,
-                      formulaDrawing.request,
-                      formulaDrawing,
-                      target.kind === "replace" ? target.figureId : undefined,
-                    )
-                  : formulaDrawingRequestedWidthMm(formulaDrawing.widthPx);
-              }}
-              onConfirm={(target, rendered) => insertFormulaDrawing(target, rendered, formulaDrawing)}
-              onCancel={() => closeFormulaDrawingInsert(true, formulaDrawing)}
-            />
-          ) : null}
-        </MotionPresence>
-          </div></EditorSessionScope>;
-        })}
-        <MotionPresence>
-          {patentExport ? (
-            <PatentExportDialog
-              key={patentExport.requestId}
-              format={patentExport.format}
-              bookKind={patentExport.bookKind}
-              suggestedName={patentExport.suggestedName}
-              onExport={(format, mode, suggestedName) =>
-                runSafely(confirmPatentExport(format, mode, suggestedName))
-              }
-              onCancel={() => setPatentExport(null)}
-            />
-          ) : null}
-        </MotionPresence>
-        <MotionPresence>
-          {patentFolder ? <PatentFolderDialog patent={patentFolder} busy={patentFolderBusy} exportNotice={patentFolderExportNotice} onOpen={entry => runSafely(openFolderEntry(entry))} onExport={items => runSafely(exportFolderEntries(items))} onCancel={() => { if (!patentFolderOperation.current) setPatentFolder(null); }} /> : null}
-        </MotionPresence>
-        <MotionPresence>
-          {libraryPatentExport ? (
-            <LibraryPatentExportDialog
-              count={libraryPatentExport.length}
-              onExport={(format) => runSafely(confirmLibraryPatentExport(format))}
-              onCancel={() => setLibraryPatentExport(null)}
-            />
-          ) : null}
-        </MotionPresence>
-        <MotionPresence>
-          {libraryPickerRequest ? (
-            <div
-              data-dual-switcher-trigger={
-                libraryPickerRequest.origin === "header-switcher"
-                  ? libraryPickerRequest.pane
-                  : undefined
-              }
-            >
-              <PatentLibraryPickerDialog
-                sessions={patents.state.sessions}
-                onOpenPatent={patents.openPatent}
-                onSelectPatent={(patentId) => {
-                  if (libraryPickerRequest.origin === "header-switcher") {
-                    setPaneSwitcherPatentRequest({ pane: libraryPickerRequest.pane, patentId });
-                  } else {
-                    selectPickerPatent(libraryPickerRequest.pane, patentId);
-                  }
-                  setLibraryPickerRequest(null);
-                }}
-                onCancel={() => setLibraryPickerRequest(null)}
-              />
-            </div>
-          ) : null}
-        </MotionPresence>
-        <MotionPresence>
-          {library.view === "library" &&
-          library.legacyDrafts.length > 0 &&
-          !library.legacyMigrationDismissed ? (
-            <LegacyMigrationDialog
-              drafts={library.legacyDrafts}
-              onImport={importLegacyDraft}
-              onLater={library.dismissLegacyMigration}
-            />
-          ) : null}
-        </MotionPresence>
-        <MotionPresence>
-          {appError ? <ErrorDialog error={appError} onClose={() => setAppError(null)} /> : null}
-        </MotionPresence>
-        <MotionPresence>
-          {operationFeedback ? (
-            <OperationFeedbackOverlay
-              feedback={operationFeedback}
-              onClose={() => setOperationFeedback(null)}
-            />
-          ) : null}
-          {docxImportPreview ? (
-            <DocxImportDialog
-              preview={docxImportPreview}
-              busy={docxImportBusy}
-              onUpdate={updateDocxImport}
-              onCancel={cancelDocxImport}
-              onCommit={commitDocxImport}
-            />
-          ) : null}
-        </MotionPresence>
-        <MotionPresence>
-          {createPatentOpen ? (
-            <CreatePatentDialog
-              busy={createPatentBusy}
-              onCreate={(request) => runSafely(createNewPatent(request))}
-              onCancel={() => setCreatePatentOpen(false)}
-            />
-          ) : null}
-        </MotionPresence>
-        <MotionPresence>
-          {settingsPatent ? (
-            <PatentSettingsDialog
-              busy={settingsBusy}
-              name={settingsPatent.name}
-              customer={settingsPatent.customer}
-              patentType={settingsPatent.patentType}
-              onSave={(request) => runSafely(savePatentSettings(request))}
-              onCancel={() => setSettingsPatent(null)}
-            />
-          ) : null}
-        </MotionPresence>
-        <MotionPresence>
-          {recoveryCenter ? (
-            <RecoveryCenter
-              {...recoveryCenter}
-              report={startupRecoveryReport}
-              onClose={() => setRecoveryCenter(null)}
-              onImportFile={() => runSafely(importPatdoc())}
-              onRestored={async () => {
-                const refreshed = await library.refreshActive();
-                if (!refreshed) throw new Error("恢复副本已创建，请刷新专利库后查看。");
-              }}
-            />
-          ) : null}
-        </MotionPresence>
-        <ApplicationSettingsDialog
-          open={applicationSettingsOpen}
-          closeGuardRegistrar={applicationPersistence}
-          onClose={closeApplicationSettings}
-          workspaceProps={{
-            preferences: documents.settings,
-            onSavePreferences: async (patch) => Boolean(await documents.updateAppSettings(patch)),
-            initialRoute: applicationSettingsInitialRoute,
-            prepareCurrentPatentTemplate: async () => {
-              const prepared = await patents.prepareActivePatentExport();
-              return prepared
-                ? {
-                    patentId: prepared.patentId,
-                    expectedRevision: prepared.expectedRevision,
-                  }
-                : null;
-            },
-            pageMarginContext: {
-              hasEditableDocument: hasEditablePageForMargins,
-              pageWidthMm: activePageForMargins?.widthMm ?? 210,
-              pageHeightMm: activePageForMargins?.heightMm ?? 297,
-              onSaved: handlePageMarginsSaved,
-              validateChange: validateTablePageMargins,
-            },
-            shortcutSettings: documents.settings.shortcuts,
-            customDualViewPresets: documents.settings.customDualViewPresets,
-            referenceMarkLocatorEnabled: documents.settings.referenceMarkLocatorEnabled,
-            onReferenceMarkLocatorEnabledChange: async (enabled) => {
-              const saved = Boolean(
-                await documents.updateAppSettings({ referenceMarkLocatorEnabled: enabled }),
-              );
-              if (saved && !enabled) {
-                setActiveReferenceMarksByPatent({});
-                setRecentReferenceMarksByPatent({});
-              }
-              return saved;
-            },
-            onSaveShortcutSettings: async (shortcuts) =>
-              Boolean(await documents.updateAppSettings({ shortcuts })),
-            onOpenCustomDualView: () => setCustomDualViewOpen(true),
-            onOpenInventionContentSettings: () => setInventionContentSettingsOpen(true),
-            onAiCorrectionSettingsChanged: () => {
-              void documents.refreshSettings();
-            },
-            onBackupRestored: library.refreshActive,
-            prepareSnapshot: patents.preparePatentSnapshot,
-            onSnapshotRestored: async (documentId) => {
-              const refreshed = await library.refreshActive();
-              if (!refreshed) throw new Error("专利库刷新失败，请重试读取专利库。");
-              patentLibraryFocusRequestKeyRef.current += 1;
-              setPatentLibraryFocusRequest({
-                patentId: documentId,
-                requestKey: patentLibraryFocusRequestKeyRef.current,
-              });
-              library.setView("library");
-            },
-          }}
-        />
-        <MotionPresence>
-          {startupRecoveryReport && !applicationSettingsOpen ? (
-            isSuccessfulDataImportRecovery(startupRecoveryReport) ? (
-              <section role="status" aria-label="完整数据迁移完成">
-                <h2>完整数据迁移已完成</h2>
-                <p>完整专利库和可移植设置已恢复。</p>
-                <p>启动后的二次完整性验证通过，现在可以继续使用专利库。</p>
-                <p>
-                  {isNetworkAiAvailable()
-                    ? "备份位置和 AI 密钥等本机设置需要在这台电脑重新配置。"
-                    : "备份位置等本机设置需要在这台电脑重新配置。"}
-                </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setStartupRecoveryReport(null);
-                    openApplicationSettings("data-safety");
-                  }}
-                >
-                  设置数据安全
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setStartupRecoveryReport(null);
-                    dismissDataSafetyGuide();
-                    try {
-                      window.localStorage.setItem(POST_IMPORT_REMINDER_KEY, "pending");
-                      window.sessionStorage.setItem(POST_IMPORT_REMINDER_DEFERRED_KEY, "true");
-                    } catch {
-                      // Keep the current notice dismissible even if storage is unavailable.
-                    }
-                  }}
-                >
-                  稍后设置
-                </button>
-              </section>
-            ) : startupRecoveryReport.dataImportRecovery === "manual-safe-recovery" ? (
-              <section
-                className="manual-recovery-notice"
-                role="alert"
-                aria-label="完整数据迁移需要人工恢复"
-              >
-                <h2>完整数据迁移需要人工恢复</h2>
-                <p>任务编号：当前启动恢复任务</p>
-                <p>发生阶段：启动后的安全恢复检查</p>
-                <p>不要删除迁移候选目录，也不要自行移动其中的文件。</p>
-                <p>请从已有 PATDOC 备份恢复到独立的新库；原文档库和迁移候选目录都会保留。</p>
-                <div className="manual-recovery-notice__actions">
-                  <button
-                    type="button"
-                    className="primary-button"
-                    onClick={() => setRecoveryCenter({ initialTab: "backups" })}
-                  >
-                    从备份恢复
-                  </button>
-                  <button type="button" onClick={() => openApplicationSettings("data-safety")}>
-                    查看数据安全
-                  </button>
-                </div>
-              </section>
-            ) : (
-              <StartupRecoveryNotice
-                report={startupRecoveryReport}
-                onDismiss={() => setStartupRecoveryReport(null)}
-                onOpenDataSafety={() => openApplicationSettings("data-safety")}
-                onOpenSnapshots={() => setRecoveryCenter({ initialTab: "snapshots" })}
-                onOpenBackups={() => setRecoveryCenter({ initialTab: "backups" })}
-              />
-            )
-          ) : null}
-        </MotionPresence>
-        <MotionPresence>
-          {postImportReminder && !startupRecoveryReport && !applicationSettingsOpen ? (
-            <section role="status" aria-label="完整迁移数据安全提示" className="data-safety-guide">
-              <h2 className="data-safety-guide__title">建议完成这台电脑的数据安全设置</h2>
-              <p className="data-safety-guide__message">
-                完整数据已经恢复；备份位置和 AI 密钥仍需要在本机重新配置。
-              </p>
-              <div className="data-safety-guide__actions">
-                <button
-                  type="button"
-                  className="primary-button"
-                  onClick={() => {
-                    setPostImportReminder(false);
-                    clearPostImportReminder();
-                    dismissDataSafetyGuide();
-                    openApplicationSettings("data-safety");
-                  }}
-                >
-                  设置数据安全
-                </button>
-                <button
-                  type="button"
-                  className="data-safety-guide__secondary"
-                  onClick={() => {
-                    setPostImportReminder(false);
-                    clearPostImportReminder();
-                    dismissDataSafetyGuide();
-                  }}
-                >
-                  知道了
-                </button>
-              </div>
-            </section>
-          ) : null}
-        </MotionPresence>
-        <MotionPresence>
-          {dataSafetyGuideVisible ? (
-            <DataSafetyGuide
-              backupEnabled={documents.settings.backup.enabled}
-              snapshotEnabled={documents.settings.snapshot.enabled}
-              onDismiss={dismissDataSafetyGuide}
-              onOpenSettings={() => {
-                dismissDataSafetyGuide();
-                openApplicationSettings(
-                  documents.settings.backup.enabled ? "snapshot-settings" : "data-safety",
-                );
-              }}
-            />
-          ) : null}
-        </MotionPresence>
-        <MotionPresence>
-          {pageMarginOpen ? (
-            <PageMarginDialog
-              open
-              onClose={() => setPageMarginOpen(false)}
-              onSaved={handlePageMarginsSaved}
-              validateChange={validateTablePageMargins}
-              pageWidthMm={activePageForMargins?.widthMm ?? 210}
-              pageHeightMm={activePageForMargins?.heightMm ?? 297}
-              hasEditableDocument={hasEditablePageForMargins}
-            />
-          ) : null}
-        </MotionPresence>
-        <MotionPresence>
-          {customDualViewOpen ? (
-            <CustomDualViewDialog
-              open
-              presets={documents.settings.customDualViewPresets}
-              shortcuts={documents.settings.shortcuts}
-              onClose={() => setCustomDualViewOpen(false)}
-              onSave={async (customDualViewPresets, shortcuts) =>
-                Boolean(await documents.updateAppSettings({ customDualViewPresets, shortcuts }))
-              }
-            />
-          ) : null}
-        </MotionPresence>
-        <MotionPresence>
-          {inventionContentSettingsOpen ? (
-            <InventionContentSettingsDialog
-              value={documents.settings.inventionContentPrefix}
-              onClose={() => setInventionContentSettingsOpen(false)}
-              onSave={async (inventionContentPrefix) =>
-                Boolean(await documents.updateAppSettings({ inventionContentPrefix }))
-              }
-            />
-          ) : null}
-        </MotionPresence>
-        <CustomDualViewShortcutBindings
-          presets={documents.settings.customDualViewPresets}
-          onSelect={(index) => void selectCustomDualViewPreset(index)}
-        />
-        <PatentWorkspaceTabDragLayer session={workspaceTabDrag.session} />
-      </div>
-    </ShortcutProvider>
+          <PatentWorkspaceTabDragLayer session={workspaceTabDrag.session} />
+        </div>
+      </ShortcutProvider>
     </ActiveEditorSessionContext.Provider>
   );
 }

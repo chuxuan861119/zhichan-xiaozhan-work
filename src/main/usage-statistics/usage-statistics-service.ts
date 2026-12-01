@@ -16,18 +16,19 @@ import {
   dayStart,
   durationBucket,
   emptyBuckets,
+  PRECISE_USAGE_NOTICE_VERSION,
   ReleaseChannelSchema,
   type RetryDailyAggregate,
   RetryPayloadSchema,
   shanghaiDay,
   USAGE_RETRY_DAYS,
-  PRECISE_USAGE_NOTICE_VERSION,
   type UsageChoice,
   UsagePlatformSchema,
   type UsageState,
   usagePlatform,
   VersionGroupSchema,
 } from "../../shared/usage-statistics/model.js";
+import { INSTALLATION_NOTICE, HarmonyUsageDeviceFormSchema, type HarmonyUsageDeviceForm, InstallationUsageSchema, MAX_DAILY_RELEASES, type InstallationUsage } from "../../shared/usage-statistics/installation.js";
 import { type UsageConfig, usageConfigAvailable } from "./usage-statistics-config.js";
 
 const LegacyCurrentSchema = z
@@ -63,6 +64,8 @@ const CurrentSchema = z
     buckets: BucketCountsSchema,
     openMs: z.number().finite().min(0).max(DAY_MS),
     foregroundMs: z.number().finite().min(0).max(DAY_MS).default(0),
+    openedMs: z.number().finite().min(0).max(DAY_MS).optional(),
+    deviceForm: HarmonyUsageDeviceFormSchema.optional(),
   })
   .strict()
   .refine((value) => bucketTotal(value.buckets) <= 1024);
@@ -72,18 +75,20 @@ const PreviousStoredSchema = LegacyStoredSchema.extend({
 });
 const StoredSchema = PreviousStoredSchema.omit({ yesterday: true }).extend({
   schemaVersion: z.literal(3),
+  installationId: z.uuid().optional(),
+  earlierReleases: z.array(CurrentSchema).max(MAX_DAILY_RELEASES - 1).optional(),
   closedDays: z.array(DaySchema).max(32).default([]),
   pending: z
     .array(
       z
         .object({
-          payload: RetryPayloadSchema,
+          payload: z.union([RetryPayloadSchema, InstallationUsageSchema]),
           attempts: z.number().int().min(0).max(10000),
           nextAttemptAt: z.number().finite().min(0),
         })
         .strict(),
     )
-    .max(USAGE_RETRY_DAYS),
+    .max(USAGE_RETRY_DAYS * MAX_DAILY_RELEASES),
 });
 type Stored = z.infer<typeof StoredSchema>;
 type Stamp = { wall: number; mono: number };
@@ -96,7 +101,9 @@ type Options = {
   allowed: boolean;
   sessionAllowed?: boolean;
   foreground(): boolean | Promise<boolean>;
-  send(payload: DailyAggregate, signal: AbortSignal): Promise<number>;
+  awake?(): boolean;
+  deviceForm?(): Promise<HarmonyUsageDeviceForm | undefined>;
+  send(payload: DailyAggregate | InstallationUsage, signal: AbortSignal): Promise<number>;
   clock?: () => Stamp;
   write?: (value: string) => Promise<void>;
   jitterMs?: () => number;
@@ -120,7 +127,7 @@ export class UsageStatisticsService {
   private revoked = false;
   private stopped = false;
   private epoch = 0;
-  private anchor: (Stamp & { active: boolean }) | null = null;
+  private anchor: (Stamp & { active: boolean; awake?: boolean }) | null = null;
   private queue: Promise<void> = Promise.resolve();
   private ready: Promise<void>;
   private tickTimer: ReturnType<typeof setInterval> | undefined;
@@ -133,15 +140,23 @@ export class UsageStatisticsService {
   private lastPersisted: string | null = null;
   private readonly available: boolean;
   private sampling = false;
+  private deviceForm: HarmonyUsageDeviceForm | undefined;
   private clockPaused = false;
   constructor(private readonly options: Options) {
-    this.stored.enabled = options.platform === "win32";
+    this.stored.enabled = ["win32", "darwin"].includes(options.platform);
     this.sessionAllowed = options.sessionAllowed ?? true;
     this.available =
       options.allowed && usageConfigAvailable(options.config, options.platform, options.appVersion);
+    if (this.available && this.installationMode &&
+        usagePlatform(options.platform) === "harmonyos" && options.deviceForm) {
+      void options.deviceForm().then((form) => { this.deviceForm = form; }).catch(() => undefined);
+    }
     this.ready = this.initialize().catch(() =>
       this.fail("统计配置无法读取，统计已暂停。请关闭统计后重试保存，文档功能可正常使用。"),
     );
+  }
+  private get installationMode() {
+    return this.options.config.protocol === 6;
   }
   private clock(): Stamp {
     return this.options.clock?.() ?? { wall: Date.now(), mono: performance.now() };
@@ -193,8 +208,9 @@ export class UsageStatisticsService {
             ? "待确认统计告知，目前不计时、不上报。"
             : this.clockPaused
               ? "系统时间发生跳变，计时与上报已暂停，待发送日报保留。校正系统时间后自动恢复；必要时校正后重启软件。"
-              : `已参与统计，仅累计前台可见使用时长。${this.stored.pending.length ? `有 ${this.stored.pending.length} 份日报等待在 7 天窗口内发送。` : ""}`);
+              : `已参与统计，${this.installationMode ? "累计前台活跃与软件开启时长" : "仅累计前台可见使用时长"}。${this.stored.pending.length ? `有 ${this.stored.pending.length} 份日报等待在 7 天窗口内发送。` : ""}`);
     return {
+      ...(this.installationMode ? { protocol: 6 as const } : {}),
       enabled,
       accepted,
       available: this.available,
@@ -276,7 +292,10 @@ export class UsageStatisticsService {
         ...(this.stored.lastAttempt ? [this.stored.lastAttempt.day] : []),
       ]),
     ].slice(-32);
-    if (this.stored.current && this.stored.current.day > today) this.stored.current = null;
+    if (this.stored.current && this.stored.current.day > today) {
+      this.stored.current = null;
+      delete this.stored.earlierReleases;
+    }
     this.stored.highestDay = today;
     // Seal only the durable checkpoint. Never account for the gap between processes.
     this.seal();
@@ -302,6 +321,7 @@ export class UsageStatisticsService {
     this.tickTimer.unref?.();
   }
   private seal() {
+    if (this.installationMode) return;
     const current = this.stored.current;
     if (!current) return;
     const bucket = durationBucket(current.openMs);
@@ -314,7 +334,33 @@ export class UsageStatisticsService {
       this.seal();
       this.stored.closedDays = [...new Set([...this.stored.closedDays, current.day])].slice(-32);
       const age = (dayStart(day) - dayStart(current.day)) / DAY_MS;
-      if (
+      if (this.installationMode) {
+        const installationId = this.stored.installationId;
+        if (installationId && age >= 1 && age <= USAGE_RETRY_DAYS) {
+          for (const entry of [...(this.stored.earlierReleases ?? []), current]) {
+            const openedMs = Math.floor(entry.openedMs ?? 0);
+            if (openedMs < 1) continue;
+            this.stored.pending.push({
+              attempts: 0,
+              nextAttemptAt: 0,
+              payload: {
+                schema_version: 6,
+                notice_version: INSTALLATION_NOTICE,
+                install_id: installationId,
+                report_id: randomUUID(),
+                day: entry.day,
+                platform: entry.platform,
+                ...(entry.deviceForm ? { device_form: entry.deviceForm } : {}),
+                app_version: entry.appVersion,
+                release_channel: entry.channel,
+                opened_ms: openedMs,
+                foreground_ms: Math.min(openedMs, Math.floor(entry.foregroundMs)),
+              },
+            });
+          }
+        }
+        delete this.stored.earlierReleases;
+      } else if (
         age >= 1 &&
         age <= USAGE_RETRY_DAYS &&
         bucketTotal(current.buckets) > 0 &&
@@ -345,9 +391,22 @@ export class UsageStatisticsService {
     });
     if (!this.stored.highestDay || day > this.stored.highestDay) this.stored.highestDay = day;
   }
-  private add(day: string, milliseconds: number) {
+  private add(day: string, milliseconds: number, active = true) {
     const platform = usagePlatform(this.options.platform);
     if (!platform || milliseconds <= 0 || this.stored.closedDays.includes(day)) return;
+    if (this.installationMode && !this.stored.installationId) return;
+    if (this.installationMode && this.stored.current?.day === day &&
+        (this.stored.current.appVersion !== this.options.appVersion ||
+          this.stored.current.channel !== this.options.config.releaseChannel)) {
+      const earlier = this.stored.earlierReleases ?? [];
+      const index = earlier.findIndex((entry) => entry.appVersion === this.options.appVersion &&
+        entry.channel === this.options.config.releaseChannel);
+      if (index === -1 && earlier.length >= MAX_DAILY_RELEASES - 1) return;
+      const replacement = index < 0 ? null : earlier.splice(index, 1)[0]!;
+      earlier.push(this.stored.current);
+      this.stored.earlierReleases = earlier;
+      this.stored.current = replacement;
+    }
     if (!this.stored.current)
       this.stored.current = {
         day,
@@ -360,14 +419,21 @@ export class UsageStatisticsService {
         foregroundMs: 0,
       };
     if (this.stored.current.day === day) {
-      this.stored.current.openMs = Math.min(DAY_MS, this.stored.current.openMs + milliseconds);
-      this.stored.current.foregroundMs = Math.min(DAY_MS, this.stored.current.foregroundMs + milliseconds);
+      const current = this.stored.current;
+      if (this.installationMode) {
+        current.openedMs = Math.min(DAY_MS, (current.openedMs ?? 0) + milliseconds);
+        if (current.platform === "harmonyos" && this.deviceForm) current.deviceForm = this.deviceForm;
+      }
+      if (active) {
+        current.openMs = this.installationMode ? 0 : Math.min(DAY_MS, current.openMs + milliseconds);
+        current.foregroundMs = Math.min(DAY_MS, current.foregroundMs + milliseconds);
+      }
     }
   }
-  private account(stamp: Stamp, active: boolean, running: boolean) {
+  private account(stamp: Stamp, active: boolean, running: boolean, awake = true) {
     const day = shanghaiDay(stamp.wall);
     const previous = this.anchor;
-    if (previous && (previous.active || this.clockPaused)) {
+    if (previous && (previous.active || previous.awake || this.clockPaused)) {
       const elapsed = Math.max(0, stamp.mono - previous.mono);
       if (Math.abs(stamp.wall - previous.wall - elapsed) > 2_000) {
         this.anchor = { wall: previous.wall + elapsed, mono: stamp.mono, active: false };
@@ -382,7 +448,9 @@ export class UsageStatisticsService {
       this.clockPaused = false;
       this.publish();
     }
-    if (running && previous?.active) {
+    if (running && previous && (this.installationMode ? previous.awake : previous.active)) {
+      const foreground = previous.active && (!this.installationMode || active ||
+        !["openharmony", "ohos"].includes(this.options.platform));
       const elapsed = stamp.mono - previous.mono;
       const wallElapsed = stamp.wall - previous.wall;
       if (
@@ -394,25 +462,31 @@ export class UsageStatisticsService {
         const oldDay = shanghaiDay(previous.wall);
         if (oldDay !== day) {
           const before = Math.min(elapsed, Math.max(0, dayStart(day) - previous.wall));
-          this.add(oldDay, before);
+          this.add(oldDay, before, foreground);
           this.advance(day);
-          this.add(day, elapsed - before);
-        } else this.add(day, elapsed);
+          this.add(day, elapsed - before, foreground);
+        } else this.add(day, elapsed, foreground);
       }
     }
     this.advance(day);
-    this.anchor = { ...stamp, active: running && active && !this.stored.closedDays.includes(day) };
+    const eligible = running && !this.stored.closedDays.includes(day);
+    this.anchor = {
+      ...stamp,
+      active: eligible && active && awake,
+      awake: this.installationMode && eligible && awake,
+    };
   }
   observe(active: boolean): Promise<void> {
     const stamp = this.clock();
+    const awake = this.options.awake?.() ?? true;
     const epoch = this.epoch;
     return this.enqueue(async () => {
       if (this.stopped || epoch !== this.epoch || this.error) return;
       if (!this.running()) return;
       // Harmony observes lock/display via a native query rather than lock events.
       // Discard an interval with an unconfirmed endpoint instead of counting it.
-      if (!active && ["openharmony", "ohos"].includes(this.options.platform)) this.anchor = null;
-      this.account(stamp, active, true);
+      if (!this.installationMode && !active && ["openharmony", "ohos"].includes(this.options.platform)) this.anchor = null;
+      this.account(stamp, active, true, awake);
       await this.persist();
       this.scheduleReport();
     });
@@ -455,23 +529,28 @@ export class UsageStatisticsService {
         if (this.stored.acceptedNotice !== this.options.config.noticeVersion) {
           this.stored.current = null;
           this.stored.pending = [];
+          delete this.stored.earlierReleases;
+          delete this.stored.installationId;
         }
+        if (this.installationMode) this.stored.installationId ??= randomUUID();
         this.stored.acceptedNotice = this.options.config.noticeVersion;
       }
       this.stored.enabled = choice.enabled;
       if (!choice.enabled) {
         this.stored.current = null;
         this.stored.pending = [];
+        delete this.stored.earlierReleases;
+        delete this.stored.installationId;
       }
       await this.persist();
       this.error = null;
       if (epoch === this.epoch) {
         this.revoked = !choice.enabled;
         this.syncTickTimer();
-        this.anchor = { ...this.clock(), active: false };
+        this.anchor = { ...this.clock(), active: false, awake: this.installationMode && this.running() && (this.options.awake?.() ?? true) };
         // A native asynchronous query must not block the persistence queue.
         const foreground = this.options.foreground();
-        if (typeof foreground === "boolean") this.anchor.active = this.running() && foreground;
+        if (typeof foreground === "boolean") this.anchor.active = this.running() && foreground && (this.options.awake?.() ?? true);
         else
           void foreground
             .then((active) => {
@@ -523,12 +602,11 @@ export class UsageStatisticsService {
   }
   private async report(epoch: number) {
     this.sending = true;
-    let payload: RetryDailyAggregate | undefined;
+    let payload: RetryDailyAggregate | InstallationUsage | undefined;
     await this.enqueue(async () => {
       if (epoch !== this.epoch || !this.running()) return;
-      this.account(this.clock(), this.anchor?.active ?? false, true);
+      if (!this.installationMode) this.account(this.clock(), this.anchor?.active ?? false, true);
       if (this.clockPaused) return;
-      this.advance(shanghaiDay(this.clock().wall));
       const candidate = this.stored.pending.find(
         (item) =>
           item.payload.day < shanghaiDay(this.clock().wall) &&
@@ -595,7 +673,7 @@ export class UsageStatisticsService {
     const flush = this.enqueue(async () => {
       if (this.error) return;
       if (wasRunning) {
-        this.account(stamp, false, true);
+        this.account(stamp, this.installationMode && (this.anchor?.active ?? false), true, false);
         this.seal();
       }
       await this.persist();

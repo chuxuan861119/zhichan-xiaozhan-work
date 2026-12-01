@@ -20,7 +20,7 @@ type Options = {
     KlecksFrameClient["documents"],
     "sync" | "activate" | "openRaster" | "openProject"
   >;
-  assets: Pick<PatentApi["assets"], "prepareDesignEditorSource" | "readDesignEditorProject">;
+  assets?: Pick<PatentApi["assets"], "prepareDesignEditorSource" | "readDesignEditorProject">;
   changed?(): void;
   chooseRecovery?(
     view: DesignPatentView,
@@ -489,7 +489,7 @@ export class KlecksCaseDocuments {
     else if (projectRef) {
       if (entry.view.editor?.sourceAssetId !== entry.view.assetId)
         throw new Error("工程来源与原图不一致。");
-      const read = this.options.assets.readDesignEditorProject;
+      const read = this.options.assets?.readDesignEditorProject;
       if (!read) throw new Error("当前平台不支持读取分层工程。");
       const result = await read.call(this.options.assets, {
         sessionId: this.sessionId,
@@ -505,7 +505,7 @@ export class KlecksCaseDocuments {
       });
     } else {
       if (!entry.asset) throw new Error("原始图片资源不存在。");
-      const prepare = this.options.assets.prepareDesignEditorSource;
+      const prepare = this.options.assets?.prepareDesignEditorSource;
       if (!prepare) throw new Error("当前平台不支持准备编辑原图。");
       const result = await prepare.call(this.options.assets, {
         sessionId: this.sessionId,

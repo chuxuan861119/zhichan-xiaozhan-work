@@ -5,6 +5,7 @@ export const CIRCUIT_RUNTIME_FILES = Object.freeze([
   "circuit-component-policy.js",
   "circuit-quick-wiring.js",
   "drawing-tools.js",
+  "tablet-navigation.js",
 ]);
 
 export const DRAWIO_POLICY = Object.freeze({

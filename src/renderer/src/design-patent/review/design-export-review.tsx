@@ -15,7 +15,7 @@ type Props = {
   zip: boolean;
   busy: boolean;
   error: string | null;
-  success: { outputDirectory: string; imagePaths: string[] } | null;
+  success: { outputDirectory: string; imagePaths: string[]; historyFull?: boolean } | null;
   onFormat(value: "docx" | "pdf"): void;
   onZip(value: boolean): void;
   onExport(): void;
@@ -202,6 +202,7 @@ export function DesignExportReview(p: Props) {
             <section role="status" className="der-success">
               <strong>导出完成 · {p.success.imagePaths.length} 张 JPG</strong>
               <p>{p.success.outputDirectory}</p>
+              {p.success.historyFull ? <p>导出历史已满，本次文件已生成，未新增历史记录。</p> : null}
             </section>
           ) : null}
         </aside>

@@ -308,7 +308,7 @@ export class PatentService {
   private readonly inspectPatent: NonNullable<PatentServiceOptions["inspectPatent"]>;
   private readonly summaryCache = new Map<
     string,
-    Readonly<{ fingerprint: string; summary: LibraryPatentSummary }>
+    Readonly<{ fingerprint: string; summary: LibraryPatentSummary; includesInspection: boolean }>
   >();
   private readonly leases = new Map<string, string>();
   private writeTail: Promise<unknown> = Promise.resolve();
@@ -316,6 +316,7 @@ export class PatentService {
     | {
         token: string;
         scope: "active" | "trash";
+        includesInspection: boolean;
         summaries: LibraryPatentSummary[];
         dirty?: Set<string>;
       }
@@ -771,16 +772,28 @@ export class PatentService {
     });
   }
 
-  async list(scope: "active" | "trash"): Promise<LibraryPatentSummary[]> {
+  async list(
+    scope: "active" | "trash",
+    { includeInspection = true }: { includeInspection?: boolean } = {},
+  ): Promise<LibraryPatentSummary[]> {
     const token = this.database.changeToken();
     const snapshot =
-      this.#listSnapshot?.token === token && this.#listSnapshot.scope === scope
+      this.#listSnapshot?.token === token &&
+      this.#listSnapshot.scope === scope &&
+      this.#listSnapshot.includesInspection === includeInspection
         ? this.#listSnapshot
         : undefined;
     if (snapshot && !snapshot.dirty?.size) return structuredClone(snapshot.summaries);
     const unchanged = new Map(snapshot?.summaries.map((summary) => [summary.patentId, summary]));
     const additions: Array<
-      [string, Readonly<{ fingerprint: string; summary: LibraryPatentSummary }>]
+      [
+        string,
+        Readonly<{
+          fingerprint: string;
+          summary: LibraryPatentSummary;
+          includesInspection: boolean;
+        }>,
+      ]
     > = [];
     const rows = this.database.read((database) =>
       database
@@ -813,7 +826,11 @@ export class PatentService {
           verifiedBookRows = books;
         });
         const cached = this.summaryCache.get(row.patent_id);
-        if (fingerprint !== null && cached?.fingerprint === fingerprint) {
+        if (
+          fingerprint !== null &&
+          cached?.fingerprint === fingerprint &&
+          cached.includesInspection === includeInspection
+        ) {
           return structuredClone(cached.summary);
         }
         const patent = this.#loadPatent(row.patent_id, {
@@ -837,7 +854,7 @@ export class PatentService {
                 : bookStatus(book.kind, book.document.content),
             ]),
           ) as Record<PatentBookKind, PatentBookStatus>,
-          issueCount: this.#inspectionIssueCount(patent),
+          issueCount: includeInspection ? this.#inspectionIssueCount(patent) : 0,
           saveState: "saved",
           createdAt: row.created_at,
           modifiedAt: row.modified_at,
@@ -848,7 +865,10 @@ export class PatentService {
           drawingPreviewAssetId: preferredLibraryDrawingAssetId(patent),
         };
         if (fingerprint !== null) {
-          additions.push([row.patent_id, { fingerprint, summary }]);
+          additions.push([
+            row.patent_id,
+            { fingerprint, summary, includesInspection: includeInspection },
+          ]);
         }
         return structuredClone(summary);
       } catch {
@@ -872,7 +892,12 @@ export class PatentService {
     );
     this.#listSnapshot =
       token === this.database.changeToken() && bytes <= 8 * 1024 * 1024
-        ? { token, scope, summaries: structuredClone(summaries) }
+        ? {
+            token,
+            scope,
+            includesInspection: includeInspection,
+            summaries: structuredClone(summaries),
+          }
         : undefined;
     return summaries;
   }
@@ -987,10 +1012,12 @@ export class PatentService {
     try {
       const result = await inspectResourceFiles(
         patent,
-        (id) => {
+        async (id) => {
           if (this.leases.get(request.sessionId) !== request.patentId) controller.abort();
           controller.signal.throwIfAborted();
-          return assetStore.readAsset(id);
+          return assetStore.readVerifiedDescriptor
+            ? { descriptor: await assetStore.readVerifiedDescriptor(id) }
+            : assetStore.readAsset(id);
         },
         controller.signal,
       );

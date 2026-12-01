@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { once } from "node:events";
 import { createWriteStream } from "node:fs";
 import { mkdir, mkdtemp, rename, rm, stat, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
+import type { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { AlignmentType, Document, Packer, Paragraph, TextRun } from "docx";
-import sharp from "sharp";
 import yazl from "yazl";
 import {
   type DesignPatentViewKind,
@@ -14,7 +14,7 @@ import {
 } from "../../shared/patent/design-patent.js";
 import { resolveDesignViewImage } from "../../shared/patent/design-view-image.js";
 import type { CanonicalPatent } from "../../shared/patent/model.js";
-import { processDesignImage } from "./image-processor.js";
+import { renderDesignExportJpeg } from "./image-processor.js";
 
 export type DesignPatentDocxExport = {
   outputDirectory: string;
@@ -44,6 +44,7 @@ export async function exportDesignPatentPdf(input: {
   outputRoot: string;
   assetBytes(assetId: string): Promise<Uint8Array>;
   zip?: boolean;
+  signal?: AbortSignal;
   confirmWarnings: boolean;
   createPdf(html: string, outputPath: string): Promise<void>;
 }): Promise<DesignPatentDocxExport> {
@@ -55,6 +56,7 @@ export async function exportDesignPatentDocx(input: {
   outputRoot: string;
   assetBytes(assetId: string): Promise<Uint8Array>;
   zip?: boolean;
+  signal?: AbortSignal;
   confirmWarnings: boolean;
 }): Promise<DesignPatentDocxExport> {
   return exportDesignPatentBundle({ ...input, format: "docx" });
@@ -65,6 +67,7 @@ async function exportDesignPatentBundle(input: {
   outputRoot: string;
   assetBytes(assetId: string): Promise<Uint8Array>;
   zip?: boolean;
+  signal?: AbortSignal;
   confirmWarnings: boolean;
   format: "docx" | "pdf";
   createPdf?(html: string, outputPath: string): Promise<void>;
@@ -73,6 +76,7 @@ async function exportDesignPatentBundle(input: {
     throw new Error("Only design patents can use the design-patent exporter.");
   }
   const design = input.patent.designPatent;
+  input.signal?.throwIfAborted();
   if (inspectDesignPatent(design, input.patent.name).length > 0 && !input.confirmWarnings) {
     throw new Error("存在导出前提示，请确认风险后继续导出。");
   }
@@ -98,25 +102,23 @@ async function exportDesignPatentBundle(input: {
             DESIGN_VIEW_EXPORT_ORDER.indexOf(right.kind),
       );
     for (const [index, view] of orderedViews.entries()) {
+      input.signal?.throwIfAborted();
       const resolved = resolveDesignViewImage(view);
       const asset = assets.get(resolved.assetId);
       if (!asset) throw new Error(`Design view ${view.viewId} references a missing asset.`);
-      const processed = await processDesignImage(
+      const bytes = await renderDesignExportJpeg(
         await input.assetBytes(asset.assetId),
         resolved.operations,
+        input.signal,
       );
       const filename = `${String(index + 1).padStart(2, "0")}-${safeName(view.label)}.jpg`;
       const imagePath = join(imagesDirectory, filename);
-      await writeFile(
-        imagePath,
-        await sharp(processed.bytes)
-          .flatten({ background: "#ffffff" })
-          .jpeg({ quality: 100, chromaSubsampling: "4:4:4" })
-          .toBuffer(),
-      );
+      input.signal?.throwIfAborted();
+      await writeFile(imagePath, bytes, { signal: input.signal });
       temporaryImagePaths.push(imagePath);
     }
     const documentFilename = `外观设计简要说明.${input.format}`;
+    input.signal?.throwIfAborted();
     const temporaryDocumentPath = join(temporaryDirectory, documentFilename);
     if (input.format === "docx") {
       const font = { ascii: "SimSun", hAnsi: "SimSun", cs: "SimSun", eastAsia: "宋体" };
@@ -175,10 +177,13 @@ async function exportDesignPatentBundle(input: {
         temporaryDocumentPath,
         temporaryImagePaths,
         documentFilename,
+        input.signal,
       );
     }
+    input.signal?.throwIfAborted();
     await rename(temporaryDirectory, outputDirectory);
     if (input.zip) await rename(temporaryZipPath, finalZipPath);
+    input.signal?.throwIfAborted();
     const documentPath = join(outputDirectory, documentFilename);
     const imagePaths = temporaryImagePaths.map((path) =>
       join(outputDirectory, "图片", basename(path)),
@@ -236,6 +241,7 @@ async function createZip(
   documentPath: string,
   imagePaths: readonly string[],
   documentEntry = "外观设计简要说明.docx",
+  signal?: AbortSignal,
 ): Promise<void> {
   const archive = new yazl.ZipFile();
   archive.addFile(documentPath, documentEntry);
@@ -243,10 +249,10 @@ async function createZip(
     archive.addFile(imagePath, `图片/${basename(imagePath)}`);
   }
   const stream = createWriteStream(zipPath);
-  archive.outputStream.pipe(stream);
+  const output = archive.outputStream as Readable;
+  const forwardError = (error: Error) => output.destroy(error);
+  archive.on("error", forwardError);
+  const writing = pipeline(output, stream, { signal });
   archive.end();
-  await Promise.race([
-    once(stream, "close"),
-    once(stream, "error").then(([error]) => Promise.reject(error)),
-  ]);
+  await writing;
 }

@@ -21,7 +21,8 @@ async function fixture() {
   const sent: DailyAggregate[] = [];
   const config = {
     ...usageStatisticsConfig(),
-    endpoint: "https://stats.example.com/v1/usage/daily-aggregate",
+    protocol: 5 as const,
+    releaseChannel: "preview" as const,
     noticeVersion: "retry-test",
     acceptedPlatforms: ["win32" as const],
     releases: [
@@ -38,6 +39,7 @@ async function fixture() {
       allowed: true,
       foreground: () => true,
       send: async (payload) => {
+        if (payload.schema_version === 6) throw new Error("Expected legacy fixture payload");
         sent.push(payload);
         if (status === 0) throw Error("offline");
         return status;

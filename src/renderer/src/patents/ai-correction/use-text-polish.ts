@@ -566,7 +566,7 @@ export function useTextPolish({
     !(patentId && storageErrors[patentId]);
 
   const installWorkspace = useCallback(
-    (value: TextPolishWorkspace, id: string, session: string) => {
+    (value: TextPolishWorkspace, id: string, session: string, preserveHistory = false) => {
       if (!liveSessions.current.has(session)) return false;
       const snapshot = value.snapshot;
       if (snapshot) conversations.current.set(snapshot.conversationId, id);
@@ -579,7 +579,10 @@ export function useTextPolish({
             : emptyEntry(id, session, snapshot?.bookKind ?? "description");
         return { ...current, [id]: snapshot ? entryFromSnapshot(base, snapshot) : base };
       });
-      setWorkspaces((current) => ({ ...current, [id]: value }));
+      setWorkspaces((current) => ({
+        ...current,
+        [id]: preserveHistory ? { ...value, history: current[id]?.history ?? [] } : value,
+      }));
       const restoredDraftKey = `${id}:${snapshot?.conversationId ?? "new"}`;
       // Locally edited input stays authoritative even if a read races its save acknowledgement.
       setDrafts((current) => ({
@@ -598,7 +601,13 @@ export function useTextPolish({
     if (!patentId || !sessionId || !storageAvailable || loadedSessions.has(sessionId)) return;
     let disposed = false;
     void window.patentApi.aiCorrection
-      .polishWorkspace({ patentId, sessionId, action: "load", conversationId: null })
+      .polishWorkspace({
+        patentId,
+        sessionId,
+        action: "load",
+        conversationId: null,
+        includeHistory: false,
+      })
       .then((result) => {
         if (disposed) return;
         if (result.ok) {
@@ -695,10 +704,11 @@ export function useTextPolish({
           sessionId,
           action: "open",
           conversationId,
+          includeHistory: false,
         });
         if (!liveSessions.current.has(sessionId)) return;
         if (!result.ok) throw new Error(result.error.message);
-        installWorkspace(result.value, patentId, sessionId);
+        installWorkspace(result.value, patentId, sessionId, true);
       } finally {
         workspaceOperations.current.delete(operationKey);
       }
@@ -1344,9 +1354,10 @@ export function useTextPolish({
               sessionId,
               action: "open",
               conversationId: null,
+              includeHistory: false,
             });
             if (!restored.ok) throw new Error(restored.error.message);
-            installWorkspace(restored.value, patentId, sessionId);
+            installWorkspace(restored.value, patentId, sessionId, true);
           } catch (error) {
             if (!liveSessions.current.has(sessionId)) return;
             const newDraftKey = `${patentId}:new`;

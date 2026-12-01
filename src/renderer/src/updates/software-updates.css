@@ -242,12 +242,19 @@
   bottom: 48px;
   right: 24px;
   z-index: var(--ui-layer-notice, 400);
-  width: min(340px, calc(100vw - 48px));
-  border: 1px solid #dae4f3;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: min(460px, calc(100vw - 40px));
+  max-height: min(680px, calc(100dvh - 64px));
+  overflow: hidden;
+  border: 0;
   border-radius: 14px;
-  padding: 20px;
+  padding: 22px 23px 19px;
   background: #fff;
-  box-shadow: 0 8px 30px #263f6620;
+  box-shadow:
+    0 17px 48px rgb(25 48 83 / 19%),
+    0 4px 12px rgb(25 48 83 / 8%);
   animation: update-notice-enter var(--ui-motion-spatial, 400ms) ease-in-out both;
 }
 .software-update-notice[data-motion="exit"] {
@@ -257,15 +264,109 @@
   display: flex;
   gap: 9px;
   align-items: center;
-  color: #365fb0;
+  color: #1c304a;
   padding-right: 18px;
-  font-size: 14px;
+  font-size: 17px;
+  overflow-wrap: anywhere;
+}
+.update-notice-heading svg {
+  flex: none;
+  color: #3269cc;
 }
 .software-update-notice p {
   margin: 10px 0;
   color: #67768c;
   font-size: 12px;
   line-height: 1.7;
+}
+.software-update-notice .update-notice-version {
+  margin: 3px 0 0 29px;
+}
+.software-update-notice .update-notice-message {
+  margin: 15px 0 0;
+  color: #455b75;
+  font-size: 13px;
+}
+.software-update-notice > :not(.update-notice-content) {
+  flex-shrink: 0;
+}
+.update-notice-content {
+  min-height: 0;
+  margin-top: 16px;
+  padding: 2px 8px 2px 2px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #8ca8cb transparent;
+}
+.update-notice-content:focus-visible {
+  outline: 2px solid #346bdd;
+  outline-offset: -2px;
+  border-radius: 8px;
+}
+:where(.update-notice-content) .update-feedback {
+  margin: 0 0 14px;
+}
+.update-notice-content .update-release-notes {
+  padding-top: 12px;
+}
+.update-notice-content .update-release-notes h4 {
+  margin-bottom: 5px;
+}
+.update-notice-content .update-release-notes ul {
+  font-size: 13px;
+  line-height: 1.65;
+}
+.update-notice-content .update-detail-metadata {
+  margin-top: 12px;
+}
+.update-notice-actions {
+  margin-top: 16px;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.update-notice-actions:empty {
+  display: none;
+}
+.update-notice-secondary {
+  border: 0;
+  border-radius: 7px;
+  padding: 7px 9px;
+  background: transparent;
+  color: #51657e;
+  cursor: pointer;
+}
+.update-notice-secondary:hover:not(:disabled) {
+  background: #f0f4fa;
+}
+.update-notice-actions .primary-button {
+  min-height: 35px;
+  padding: 7px 13px;
+  border-radius: 7px;
+  font-size: 13px;
+  background: #245fc4;
+}
+.update-notice-actions .primary-button:hover:not(:disabled) {
+  background: #194fae;
+}
+.update-transfer-progress {
+  margin-top: 14px;
+  color: #405572;
+  font-size: 13px;
+}
+.update-transfer-progress > div {
+  display: flex;
+  justify-content: space-between;
+}
+.update-transfer-progress progress {
+  display: block;
+  width: 100%;
+  height: 6px;
+  margin-top: 7px;
+  accent-color: #3269cc;
 }
 .update-notice-close {
   position: absolute;
@@ -295,6 +396,9 @@
   color: #3766c3;
   font-size: 13px;
   cursor: pointer;
+}
+.update-detail-metadata + .update-notice-view {
+  margin-top: 12px;
 }
 .update-check-spinner {
   animation: update-spin 1s linear infinite;
@@ -351,4 +455,73 @@ html[data-reduced-motion="true"] .update-toggle > span::after {
 .software-update-settings .update-version-card__actions .primary-button:hover:not(:disabled) {
   background: #2054c2;
   border-color: #2054c2;
+}
+
+.update-feedback {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 120px;
+  align-items: center;
+  gap: 17px;
+  margin-top: 16px;
+  padding: 13px 14px;
+  border-radius: 12px;
+  background: #f1f6fd;
+  color: #233c60;
+}
+
+:where(.software-update-dialog) .update-feedback {
+  margin: 0 0 16px;
+}
+
+.update-feedback h4 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.45;
+}
+
+.update-feedback p,
+.software-update-notice .update-feedback p {
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: #4e6481;
+}
+
+.update-feedback .update-feedback-group,
+.software-update-notice .update-feedback .update-feedback-group {
+  color: #315d94;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.update-feedback-qr {
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.update-feedback-qr img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 52%;
+  transform: scale(1.4);
+}
+
+@media (max-width: 460px) {
+  .software-update-notice {
+    right: 16px;
+    bottom: 16px;
+    width: min(460px, calc(100vw - 32px));
+    max-height: min(680px, calc(100dvh - 32px));
+  }
+
+  .update-feedback {
+    grid-template-columns: minmax(0, 1fr) 96px;
+    gap: 10px;
+    padding: 10px;
+  }
 }

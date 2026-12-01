@@ -18,6 +18,8 @@ export type AssetOwner =
 export type PersistentAssetStore = {
   install(owner: AssetOwner, asset: StoredAsset): Promise<ImportedAsset>;
   readAsset(assetId: string): Promise<StoredAsset>;
+  preview?(assetId: string): Promise<Uint8Array>;
+  readVerifiedDescriptor?(assetId: string): Promise<AssetDescriptor>;
   stageMany?(
     sessionId: string,
     assets: StoredAsset[],
@@ -34,6 +36,7 @@ export type PersistentAssetStore = {
 
 type AssetSession = {
   owner: AssetOwner | null;
+  retainPersistedAssets: boolean;
   assets: Map<string, StoredAsset>;
   stagedOperations: Map<string, Map<string, { wasCached: boolean }>>;
   drawingReaders: Map<string, ReturnType<typeof openDrawingTileReader>>;
@@ -62,10 +65,15 @@ export class AssetStore {
     this.#persistent = options.persistent;
   }
 
-  createSession(sessionId: string, owner: AssetOwner | null = null): void {
+  createSession(
+    sessionId: string,
+    owner: AssetOwner | null = null,
+    retainPersistedAssets = true,
+  ): void {
     if (!this.#sessions.has(sessionId)) {
       this.#sessions.set(sessionId, {
         owner,
+        retainPersistedAssets,
         assets: new Map(),
         stagedOperations: new Map(),
         drawingReaders: new Map(),
@@ -89,14 +97,15 @@ export class AssetStore {
       };
     }
     const imported = await this.#persistent.install(session.owner, cloneAsset(asset));
-    this.#cacheAsset(
-      session,
-      cloneAsset({
-        descriptor: imported.descriptor,
-        original: asset.original,
-        preview: imported.preview,
-      }),
-    );
+    if (session.retainPersistedAssets)
+      this.#cacheAsset(
+        session,
+        cloneAsset({
+          descriptor: imported.descriptor,
+          original: asset.original,
+          preview: imported.preview,
+        }),
+      );
     return cloneImported(imported);
   }
 
@@ -124,6 +133,14 @@ export class AssetStore {
     );
     if (imported.length !== assets.length) {
       throw new Error("批次暂存返回的资源数量不一致。");
+    }
+    if (this.#sessions.get(sessionId) !== session) {
+      await this.#persistent.discardStaged?.(
+        sessionId,
+        imported.map((item) => item.descriptor.assetId),
+        operationId,
+      );
+      throw new Error("资源会话不存在");
     }
     const operation = new Map<string, { wasCached: boolean }>();
     imported.forEach((item, index) => {
@@ -167,6 +184,8 @@ export class AssetStore {
       for (const assetId of stagedIds) operation.delete(assetId);
       if (operation.size === 0) session.stagedOperations.delete(operationId);
     }
+    if (!session.retainPersistedAssets)
+      for (const assetId of stagedIds) this.#removeAsset(session, assetId);
   }
 
   async discardPersistentStages(
@@ -240,6 +259,7 @@ export class AssetStore {
       if (this.#sessions.get(sessionId) !== session) throw new Error("资源会话不存在");
       const existing = session.assets.get(assetId);
       if (existing) return existing;
+      if (!session.retainPersistedAssets) return loaded;
       const owned = cloneAsset(loaded);
       this.#cacheAsset(session, owned);
       return owned;
@@ -316,6 +336,21 @@ export class AssetStore {
   async previewOrLoad(sessionId: string, assetId: string): Promise<Uint8Array | undefined> {
     const asset = await this.getOrLoad(sessionId, assetId);
     return asset ? Uint8Array.from(asset.preview) : undefined;
+  }
+
+  async designPreview(sessionId: string, assetId: string): Promise<Uint8Array | undefined> {
+    const session = this.#requireSession(sessionId);
+    const cached = session.assets.get(assetId);
+    if (cached)
+      return cached.descriptor.kind === "image" ? Uint8Array.from(cached.preview) : undefined;
+    if (!this.#persistent?.preview || !this.#persistent.readVerifiedDescriptor) {
+      const asset = await this.#loadPrivate(sessionId, assetId);
+      return asset?.descriptor.kind === "image" ? Uint8Array.from(asset.preview) : undefined;
+    }
+    const descriptor = await this.#persistent.readVerifiedDescriptor(assetId);
+    if (descriptor.kind !== "image") return undefined;
+    const preview = await this.#persistent.preview(assetId);
+    return this.#sessions.get(sessionId) === session ? preview : undefined;
   }
 
   list(sessionId: string): StoredAsset[] {

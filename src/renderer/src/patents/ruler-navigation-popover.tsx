@@ -14,6 +14,7 @@ export function RulerNavigationPopover({
   onEnter,
   onLeave,
   selectionNavigationRef,
+  navigationRef,
   selectionTargetId,
 }: {
   open?: boolean;
@@ -24,6 +25,7 @@ export function RulerNavigationPopover({
   onEnter(): void;
   onLeave(): void;
   selectionNavigationRef?: RefObject<HTMLElement | null>;
+  navigationRef?: RefObject<HTMLElement | null>;
   selectionTargetId?: string | null;
 }) {
   const list = useRef<HTMLDivElement>(null);
@@ -39,13 +41,15 @@ export function RulerNavigationPopover({
     <SpatialPresence>
       {open ? (
         <nav
-          ref={selectionNavigationRef}
+          ref={selectionNavigationRef ?? navigationRef}
           className="ruler-navigation-popover"
           data-selection-navigation={selectionNavigationRef ? "true" : undefined}
           aria-label="文档导航"
           style={rulerPopoverPosition(anchor, window.innerWidth, window.innerHeight)}
           onPointerEnter={onEnter}
-          onPointerLeave={onLeave}
+          onPointerLeave={(event) => {
+            if (event.pointerType !== "touch") onLeave();
+          }}
           onWheel={(event) => event.stopPropagation()}
         >
           <div className="ruler-navigation-popover__list" ref={list}>

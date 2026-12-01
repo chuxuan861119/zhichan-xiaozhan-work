@@ -89,7 +89,8 @@ export function SoftwareUpdateSettings({
                 type="button"
                 onClick={() => openSoftwareUpdates(false)}
               >
-                查看新版本 <ArrowUpRight size={14} />
+                {state.installer?.phase === "ready" ? "继续安装" : "查看新版本"}{" "}
+                <ArrowUpRight size={14} />
               </button>
             )}
             <button

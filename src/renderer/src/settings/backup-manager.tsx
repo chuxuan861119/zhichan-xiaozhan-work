@@ -9,6 +9,7 @@ import { useModalDialog } from "../shared/use-modal-dialog";
 
 type BackupManagerProps = {
   open: boolean;
+  active?: boolean;
   onClose: () => void;
   onRestored: () => unknown | Promise<unknown>;
   embedded?: boolean;
@@ -20,6 +21,7 @@ type BackupManagerProps = {
 
 export function BackupManager({
   open,
+  active = true,
   onClose,
   onRestored,
   embedded = false,
@@ -30,12 +32,35 @@ export function BackupManager({
 }: BackupManagerProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const requestIdRef = useRef(0);
+  const pendingRef = useRef(false);
   const [entries, setEntries] = useState<BackupEntry[]>([]);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState<{ action: "restore" | "delete"; fileName: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
+
+  const verifyListedEntries = useCallback(async (listed: BackupEntry[], requestId: number) => {
+    const backup = window.patentApi.backup;
+    if (!backup.inspectEntry) return;
+    const unchecked = listed.filter((entry) => entry.status === "unchecked");
+    for (const entry of unchecked) {
+      if (requestId !== requestIdRef.current) return;
+      try {
+        const result = await backup.inspectEntry(entry.fileName);
+        if (requestId !== requestIdRef.current) return;
+        if (!result.ok) continue;
+        setEntries((previous) =>
+          previous.flatMap((pending) =>
+            pending.fileName !== entry.fileName ? [pending] : result.value ? [result.value] : [],
+          ),
+        );
+      } catch {
+        // An unreadable or temporarily unavailable row stays unchecked.
+      }
+    }
+  }, []);
 
   useModalDialog({
     open: open && !embedded,
@@ -47,28 +72,76 @@ export function BackupManager({
   });
 
   const loadEntries = useCallback(async () => {
+    const requestId = ++requestIdRef.current;
+    pendingRef.current = true;
     setLoading(true);
     setError(null);
     setSuccess(null);
     try {
-      const result = await window.patentApi.backup.list();
+      const backup = window.patentApi.backup;
+      const result = await (backup.overview ? backup.overview() : backup.list());
+      if (requestId !== requestIdRef.current) return;
       if (result.ok) {
         setEntries(result.value);
+        void verifyListedEntries(result.value, requestId);
       } else {
         setEntries([]);
         setError(formatAppError(result.error));
       }
     } catch (caught) {
+      if (requestId !== requestIdRef.current) return;
       setEntries([]);
       setError(`加载备份列表失败：${errorMessage(caught)}`);
     } finally {
-      setLoading(false);
+      if (requestId === requestIdRef.current) {
+        pendingRef.current = false;
+        setLoading(false);
+      }
     }
-  }, []);
+  }, [verifyListedEntries]);
 
   useEffect(() => {
-    if (open) loadEntries();
-  }, [open, loadEntries]);
+    if (!open || !active) return;
+    void loadEntries();
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout>;
+    let lastBackupAt: string | null | undefined;
+    const check = async () => {
+      try {
+        if (document.visibilityState !== "hidden") {
+          const result = await window.patentApi.backup.status();
+          if (cancelled) return;
+          if (result.ok) {
+            if (lastBackupAt !== undefined && result.value.lastBackupAt !== lastBackupAt) {
+              if (pendingRef.current) return;
+              await loadEntries();
+            }
+            lastBackupAt = result.value.lastBackupAt;
+          }
+        }
+      } catch (caught) {
+        if (!cancelled) setError(`检查备份更新失败：${errorMessage(caught)}`);
+      } finally {
+        if (!cancelled) timer = setTimeout(() => void check(), 5_000);
+      }
+    };
+    const refresh = () => {
+      if (document.visibilityState !== "hidden" && !pendingRef.current) void loadEntries();
+    };
+    void check();
+    window.addEventListener("backup-settings-changed", refresh);
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      requestIdRef.current += 1;
+      pendingRef.current = false;
+      window.removeEventListener("backup-settings-changed", refresh);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [open, active, loadEntries]);
 
   async function handleRestore(fileName: string) {
     setBusy({ action: "restore", fileName });
@@ -279,13 +352,15 @@ export function BackupManager({
                           ) : null}
                         </td>
                         <td style={{ padding: "6px 4px" }}>
-                          {entry.status === "damaged"
-                            ? "损坏"
-                            : !entry.managed
-                              ? "外部 PATDOC"
-                              : entry.documentType === "patent"
-                                ? "专利自动备份"
-                                : "文档自动备份"}
+                          {entry.status === "unchecked"
+                            ? "待校验"
+                            : entry.status === "damaged"
+                              ? "损坏"
+                              : !entry.managed
+                                ? "外部 PATDOC"
+                                : entry.documentType === "patent"
+                                  ? "专利自动备份"
+                                  : "文档自动备份"}
                         </td>
                         <td style={{ padding: "6px 4px", color: "#666" }}>
                           {entry.sizeBytes > 1024 * 1024
@@ -299,7 +374,11 @@ export function BackupManager({
                           <button
                             type="button"
                             disabled={busy !== null || loading || entry.status === "damaged"}
-                            title={entry.errorMessage ?? ""}
+                            title={
+                              entry.status === "unchecked"
+                                ? "恢复前会完整校验此文件"
+                                : (entry.errorMessage ?? "")
+                            }
                             onClick={() => handleRestore(entry.fileName)}
                             style={{
                               padding: "2px 8px",
@@ -323,7 +402,13 @@ export function BackupManager({
                             disabled={
                               recoveryReadOnly || busy !== null || loading || !entry.managed
                             }
-                            title={entry.managed ? "" : "外部 PATDOC 不由本软件删除"}
+                            title={
+                              entry.status === "unchecked"
+                                ? "校验后才能删除"
+                                : entry.managed
+                                  ? ""
+                                  : "外部 PATDOC 不由本软件删除"
+                            }
                             onClick={() => setDeleteTarget(entry.fileName)}
                             style={{
                               padding: "2px 8px",

@@ -11,6 +11,8 @@ export type CadPreviewRequest = {
   screenStrokeWidth?: number | undefined;
   rasterWidth: number;
   rasterHeight: number;
+  viewportWidth?: number;
+  viewportHeight?: number;
 };
 export type CadPreviewFrame = CadPreviewRequest & { url: string; key: string };
 export type CadPreviewDecode = {
@@ -43,6 +45,8 @@ export function cadPreviewKey(request: CadPreviewRequest) {
     request.screenStrokes,
     request.screenPixelScale,
     request.screenStrokeWidth,
+    request.viewportWidth,
+    request.viewportHeight,
     r.x,
     r.y,
     r.width,
@@ -83,6 +87,8 @@ export class CadPreviewCache {
         f.screenStrokes !== request.screenStrokes ||
         f.screenPixelScale !== request.screenPixelScale ||
         f.screenStrokeWidth !== request.screenStrokeWidth ||
+        f.viewportWidth !== request.viewportWidth ||
+        f.viewportHeight !== request.viewportHeight ||
         f.rasterWidth !== request.rasterWidth ||
         f.rasterHeight !== request.rasterHeight ||
         f.region.width !== request.region.width ||

@@ -5,14 +5,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import yazl from "yazl";
 import type { ParagraphNode } from "../../shared/document/model.js";
+import { createBlankDesignPatent } from "../../shared/patent/design-patent.js";
 import {
   CANONICAL_PATENT_FORMAT_VERSION,
   PATENT_BOOK_LABELS,
   PATENT_BOOK_ORDER,
   type PatentBookKind,
 } from "../../shared/patent/model.js";
-import { PATDOC_FORMAT_VERSION } from "./patdoc-format.js";
-import { probePatdocFormatVersion, readPatdoc } from "./patdoc-reader.js";
+import { PATDOC_FORMAT_VERSION, type PatentPatdocPayload } from "./patdoc-format.js";
+import { inspectPatdoc, probePatdocFormatVersion, readPatdoc } from "./patdoc-reader.js";
 
 type Entry = [name: string, bytes: Uint8Array];
 
@@ -69,9 +70,10 @@ function bookDocument(kind: PatentBookKind, index: number, formatVersion: 1 | 2 
 }
 
 function patentEntries(
-  manifestFormatVersion: 2 | 3 | 4 | 5 | 6,
-  metadataFormatVersion: 2 | 3 | 4 | 5 | 6 = manifestFormatVersion,
-  canonicalPatentFormatVersion?: 8 | 9 | 10,
+  manifestFormatVersion: 2 | 3 | 4 | 5 | 6 | 7,
+  metadataFormatVersion: 2 | 3 | 4 | 5 | 6 | 7 = manifestFormatVersion,
+  canonicalPatentFormatVersion?: 8 | 9 | 10 | 14,
+  design = false,
 ): Entry[] {
   const patentId = uuid(1);
   const books = PATENT_BOOK_ORDER.map((kind, index) => ({
@@ -94,7 +96,16 @@ function patentEntries(
       : {}),
     patentId,
     name: null,
-    patentType: "invention",
+    patentType: design ? "design" : "invention",
+    ...(design
+      ? {
+          customer: null,
+          drawingBooksEnabled: false,
+          designPatent: createBlankDesignPatent(),
+          referenceMarks: [],
+          referenceMarkSettings: { synchronizedEditingEnabled: false },
+        }
+      : {}),
     createdAt: "2026-08-01T00:00:00.000Z",
     modifiedAt: "2026-08-01T00:00:00.000Z",
     revision: 0,
@@ -133,6 +144,25 @@ function patentEntries(
     ...bookEntries.map(({ path, bytes }) => [path, bytes] satisfies Entry),
   ];
 }
+
+test("reads the exterior-design branch's v7 archive and v14 case metadata without treating it as CAD", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "legacy-exterior-patdoc-"));
+  try {
+    const file = join(dir, "legacy.patdoc");
+    await createZip(file, patentEntries(7, 7, 14, true));
+    await expect(readPatdoc<PatentPatdocPayload>(file)).resolves.toMatchObject({
+      patent: {
+        patentType: "design",
+        formatVersion: CANONICAL_PATENT_FORMAT_VERSION,
+        designPatent: createBlankDesignPatent(),
+      },
+    });
+    await createZip(file, patentEntries(7, 7, 14));
+    await expect(readPatdoc(file)).rejects.toMatchObject({ code: "INVALID_ARCHIVE" });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
 
 function v3Entries(): Entry[] {
   return patentEntries(3);
@@ -452,6 +482,7 @@ describe("patdoc archive security", () => {
       [`assets/${assetId}/original.png`, original],
       [`assets/${assetId}/preview.png`, preview],
     ]);
+    await expect(inspectPatdoc(path)).rejects.toThrow(/哈希|资源/u);
     await expect(readPatdoc(path)).rejects.toThrow(/哈希|资源/u);
   });
 

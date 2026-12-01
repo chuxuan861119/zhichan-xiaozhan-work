@@ -406,7 +406,9 @@ test("creates a manual snapshot and refreshes the selected history", async () =>
       source: "manual-create",
     }),
   );
-  expect(list).toHaveBeenCalledTimes(2);
+  expect(list).toHaveBeenCalledTimes(3);
+  expect(list).toHaveBeenNthCalledWith(1, "patent", undefined, true);
+  expect(list).toHaveBeenNthCalledWith(2, "patent", patentId);
   expect((await screen.findByRole("status")).textContent).toContain("当前版本快照已创建");
 });
 
@@ -578,7 +580,7 @@ test("shows damaged and protected reasons inline with visibly disabled actions",
   await user.click(await screen.findByRole("button", { name: /测试专利/ }));
 
   expect(screen.getByText("图片 A 不存在")).toBeDefined();
-  expect(screen.getByText(/最后一个可恢复到当前内容的有效快照/)).toBeDefined();
+  expect(screen.getByText(/最后一个可用于恢复的有效快照/)).toBeDefined();
   expect((screen.getByRole("button", { name: "恢复 v4" }) as HTMLButtonElement).disabled).toBe(
     true,
   );
@@ -619,7 +621,7 @@ test("keeps embedded delete confirmation within the manager and preserves its li
   ).toBe(true);
   await user.click(within(manager).getByRole("button", { name: "取消" }));
   expect(deleteSnapshot).not.toHaveBeenCalled();
-  expect(list).toHaveBeenCalledOnce();
+  expect(list).toHaveBeenCalledTimes(2);
   expect(within(manager).getByText("v4")).toBeDefined();
 });
 
@@ -632,7 +634,7 @@ test("refreshes after committed deletion and reports deferred cleanup separately
   await user.click(screen.getByRole("button", { name: "确认删除" }));
   expect(await screen.findByText("快照 v4 已永久删除。")).toBeDefined();
   expect(await screen.findByText(/未使用资源尚未清理.*磁盘暂不可写/)).toBeDefined();
-  expect(list).toHaveBeenCalledTimes(2);
+  expect(list).toHaveBeenCalledTimes(3);
   expect(screen.queryByRole("alertdialog", { name: "永久删除快照" })).toBeNull();
 });
 

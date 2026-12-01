@@ -29,6 +29,7 @@ export const AgreementStateSchema = z
     needsConfirmation: z.boolean(),
     reason: z.enum(["first-use", "software-update", "policy-update", "none"]),
     showStatistics: z.boolean(),
+    defaultStatistics: z.literal(true).optional(),
     statistics: UsageStateSchema.nullable(),
   })
   .strict();

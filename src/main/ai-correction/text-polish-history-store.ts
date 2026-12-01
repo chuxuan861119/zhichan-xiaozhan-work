@@ -32,6 +32,9 @@ const recordSchema = z
   })
   .strict();
 const activeSchema = z.object({ conversationId: z.uuid().nullable() }).strict();
+type Reasoning = NonNullable<TextPolishConversationSnapshot["reasoningByTurn"]>;
+const MAX_REASONING_CACHE_CHARACTERS = 2_000_000;
+const MAX_REASONING_CACHE_ENTRIES = 64;
 
 export class TextPolishHistoryStore {
   private readonly metadata = new Map<
@@ -41,10 +44,8 @@ export class TextPolishHistoryStore {
   private readonly draftMetadata = new Map<string, string>();
   private readonly draftWrites = new Map<string, Promise<void>>();
   private readonly migrationFailures = new Map<string, Error>();
-  private readonly sessionReasoning = new Map<
-    string,
-    TextPolishConversationSnapshot["reasoningByTurn"]
-  >();
+  private readonly sessionReasoning = new Map<string, { value: Reasoning; characters: number }>();
+  private reasoningCharacters = 0;
   constructor(private readonly root: string) {
     // Migrate inactive histories too. Never follow links or overwrite unreadable JSON.
     let directories: Dirent[];
@@ -112,6 +113,17 @@ export class TextPolishHistoryStore {
       });
     }
   }
+  private async readAsync<T>(path: string, schema: z.ZodType<T>): Promise<T | null> {
+    this.assertMigrated(path);
+    try {
+      return schema.parse(JSON.parse(await readFile(path, "utf8")));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+      throw new Error("小栈AI助手历史或草稿读取失败，原文件已保留，请勿继续覆盖。", {
+        cause: error,
+      });
+    }
+  }
   private write(patentId: string, name: string, value: unknown) {
     this.writeBytes(patentId, name, JSON.stringify(value));
   }
@@ -152,6 +164,7 @@ export class TextPolishHistoryStore {
     patentId: string,
     conversationId: string | null,
     draft: TextPolishInputDraft,
+    requireConversation = false,
   ): Promise<void> {
     const id = conversationId === null ? "new" : z.uuid().parse(conversationId);
     const dir = this.directory(patentId);
@@ -160,6 +173,12 @@ export class TextPolishHistoryStore {
     const write = (this.draftWrites.get(path) ?? Promise.resolve())
       .catch(() => {})
       .then(async () => {
+        if (
+          requireConversation &&
+          conversationId &&
+          !(await this.readRecord(patentId, conversationId))
+        )
+          throw new Error("未找到草稿所属对话。");
         this.assertMigrated(path);
         try {
           TextPolishInputDraftSchema.parse(JSON.parse(await readFile(path, "utf8")));
@@ -257,10 +276,65 @@ export class TextPolishHistoryStore {
     if (legacyReasoning !== undefined && !options.readOnly) {
       this.write(patentId, `conversation-${conversationId}.json`, { ...record, snapshot });
     }
-    const reasoningByTurn = this.sessionReasoning.get(`${patentId}/${conversationId}`);
-    return reasoningByTurn
-      ? { ...snapshot, reasoningByTurn: structuredClone(reasoningByTurn) }
-      : snapshot;
+    const key = `${patentId}/${conversationId}`;
+    const cached = this.sessionReasoning.get(key);
+    if (cached) {
+      this.sessionReasoning.delete(key);
+      this.sessionReasoning.set(key, cached);
+    }
+    return cached ? { ...snapshot, reasoningByTurn: structuredClone(cached.value) } : snapshot;
+  }
+  private forgetReasoning(key: string) {
+    this.reasoningCharacters -= this.sessionReasoning.get(key)?.characters ?? 0;
+    this.sessionReasoning.delete(key);
+  }
+  private rememberReasoning(patentId: string, id: string, value: Reasoning | undefined) {
+    const key = `${patentId}/${id}`;
+    this.forgetReasoning(key);
+    if (!value) return;
+    const characters = Object.values(value).reduce((total, entry) => total + entry.text.length, 0);
+    if (characters > MAX_REASONING_CACHE_CHARACTERS) return;
+    this.reasoningCharacters += characters;
+    this.sessionReasoning.set(key, { value: structuredClone(value), characters });
+    for (const oldest of this.sessionReasoning.keys()) {
+      if (
+        this.reasoningCharacters <= MAX_REASONING_CACHE_CHARACTERS &&
+        this.sessionReasoning.size <= MAX_REASONING_CACHE_ENTRIES
+      )
+        break;
+      this.forgetReasoning(oldest);
+    }
+  }
+  private async readRecord(patentId: string, id: string) {
+    const record = await this.readAsync(
+      join(this.directory(patentId), `conversation-${z.uuid().parse(id)}.json`),
+      recordSchema,
+    );
+    if (record && (record.snapshot.patentId !== patentId || record.snapshot.conversationId !== id))
+      throw new Error("历史对话所属专利不一致。");
+    return record;
+  }
+  async saveAsync(snapshot: TextPolishConversationSnapshot): Promise<void> {
+    const { patentId, conversationId } = snapshot;
+    const current = await this.readRecord(patentId, conversationId);
+    // Callers supply a validated snapshot. Reasoning stays in memory only.
+    const { reasoningByTurn, ...persistentSnapshot } = snapshot;
+    const dir = this.directory(patentId);
+    try {
+      await mkdir(dir, { recursive: true });
+      await writeFileAtomic(
+        join(dir, `conversation-${conversationId}.json`),
+        JSON.stringify({
+          snapshot: persistentSnapshot,
+          title: current?.title,
+          updatedAt: new Date().toISOString(),
+        }),
+        { encoding: "utf8", mode: 0o600 },
+      );
+    } catch (error) {
+      throw new Error("小栈AI助手保存失败，请检查磁盘空间与目录权限。", { cause: error });
+    }
+    this.rememberReasoning(patentId, conversationId, reasoningByTurn);
   }
   save(snapshot: TextPolishConversationSnapshot) {
     this.snapshot(snapshot.patentId, snapshot.conversationId);
@@ -279,9 +353,7 @@ export class TextPolishHistoryStore {
         updatedAt: new Date().toISOString(),
       }),
     );
-    const key = `${snapshot.patentId}/${snapshot.conversationId}`;
-    if (reasoningByTurn) this.sessionReasoning.set(key, structuredClone(reasoningByTurn));
-    else this.sessionReasoning.delete(key);
+    this.rememberReasoning(snapshot.patentId, snapshot.conversationId, reasoningByTurn);
   }
   rename(patentId: string, conversationId: string, title: string) {
     const name = `conversation-${z.uuid().parse(conversationId)}.json`;
@@ -306,7 +378,7 @@ export class TextPolishHistoryStore {
       if (active === id) this.activate(patentId, id);
       throw new Error("删除失败，原记录未删除，请检查目录权限。", { cause: error });
     }
-    this.sessionReasoning.delete(`${patentId}/${id}`);
+    this.forgetReasoning(`${patentId}/${id}`);
     this.metadata.delete(join(dir, `conversation-${id}.json`));
     this.draftMetadata.delete(draftPath);
   }

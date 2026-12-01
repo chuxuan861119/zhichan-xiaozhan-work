@@ -146,6 +146,9 @@ const expectedMutatingChannels = [
   IPC_CHANNELS.dataTransferExportPackage,
   IPC_CHANNELS.dataTransferPrepareImport,
   IPC_CHANNELS.dataTransferCommitImport,
+  IPC_CHANNELS.updatesDownload,
+  IPC_CHANNELS.updatesCancelDownload,
+  IPC_CHANNELS.updatesInstall,
 ] as const satisfies readonly IpcChannel[];
 
 const readOnlyOrTransferIndependentChannels = [

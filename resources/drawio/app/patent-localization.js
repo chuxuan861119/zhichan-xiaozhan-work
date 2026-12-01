@@ -49,6 +49,94 @@ this.addSubmenu("patentAdvanced",menu,parent,"高级功能");
 };
 }
 if(typeof Sidebar!=="undefined"){
+// Keep shape/stencil registries for imported drawings, but do not construct
+// library UI that the product already hides.
+for(const name of Object.getOwnPropertyNames(Sidebar.prototype)){
+if(/^add(?:AWS|GCP|Azure|Cisco|Cumulus|Citrix|IBM|Kubernetes|Office|OpenStack|Salesforce|Atlassian|Alibaba|AlliedTelesis|Veeam|Vvd|ActiveDirectory|MSCAE|Dynamics365|SAP|Ios|Mockup).*Palette$/i.test(name)){
+Sidebar.prototype[name]=function patentSkipHiddenPalette(){};
+}
+}
+// Preserve native collapsed headings, but build their templates only when used.
+const collapsedPalettes={Er:["er","entityRelation"],Uml:["uml","uml"],Flowchart:["flowchart","flowchart"]};
+for(const [name,[id,title]] of Object.entries(collapsedPalettes)){
+const method="add"+name+"Palette",original=Sidebar.prototype[method];
+if(typeof original!=="function")continue;
+Sidebar.prototype[method]=function(){
+if(!this.patentCollectingPalettes)return original.apply(this,arguments);
+const sidebar=this,args=Array.from(arguments),previousLibrary=this.currentSearchEntryLibrary;
+let content,populate,built=false,rendered=false;
+const ensure=()=>{
+if(built)return;
+const addPalette=sidebar.addPalette;
+sidebar.addPalette=function(key,label,expanded,fill){
+if(key===id){populate=fill;return content;}
+return addPalette.apply(this,arguments);
+};
+const current=sidebar.currentSearchEntryLibrary;
+sidebar.currentSearchEntryLibrary=previousLibrary;
+try{original.apply(sidebar,args);built=true;}finally{
+sidebar.addPalette=addPalette;
+sidebar.currentSearchEntryLibrary=current;
+}
+};
+(this.patentCollapsedPalettes||(this.patentCollapsedPalettes={}))[id]=ensure;
+content=this.addPalette(id,mxResources.get(title),false,(target)=>{
+ensure();
+if(!rendered&&populate){populate(target);rendered=true;}
+});
+return content;
+};
+}
+const originalSearchEntries=Sidebar.prototype.searchEntries;
+if(typeof originalSearchEntries==="function")Sidebar.prototype.searchEntries=function(){
+for(const ensure of Object.values(this.patentCollapsedPalettes||{}))ensure();
+return originalSearchEntries.apply(this,arguments);
+};
+// Optional libraries retain their original constructors and arguments. Build
+// them on first visibility/openLibrary, not during the initial flowchart load.
+const optionalPalettes={
+patent_extensions:["Misc","Advanced"],android:["Android"],bootstrap:["Bootstrap"],
+dfd:["DFD"],sitemap:["Sitemap"],uml25:["Uml25"],c4:["C4"],
+network2:["Network2"],network:["Network"],rack:["Rack"],
+archimate3:["Archimate3"],archimate:["ArchiMate"],bpmn2:["Bpmn2"],
+sysml:["SysML"],lean_mapping:["LeanMapping"],cabinets:["Cabinets"],
+infographic:["Infographic"],eip:["Eip"],electrical:["Electrical"],
+floorplan:["Floorplan"],fluid_power:["FluidPower"],gmdl:["GMDL"],
+pid:["Pid"],threatModeling:["ThreatModeling"],webicons:["WebIcons","WebLogos"],signs:["Signs"]
+};
+for(const [id,names] of Object.entries(optionalPalettes)){
+for(const name of names){
+const method="add"+name+"Palette",original=Sidebar.prototype[method];
+if(typeof original!=="function")continue;
+Sidebar.prototype[method]=function(){
+if(!this.patentCollectingPalettes)return original.apply(this,arguments);
+const args=Array.from(arguments),library=this.currentSearchEntryLibrary;
+(this.patentDeferredPalettes||(this.patentDeferredPalettes={}))[method]={id,run:()=>{
+const previous=this.currentSearchEntryLibrary;
+this.currentSearchEntryLibrary=library;
+try{return original.apply(this,args);}finally{this.currentSearchEntryLibrary=previous;}
+}};
+};
+}
+}
+const originalInitPalettes=Sidebar.prototype.initPalettes;
+Sidebar.prototype.initPalettes=function(){
+this.patentCollectingPalettes=true;
+try{return originalInitPalettes.apply(this,arguments);}finally{this.patentCollectingPalettes=false;}
+};
+const originalShowPalette=Sidebar.prototype.showPalette;
+Sidebar.prototype.showPalette=function(palette,visible){
+if(visible!==false&&this.patentDeferredPalettes){
+for(const [method,entry] of Object.entries(this.patentDeferredPalettes)){
+const config=this.configuration.find((item)=>item.id===entry.id);
+if(config&&(config.libs||[config.id]).some((lib)=>(config.prefix||"")+lib===palette)){
+delete this.patentDeferredPalettes[method];
+try{entry.run();}catch(error){this.patentDeferredPalettes[method]=entry;throw error;}
+}
+}
+}
+return originalShowPalette.apply(this,arguments);
+};
 Sidebar.prototype.defaultEntries="general;basic;arrows2;flowchart;er;uml";
 Sidebar.prototype.configuration=Sidebar.prototype.configuration.map((entry)=>entry.id==="general"?Object.assign({},entry,{libs:["general"]}):entry);
 Sidebar.prototype.configuration.push({id:"patent_extensions",libs:["misc","advanced"]});

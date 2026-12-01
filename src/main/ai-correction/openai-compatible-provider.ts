@@ -511,12 +511,31 @@ export class OpenAiCompatibleProvider {
       if (!this.postSse) throw new IncompatibleModelError(input.operation);
       let content = "";
       let finishReason: string | null | undefined;
+      let phase: AiCorrectionPhase | undefined;
+      let reasoning = "";
+      let flushTimer: ReturnType<typeof setTimeout> | undefined;
+      let deliveryError: unknown;
+      const flushReasoning = () => {
+        clearTimeout(flushTimer);
+        flushTimer = undefined;
+        const batch = reasoning;
+        reasoning = "";
+        if (batch && !input.signal.aborted)
+          emitBoundedDelta(batch, (value) => input.onReasoningDelta?.(value));
+      };
+      const publishPhase = (next: AiCorrectionPhase) => {
+        if (phase === next) return;
+        flushReasoning();
+        phase = next;
+        input.onPhase?.(next);
+      };
       try {
         await this.postSse(
           endpoint,
           {
             authorization: `Bearer ${input.apiKey}`,
             timeoutMs: input.timeoutMs,
+            requireProgress: true,
             signal: input.signal,
             body: {
               ...commonBody,
@@ -527,22 +546,35 @@ export class OpenAiCompatibleProvider {
             },
           },
           (data) => {
+            if (deliveryError) throw deliveryError;
             const event = OpenAiStreamDeltaSchema.parse(data);
             for (const { delta, finish_reason } of event.choices) {
               if (finish_reason) finishReason = finish_reason;
               if (delta.reasoning_content) {
-                input.onPhase?.("thinking");
-                emitBoundedDelta(delta.reasoning_content, (value) =>
-                  input.onReasoningDelta?.(value),
-                );
+                publishPhase("thinking");
+                if (input.onReasoningDelta) {
+                  reasoning += delta.reasoning_content;
+                  if (reasoning.length >= 2_000) flushReasoning();
+                  else if (!flushTimer) {
+                    flushTimer = setTimeout(() => {
+                      try {
+                        flushReasoning();
+                      } catch (error) {
+                        deliveryError = error;
+                      }
+                    }, 40);
+                  }
+                }
               }
               if (delta.content) {
-                input.onPhase?.("structuring");
+                publishPhase("structuring");
                 content += delta.content;
               }
             }
           },
         );
+        if (deliveryError) throw deliveryError;
+        flushReasoning();
       } catch (error) {
         const mapped = mapContextWindowError(error);
         if (mapped !== error) throw mapped;
@@ -550,6 +582,8 @@ export class OpenAiCompatibleProvider {
           throw new IncompatibleModelError(input.operation);
         }
         throw error;
+      } finally {
+        clearTimeout(flushTimer);
       }
       if (finishReason === "length") throw new IncompleteModelOutputError(input.operation);
       return input.parse(content);

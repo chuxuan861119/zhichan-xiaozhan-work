@@ -10,7 +10,7 @@ export function inspectTemporaryPsd(bytes: Uint8Array): {
 } {
   const fail = (): never => {
     throw new Error(
-      "仅支持8位RGB基础栅格图层PSD。文字、蒙版、智能对象、效果及图层组请先在原软件中栅格化。",
+      "仅支持8位RGB基础栅格图层PSD和基础图层蒙版。文字、智能对象、效果、高级蒙版及图层组请先在原软件中转换。",
     );
   };
   if (bytes.byteLength < 26 || bytes.byteLength > 50 * 1024 ** 2) fail();
@@ -41,6 +41,7 @@ export function inspectTemporaryPsd(bytes: Uint8Array): {
     return result;
   };
   const section = (end = bytes.length) => {
+    need(4, end);
     const length = u32();
     need(length, end);
     return p + length;
@@ -49,7 +50,8 @@ export function inspectTemporaryPsd(bytes: Uint8Array): {
   p = section(); // Image resources are bounded by the file and intentionally not retained on output.
   const outerEnd = section();
   let layerCount = 0,
-    backingPixels = 0;
+    backingPixels = 0,
+    maskPixels = 0;
   const channels: { width: number; height: number; length: number }[] = [];
   const zipSegments: { offset: number; length: number; rawLength: number }[] = [];
   if (outerEnd > p) {
@@ -77,23 +79,56 @@ export function inspectTemporaryPsd(bytes: Uint8Array): {
         )
           fail();
         if (top < 0 || left < 0 || bottom > height || right > width) backingPixels += w * h;
+        const layerChannels: { id: number; width: number; height: number; length: number }[] = [];
         const count = u16(),
           ids = new Set<number>();
-        if (count < 3 || count > 4) fail();
+        if (count < 3 || count > 5) fail();
         for (let c = 0; c < count; c++) {
           need(6, infoEnd);
           const id = data.getInt16(p);
           p += 2;
           const length = u32();
-          if (![-1, 0, 1, 2].includes(id) || ids.has(id) || length < 2) fail();
+          if (![-2, -1, 0, 1, 2].includes(id) || ids.has(id) || length < 2) fail();
           ids.add(id);
-          channels.push({ width: w, height: h, length });
+          layerChannels.push({ id, width: w, height: h, length });
         }
+        need(4, infoEnd);
         if (![0, 1, 2].every((id) => ids.has(id)) || u32() !== 0x3842494d) fail();
         need(8, infoEnd);
         p += 8;
         const extraEnd = section(infoEnd);
-        if (u32() !== 0) fail(); // Raster masks require explicit rasterization, never silent loss.
+        const maskEnd = section(extraEnd);
+        const mask = layerChannels.find((channel) => channel.id === -2);
+        if (mask) {
+          const length = maskEnd - p;
+          // Only a direct bitmap mask with position/disabled flags is representable.
+          if (length !== 18 && length !== 20) fail();
+          const top = i32(),
+            left = i32(),
+            bottom = i32(),
+            right = i32(),
+            outside = data.getUint8(p++),
+            flags = data.getUint8(p++);
+          const maskWidth = right - left,
+            maskHeight = bottom - top;
+          if (
+            [top, left, bottom, right].some((value) => Math.abs(value) > 100000) ||
+            maskWidth < 1 ||
+            maskHeight < 1 ||
+            maskWidth > 10000 ||
+            maskHeight > 10000 ||
+            maskWidth * maskHeight > 40_000_000 ||
+            (outside !== 0 && outside !== 255) ||
+            (flags & ~3) !== 0 ||
+            bytes.subarray(p, maskEnd).some((value) => value !== 0)
+          )
+            fail();
+          mask.width = maskWidth;
+          mask.height = maskHeight;
+          maskPixels += maskWidth * maskHeight;
+          p = maskEnd;
+        } else if (maskEnd !== p) fail();
+        channels.push(...layerChannels);
         const rangesEnd = section(extraEnd);
         if ((rangesEnd - p) % 8) fail();
         const defaultRange = [0, 0, 255, 255, 0, 0, 255, 255];
@@ -169,7 +204,8 @@ export function inspectTemporaryPsd(bytes: Uint8Array): {
     width,
     height,
     layerCount,
-    estimatedBytes: (fullPixels + backingPixels + width * height) * 4 * 12 + bytes.byteLength * 3,
+    estimatedBytes:
+      (fullPixels + backingPixels + maskPixels + width * height) * 4 * 12 + bytes.byteLength * 3,
     zipSegments,
   };
 }

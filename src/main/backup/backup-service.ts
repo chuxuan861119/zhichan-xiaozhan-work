@@ -35,9 +35,12 @@ import type { SettingsService } from "../settings/settings-service.js";
 import { backupFileError } from "./backup-errors.js";
 import {
   type BackupNameInfo,
+  backupDocumentGroup,
   backupNameToken,
   backupRelativeName,
+  managedBackupGroup,
   managedBackupIdentity,
+  managedBackupRevision,
   managedBackupTime,
 } from "./backup-naming.js";
 
@@ -59,14 +62,17 @@ export type BackupInspection = {
 
 export type BackupDelegate = {
   listModified(): Promise<DocumentModifiedInfo[]>;
-  backupOne(info: DocumentModifiedInfo, targetPath: string): Promise<void>;
+  backupOne(info: DocumentModifiedInfo, targetPath: string): Promise<void | VerifiedBackupCapture>;
   inspect(filePath: string): Promise<BackupInspection>;
   restoreOne(filePath: string): Promise<BackupRestoreResult>;
 };
 
+export type VerifiedBackupCapture = { inspection: BackupInspection; sha256: string };
+
 export type BackupServiceOptions = {
   beginBackgroundOperation?: () => () => void;
-  settings: Pick<SettingsService, "read" | "update"> & Partial<Pick<SettingsService, "status">>;
+  settings: Pick<SettingsService, "read" | "update"> &
+    Partial<Pick<SettingsService, "readReadOnly" | "status">>;
   delegate: BackupDelegate;
 };
 
@@ -82,8 +88,56 @@ export type BackupRunGuard = {
 type HealthyBackupBaseline = {
   revision: number;
   filePath: string;
-  verifiedFileState?: string;
 };
+
+type BackupPublication = {
+  name: string;
+  captured: DocumentModifiedInfo;
+  baseline: HealthyBackupBaseline;
+  verifiedState?: string;
+};
+
+type BackupRun = {
+  trigger: BackupTrigger;
+  generation?: number;
+  targets?: readonly BackupTarget[];
+  guard?: BackupRunGuard;
+  controller: AbortController;
+  started: boolean;
+};
+
+type BackupInventory = Map<string, Set<string>>;
+type VerifiedArchive = { state: string; inspected: BackupInspection; verifiedAt: number };
+const MAX_CACHED_ARCHIVES = 10_000;
+const MAX_STARTUP_ARCHIVE_PROBES = 3;
+// A periodic full read also catches media corruption that does not alter stat fields.
+const ARCHIVE_RECHECK_MS = 60 * 60_000;
+const BACKUP_CHECK_CANCELLED = new Error("Backup check cancelled");
+
+function readBeforeCancellation<T>(signal: AbortSignal, read: () => Promise<T>): Promise<T> {
+  signal.throwIfAborted();
+  return new Promise<T>((resolve, reject) => {
+    const cancel = () => reject(BACKUP_CHECK_CANCELLED);
+    signal.addEventListener("abort", cancel, { once: true });
+    // The OS may still be completing this read. Its result cannot resume the
+    // backup or start any writes once this promise has been cancelled.
+    Promise.resolve()
+      .then(() => {
+        signal.throwIfAborted();
+        return read();
+      })
+      .then(
+        (value) => {
+          signal.removeEventListener("abort", cancel);
+          resolve(value);
+        },
+        (error: unknown) => {
+          signal.removeEventListener("abort", cancel);
+          reject(error);
+        },
+      );
+  });
+}
 
 async function copyBackupExclusive(source: string, target: string): Promise<void> {
   if (usesHarmonyPublicFileCopy(target)) {
@@ -115,15 +169,14 @@ async function backupFileState(filePath: string): Promise<string> {
 }
 
 export class BackupService {
-  readonly #settings: Pick<SettingsService, "read" | "update"> &
-    Partial<Pick<SettingsService, "status">>;
+  readonly #settings: BackupServiceOptions["settings"];
   readonly #delegate: BackupDelegate;
 
   #timerId: ReturnType<typeof setInterval> | undefined;
   #initialTimerId: ReturnType<typeof setTimeout> | undefined;
   #generation = 0;
   #runInFlight: Promise<BackupRunResult> | undefined;
-  #queuedRuns = new Set<{ trigger: BackupTrigger; cancelRequested: boolean }>();
+  #queuedRuns = new Set<BackupRun>();
   #publishingFiles = new Set<string>();
   #scheduledSettings: BackupSettings | undefined;
   #suspended = false;
@@ -138,9 +191,12 @@ export class BackupService {
   #configuring = false;
   #configurationDone: Promise<void> | undefined;
   #shuttingDown = false;
+  #initialization = new AbortController();
+  #initializationDone: Promise<void> | undefined;
   #exitDrain: Promise<BackupRunResult> | undefined;
   #targetRuns = new Map<string, { again: boolean; promise: Promise<BackupRunResult> }>();
   #lastBackupPerDoc = new Map<string, HealthyBackupBaseline>();
+  #verifiedArchives = new Map<string, VerifiedArchive>();
   #operationStatus: BackupOperationStatus = {
     running: false,
     trigger: null,
@@ -173,32 +229,40 @@ export class BackupService {
     };
   }
 
-  async initialize(): Promise<void> {
+  initialize(): Promise<void> {
+    this.#initializationDone ??= this.#initialize();
+    return this.#initializationDone;
+  }
+
+  async #initialize(): Promise<void> {
+    const signal = this.#initialization.signal;
+    const generation = this.#generation;
     let appSettings: Awaited<ReturnType<BackupServiceOptions["settings"]["read"]>>;
     try {
-      appSettings = await this.#settings.read();
+      appSettings = await this.#readSettingsForCheck(signal);
     } catch (error) {
-      this.#recordRunFailure(error);
+      if (!signal.aborted) this.#recordRunFailure(error);
       return;
     }
     const settings = appSettings.backup;
-    if (!settings.folder) return;
-    if (settings.enabled) {
-      try {
-        await this.#ensureWritableFolder(settings.folder);
-      } catch (error) {
-        this.#recordRunFailure(error);
-        // Keep retrying when a removable drive or its permissions recover.
-        this.start(settings);
-        return;
-      }
-    }
+    if (signal.aborted || generation !== this.#generation || !settings.folder) return;
+    // Startup is read-only. Configuration probes writability when applying
+    // settings; a scheduled write can recreate a missing backup directory.
     try {
-      await this.#hydrateLatestHealthyBackup();
+      if (generation === this.#generation && !signal.aborted)
+        await this.#hydrateLatestHealthyBackup(settings, signal);
     } catch (error) {
-      this.#recordRunFailure(error);
+      if (!signal.aborted && generation === this.#generation) this.#recordRunFailure(error);
     }
-    if (settings.enabled) this.start(settings);
+    if (!signal.aborted && generation === this.#generation && settings.enabled)
+      this.start(settings);
+  }
+
+  #readSettingsForCheck(signal: AbortSignal): Promise<AppSettings> {
+    signal.throwIfAborted();
+    const readOnly = this.#settings.readReadOnly?.bind(this.#settings);
+    // read() can migrate settings or write a recovery copy. Never detach it.
+    return readOnly ? readBeforeCancellation(signal, readOnly) : this.#settings.read();
   }
 
   async configure(
@@ -287,10 +351,11 @@ export class BackupService {
       this.#lastRunFailureCount = 0;
       this.#lastError = null;
       this.#lastBackupPerDoc.clear();
+      this.#verifiedArchives.clear();
       this.#pendingFailures.clear();
       if (settings.folder) {
         try {
-          await this.#hydrateLatestHealthyBackup();
+          await this.#hydrateLatestHealthyBackup(settings);
         } catch (error) {
           this.#recordRunFailure(error);
         }
@@ -300,7 +365,7 @@ export class BackupService {
   }
 
   async runNow(): Promise<void> {
-    if (this.#suspended) {
+    if (this.#suspended || this.#shuttingDown) {
       throw new AppOperationError({ code: "OPERATION_IN_PROGRESS", message: "normalized" });
     }
     await this.#enqueueBackup({ trigger: "manual" });
@@ -317,7 +382,7 @@ export class BackupService {
     target: BackupTarget,
     trigger: Extract<BackupTrigger, "idle" | "patent-close">,
   ): Promise<BackupRunResult> {
-    if (this.#suspended) {
+    if (this.#suspended || this.#shuttingDown) {
       throw new AppOperationError({ code: "OPERATION_IN_PROGRESS", message: "normalized" });
     }
     const key = `${target.documentType}:${target.documentId}`;
@@ -356,7 +421,7 @@ export class BackupService {
     this.#timerId = undefined;
     this.#initialTimerId = undefined;
     this.#nextBackupAt = null;
-    for (const run of this.#queuedRuns) run.cancelRequested = true;
+    this.#cancelQueuedRuns();
     const operation = (async (): Promise<BackupRunResult> => {
       await this.#runInFlight?.catch(() => undefined);
       return {
@@ -387,9 +452,13 @@ export class BackupService {
     if (![...this.#queuedRuns].some((run) => run.trigger === "application-close")) return;
     // An exit backup can be waiting behind an idle/scheduled backup. Stop that
     // queue at its next safe file boundary too, rather than losing the request.
-    for (const run of this.#queuedRuns) run.cancelRequested = true;
+    this.#cancelQueuedRuns();
     if (this.#operationStatus.running)
       this.#operationStatus = { ...this.#operationStatus, cancelRequested: true };
+  }
+
+  #cancelQueuedRuns(): void {
+    for (const run of this.#queuedRuns) run.controller.abort(BACKUP_CHECK_CANCELLED);
   }
 
   start(settings: BackupSettings): void {
@@ -417,6 +486,16 @@ export class BackupService {
       this.#nextBackupAt = new Date(
         initial ? firstIntervalAt : Date.now() + intervalMs,
       ).toISOString();
+      if (
+        [...this.#queuedRuns].some(
+          (entry) =>
+            entry.trigger === "scheduled" &&
+            entry.generation === generation &&
+            !entry.started &&
+            !entry.controller.signal.aborted,
+        )
+      )
+        return;
       void this.#enqueueBackup({ trigger: "scheduled", generation }).catch((error: unknown) => {
         if (generation === this.#generation) this.#recordRunFailure(error);
       });
@@ -451,8 +530,11 @@ export class BackupService {
 
   async shutdown(): Promise<void> {
     this.#shuttingDown = true;
+    this.#initialization.abort(BACKUP_CHECK_CANCELLED);
     this.stop();
+    this.#cancelQueuedRuns();
     await this.#configurationDone;
+    await this.#initializationDone;
     await this.#runInFlight?.catch(() => undefined);
     this.stop();
   }
@@ -483,61 +565,93 @@ export class BackupService {
   }
 
   async list(settings?: BackupSettings): Promise<BackupEntry[]> {
-    const appSettings = { backup: settings ?? (await this.#settings.read()).backup };
-    if (!appSettings.backup.folder) return [];
+    const folder = (settings ?? (await this.#settings.read()).backup).folder;
+    return folder ? this.#listEntries(folder) : [];
+  }
 
+  async listOverview(): Promise<BackupEntry[]> {
+    const folder = (await this.#settings.read()).backup.folder;
+    return folder ? this.#listEntries(folder, undefined, true) : [];
+  }
+
+  async inspectEntry(fileName: string): Promise<BackupEntry | null> {
+    const folder = (await this.#settings.read()).backup.folder;
+    return folder ? this.#readListEntry(folder, fileName, false) : null;
+  }
+
+  async #listEntries(
+    folder: string,
+    signal?: AbortSignal,
+    overview = false,
+  ): Promise<BackupEntry[]> {
     const entries: BackupEntry[] = [];
-    const files = await this.#backupFiles(appSettings.backup.folder);
-    for (const file of files) {
-      if (!file.endsWith(".patdoc")) continue;
-
-      let filePath: string;
-      try {
-        filePath = await this.#safePath(appSettings.backup.folder, file);
-      } catch {
-        continue;
-      }
-      if (this.#publishingFiles.has(filePath)) continue;
-      const managed = this.#isManagedBackupFile(file);
-      let fileStat: Awaited<ReturnType<typeof stat>>;
-      try {
-        fileStat = await stat(filePath);
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
-        throw error;
-      }
-      try {
-        const inspected = await this.#delegate.inspect(filePath);
-        entries.push({
-          fileName: file,
-          displayName: inspected.displayName,
-          documentType: inspected.documentType,
-          documentId: inspected.documentId,
-          revision: inspected.revision,
-          sizeBytes: fileStat.size,
-          backedUpAt: backupModifiedAt(filePath, fileStat.mtime).toISOString(),
-          managed: managedBackupIdentity(file, inspected),
-          status: "healthy",
-          errorMessage: null,
-        });
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
-        entries.push({
-          fileName: file,
-          displayName: file.replace(/\.patdoc$/, ""),
-          documentType: null,
-          documentId: null,
-          revision: null,
-          sizeBytes: fileStat.size,
-          backedUpAt: backupModifiedAt(filePath, fileStat.mtime).toISOString(),
-          managed,
-          status: "damaged",
-          errorMessage: this.#errorMessage(error),
-        });
-      }
+    for (const name of await this.#backupFiles(folder, signal)) {
+      const entry = await this.#readListEntry(folder, name, overview, signal);
+      if (entry) entries.push(entry);
     }
-
     return entries.sort((a, b) => b.backedUpAt.localeCompare(a.backedUpAt));
+  }
+
+  async #readListEntry(
+    folder: string,
+    name: string,
+    overview: boolean,
+    signal?: AbortSignal,
+  ): Promise<BackupEntry | null> {
+    const read = <T>(operation: () => Promise<T>) =>
+      signal ? readBeforeCancellation(signal, operation) : operation();
+
+    let path: string;
+    try {
+      path = await read(() => this.#safePath(folder, name));
+    } catch (error) {
+      if (error === BACKUP_CHECK_CANCELLED) throw error;
+      return null;
+    }
+    if (this.#publishingFiles.has(path)) return null;
+    let fileStat: Awaited<ReturnType<typeof stat>>;
+    try {
+      fileStat = await read(() => stat(path));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+      throw error;
+    }
+    const base = {
+      fileName: name,
+      displayName: name.replace(/\.patdoc$/, ""),
+      documentType: null,
+      documentId: null,
+      revision: null,
+      sizeBytes: fileStat.size,
+      backedUpAt: backupModifiedAt(path, fileStat.mtime).toISOString(),
+      errorMessage: null,
+    };
+    try {
+      const archive = overview
+        ? await this.#readCachedArchive(path, signal)
+        : await this.#inspectArchive(path, true, signal);
+      if (!archive) return { ...base, managed: false, status: "unchecked" };
+      const { inspected } = archive;
+      return {
+        ...base,
+        displayName: inspected.displayName,
+        documentType: inspected.documentType,
+        documentId: inspected.documentId,
+        revision: inspected.revision,
+        managed: managedBackupIdentity(name, inspected),
+        status: "healthy",
+      };
+    } catch (error) {
+      if (error === BACKUP_CHECK_CANCELLED) throw error;
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+      if (overview) return { ...base, managed: false, status: "unchecked" };
+      return {
+        ...base,
+        managed: this.#isManagedBackupFile(name),
+        status: "damaged",
+        errorMessage: this.#errorMessage(error),
+      };
+    }
   }
 
   async restore(fileName: string): Promise<BackupRestoreResult> {
@@ -631,15 +745,20 @@ export class BackupService {
     guard?: BackupRunGuard;
   }): Promise<BackupRunResult> {
     if (this.#exitDrain) return this.#exitDrain;
-    const state = { ...input, cancelRequested: false };
+    const state = { ...input, controller: new AbortController(), started: false };
     this.#queuedRuns.add(state);
     const previous = this.#runInFlight ?? Promise.resolve(undefined as never);
     const run = previous
       .catch(() => undefined as never)
       .then(async () => {
+        if (state.controller.signal.aborted) return this.#stoppedResult(state.trigger);
+        state.started = true;
         const release = this.beginBackgroundOperation?.();
         try {
           return await this.#runBackupOnce(state);
+        } catch (error) {
+          if (error === BACKUP_CHECK_CANCELLED) return this.#stoppedResult(state.trigger);
+          throw error;
         } finally {
           release?.();
           // Runs are serialized: this cleanup cannot reset a newer operation.
@@ -661,26 +780,27 @@ export class BackupService {
     return inFlight;
   }
 
-  async #runBackupOnce(input: {
-    trigger: BackupTrigger;
-    cancelRequested: boolean;
-    generation?: number;
-    targets?: readonly BackupTarget[];
-    guard?: BackupRunGuard;
-  }): Promise<BackupRunResult> {
-    const generation = input.generation ?? this.#generation;
-    const completedAt = () => new Date().toISOString();
-    const emptyResult = (cancelled = false): BackupRunResult => ({
-      trigger: input.trigger,
+  #stoppedResult(trigger: BackupTrigger, cancelled = true): BackupRunResult {
+    return {
+      trigger,
       attemptedCount: 0,
       successCount: 0,
       skippedCount: 0,
       failures: [],
       cancelled,
-      completedAt: completedAt(),
-    });
-    if (generation !== this.#generation || input.cancelRequested) return emptyResult(true);
-    const appSettings = await this.#settings.read();
+      completedAt: new Date().toISOString(),
+    };
+  }
+
+  async #runBackupOnce(input: BackupRun): Promise<BackupRunResult> {
+    const generation = input.generation ?? this.#generation;
+    const completedAt = () => new Date().toISOString();
+    const emptyResult = (cancelled = false) => this.#stoppedResult(input.trigger, cancelled);
+    const signal = input.controller.signal;
+    const read = <T>(operation: () => Promise<T>) => readBeforeCancellation(signal, operation);
+    if (generation !== this.#generation || signal.aborted) return emptyResult(true);
+    const appSettings = await this.#readSettingsForCheck(signal);
+    signal.throwIfAborted();
     input.guard?.beforeRun(appSettings);
     if (
       generation !== this.#generation ||
@@ -695,32 +815,24 @@ export class BackupService {
     let failureCount = 0;
     let skippedCount = 0;
     const failures: BackupRunResult["failures"] = [];
-    try {
-      input.guard?.assertAuthorized();
-      await mkdir(appSettings.backup.folder, { recursive: true });
-    } catch (error) {
-      this.#recordRunFailure(error);
-      return {
-        ...emptyResult(),
-        attemptedCount: 1,
-        failures: [
-          {
-            target: input.targets?.[0] ?? {
-              documentType: "patent",
-              documentId: "00000000-0000-4000-8000-000000000000",
-            },
-            displayName: "备份文件夹",
-            message: this.#errorMessage(error),
-          },
-        ],
-      };
-    }
-    if (generation !== this.#generation) return emptyResult(true);
+    const folder = appSettings.backup.folder;
+    let inventoryPromise: Promise<BackupInventory> | undefined;
+    const inventory = () => (inventoryPromise ??= this.#inventory(folder, signal));
+    const result = (cancelled: boolean): BackupRunResult => ({
+      trigger: input.trigger,
+      attemptedCount: successCount + failureCount,
+      successCount,
+      skippedCount,
+      failures,
+      cancelled,
+      completedAt: completedAt(),
+    });
 
     let modified: DocumentModifiedInfo[];
     try {
-      modified = await this.#delegate.listModified();
+      modified = await read(() => this.#delegate.listModified());
     } catch (error) {
+      if (error === BACKUP_CHECK_CANCELLED) throw error;
       this.#recordRunFailure(error);
       throw error;
     }
@@ -730,7 +842,7 @@ export class BackupService {
     const selected = targets
       ? modified.filter((info) => targets.has(`${info.documentType}:${info.documentId}`))
       : modified;
-    if (generation !== this.#generation || input.cancelRequested) return emptyResult(true);
+    if (generation !== this.#generation || signal.aborted) return emptyResult(true);
     const activeKeys = new Set(modified.map((info) => `${info.documentType}:${info.documentId}`));
     for (const key of this.#pendingFailures.keys()) {
       if (!activeKeys.has(key)) this.#pendingFailures.delete(key);
@@ -745,124 +857,66 @@ export class BackupService {
     };
     for (const info of selected) {
       input.guard?.assertAuthorized();
-      if (generation !== this.#generation) {
-        this.#operationStatus = {
-          ...this.#operationStatus,
-          running: false,
-          trigger: null,
-          currentDisplayName: null,
-        };
-        return emptyResult(true);
-      }
-      if (input.cancelRequested) {
-        this.#operationStatus = {
-          ...this.#operationStatus,
-          running: false,
-          trigger: null,
-          currentDisplayName: null,
-        };
-        return {
-          trigger: input.trigger,
-          attemptedCount: successCount + failureCount,
-          successCount,
-          skippedCount,
-          failures,
-          cancelled: true,
-          completedAt: completedAt(),
-        };
-      }
+      if (generation !== this.#generation) return emptyResult(true);
+      if (signal.aborted) return result(true);
       const key = `${info.documentType}:${info.documentId}`;
-      // Skip only when the same revision still has a healthy managed file.
-      this.#operationStatus = { ...this.#operationStatus, currentDisplayName: null };
-      if (
-        await this.#hasHealthyBaseline(key, info.revision, input.trigger === "application-close")
-      ) {
-        try {
-          if (input.trigger !== "application-close") {
-            await this.#organizeManagedBackups(info, appSettings.backup.folder, input.guard);
-          }
-        } catch (error) {
-          const message = `备份整理失败，原文件已保留：${this.#errorMessage(error)}`.slice(
-            0,
-            2_000,
-          );
-          this.#pendingFailures.set(key, message);
-          failures.push({
-            target: { documentType: info.documentType, documentId: info.documentId },
-            displayName: info.displayName,
-            message,
-          });
-          failureCount += 1;
-          this.#operationStatus.completedCount += 1;
-          continue;
-        }
-        if (generation !== this.#generation) return emptyResult(true);
-        this.#pendingFailures.delete(key);
-        skippedCount += 1;
-        this.#operationStatus = {
-          ...this.#operationStatus,
-          completedCount: this.#operationStatus.completedCount + 1,
-        };
-        continue;
-      }
-      this.#operationStatus = { ...this.#operationStatus, currentDisplayName: info.displayName };
-      const backupTime = new Date();
-      const fileName = backupFileName(appSettings.backup.folder, info, backupTime);
-      let finalPath = join(appSettings.backup.folder, fileName);
-      const partialPath = `${finalPath}.partial-${randomUUID()}`;
+      let healthyBaseline = false;
+      let published = false;
       try {
-        input.guard?.assertAuthorized();
-        await this.#safePath(appSettings.backup.folder, fileName, true);
-        await this.#delegate.backupOne(info, partialPath);
-        const inspected = await this.#delegate.inspect(partialPath);
-        if (
-          inspected.documentType !== info.documentType ||
-          inspected.documentId !== info.documentId ||
-          !Number.isSafeInteger(inspected.revision) ||
-          inspected.revision < info.revision
-        )
-          throw new Error("备份内容与待备份文档不一致，未发布文件，请重试。");
-        // Editing may advance between listing the library and capturing the archive.
-        const captured = {
-          ...info,
-          revision: inspected.revision,
-          displayName: inspected.displayName,
-        };
-        // Exclusive publication never overwrites an existing backup.
-        finalPath = await this.#publishExclusive(
-          partialPath,
-          appSettings.backup.folder,
-          backupFileName(appSettings.backup.folder, captured, backupTime),
-          captured,
-          backupTime,
-          input.guard,
-        );
-        await preserveBackupTimes(finalPath, backupTime, backupTime);
-        await unlink(partialPath);
-        if (!input.cancelRequested) {
-          await this.#organizeManagedBackups(captured, appSettings.backup.folder, input.guard);
-          await this.#pruneManagedBackups(captured, appSettings.backup.folder, input.guard);
+        healthyBaseline =
+          (await this.#hasHealthyBaseline(key, info.revision, signal)) ||
+          (await this.#reuseAvailableRevision(info, folder, inventory, signal));
+        if (generation !== this.#generation) return emptyResult(true);
+        signal.throwIfAborted();
+        if (healthyBaseline) {
+          if (input.trigger !== "application-close") {
+            await this.#organizeManagedBackups(info, folder, inventory, input);
+          }
+          skippedCount += 1;
+        } else {
+          // From the first write through final verification, finish this file
+          // even if the caller asks to stop. Checks outside this section can detach.
+          this.#operationStatus.currentDisplayName = info.displayName;
+          let archive: Awaited<ReturnType<BackupService["writeBackup"]>>;
+          try {
+            archive = await this.writeBackup(info, folder, input.guard);
+          } finally {
+            this.#operationStatus.currentDisplayName = null;
+          }
+          if (generation !== this.#generation) return emptyResult(true);
+          this.#lastBackupPerDoc.set(key, archive.baseline);
+          published = true;
+          if (!signal.aborted) {
+            const files = await inventory();
+            this.#addToInventory(files, archive.name);
+            await this.#organizeManagedBackups(archive.captured, folder, inventory, input);
+            await this.#pruneManagedBackups(archive.captured, folder, files, input, archive);
+          }
+          successCount += 1;
         }
         if (generation !== this.#generation) return emptyResult(true);
-        this.#lastBackupPerDoc.set(key, { revision: captured.revision, filePath: finalPath });
-        if (!(await this.#hasHealthyBaseline(key, captured.revision))) {
-          throw new Error("备份发布后校验失败，请重试。");
-        }
         this.#pendingFailures.delete(key);
-        successCount += 1;
       } catch (error) {
-        await unlink(partialPath).catch(() => undefined);
         if (generation !== this.#generation) return emptyResult(true);
-        // Leave the baseline unchanged so a failed backup is retried next tick.
+        if (error === BACKUP_CHECK_CANCELLED) {
+          if (published) {
+            this.#pendingFailures.delete(key);
+            successCount += 1;
+          }
+          return result(true);
+        }
         failureCount += 1;
-        this.#pendingFailures.set(
-          key,
-          `《${info.displayName}》备份失败：${this.#errorMessage(error)}`.slice(0, 2_000),
-        );
+        const detail = this.#errorMessage(error);
+        const message = (
+          healthyBaseline
+            ? `备份整理失败，原文件已保留：${detail}`
+            : `《${info.displayName}》备份失败：${detail}`
+        ).slice(0, 2_000);
+        this.#pendingFailures.set(key, message);
         failures.push({
           target: { documentType: info.documentType, documentId: info.documentId },
           displayName: info.displayName,
-          message: this.#errorMessage(error),
+          message: healthyBaseline ? message : detail,
         });
       }
       this.#operationStatus = {
@@ -885,15 +939,75 @@ export class BackupService {
       currentDisplayName: null,
       cancelRequested: false,
     };
-    return {
-      trigger: input.trigger,
-      attemptedCount: successCount + failureCount,
-      successCount,
-      skippedCount,
-      failures,
-      cancelled: false,
-      completedAt: completedAt(),
-    };
+    return result(signal.aborted);
+  }
+
+  private async writeBackup(
+    info: DocumentModifiedInfo,
+    folder: string,
+    guard?: BackupRunGuard,
+  ): Promise<BackupPublication> {
+    const backupTime = new Date();
+    const fileName = backupFileName(folder, info, backupTime);
+    const partialPath = `${join(folder, fileName)}.partial-${randomUUID()}`;
+    let hasPartial = false;
+    try {
+      guard?.assertAuthorized();
+      await mkdir(folder, { recursive: true });
+      await this.#safePath(folder, fileName, true);
+      hasPartial = true;
+      const proof = await this.#delegate.backupOne(info, partialPath);
+      const inspected = proof?.inspection ?? (await this.#delegate.inspect(partialPath));
+      if (
+        inspected.documentType !== info.documentType ||
+        inspected.documentId !== info.documentId ||
+        !Number.isSafeInteger(inspected.revision) ||
+        inspected.revision < info.revision
+      )
+        throw new Error("备份内容与待备份文档不一致，未发布文件，请重试。");
+      // Editing may advance between listing and capturing the archive.
+      const captured = {
+        ...info,
+        revision: inspected.revision,
+        displayName: inspected.displayName,
+      };
+      const {
+        path: finalPath,
+        name,
+        verifiedState,
+      } = await this.#publishExclusive(
+        partialPath,
+        folder,
+        backupFileName(folder, captured, backupTime),
+        captured,
+        backupTime,
+        guard,
+        proof?.sha256,
+      );
+      if (!verifiedState) await preserveBackupTimes(finalPath, backupTime, backupTime);
+      await unlink(partialPath);
+      hasPartial = false;
+      const verified = verifiedState
+        ? this.#cacheArchive(finalPath, verifiedState, inspected)
+        : await this.#inspectArchive(finalPath, true);
+      if (
+        verified.inspected.documentType !== captured.documentType ||
+        verified.inspected.documentId !== captured.documentId ||
+        verified.inspected.revision !== captured.revision ||
+        !managedBackupIdentity(name, verified.inspected)
+      ) {
+        throw new Error("备份发布后校验失败，请重试。");
+      }
+      return {
+        name,
+        captured,
+        baseline: { revision: captured.revision, filePath: finalPath },
+        ...(verifiedState ? { verifiedState } : {}),
+      };
+    } catch (error) {
+      if (hasPartial) await unlink(partialPath).catch(() => undefined);
+      throw error;
+    }
   }
 
   async #ensureWritableFolder(folder: string): Promise<void> {
@@ -916,58 +1030,141 @@ export class BackupService {
     this.#lastError = this.#errorMessage(error);
   }
 
-  async #hasHealthyBaseline(key: string, revision: number, quick = false): Promise<boolean> {
+  async #inspectArchive(
+    path: string,
+    fresh: boolean,
+    signal?: AbortSignal,
+  ): Promise<VerifiedArchive> {
+    const read = <T>(operation: () => Promise<T>) =>
+      signal ? readBeforeCancellation(signal, operation) : operation();
+    const state = await read(() => backupFileState(path));
+    const cached = fresh ? undefined : this.#cachedArchive(path, state);
+    if (cached) return cached;
+    this.#verifiedArchives.delete(path);
+    const inspected = await read(() => this.#delegate.inspect(path));
+    if ((await read(() => backupFileState(path))) !== state) {
+      throw new Error("校验期间备份文件已变化");
+    }
+    signal?.throwIfAborted();
+    return this.#cacheArchive(path, state, inspected);
+  }
+
+  #cachedArchive(path: string, state: string): VerifiedArchive | undefined {
+    const cached = this.#verifiedArchives.get(path);
+    const age = cached ? Date.now() - cached.verifiedAt : Infinity;
+    return cached?.state === state && age >= 0 && age < ARCHIVE_RECHECK_MS ? cached : undefined;
+  }
+
+  async #readCachedArchive(
+    path: string,
+    signal?: AbortSignal,
+  ): Promise<VerifiedArchive | undefined> {
+    if (!this.#verifiedArchives.has(path)) return undefined;
+    const state = await (signal
+      ? readBeforeCancellation(signal, () => backupFileState(path))
+      : backupFileState(path));
+    return this.#cachedArchive(path, state);
+  }
+
+  #cacheArchive(path: string, state: string, inspected: BackupInspection): VerifiedArchive {
+    const verified = { state, inspected, verifiedAt: Date.now() };
+    if (this.#verifiedArchives.size >= MAX_CACHED_ARCHIVES) {
+      const oldest = this.#verifiedArchives.keys().next();
+      if (!oldest.done) this.#verifiedArchives.delete(oldest.value);
+    }
+    this.#verifiedArchives.set(path, verified);
+    return verified;
+  }
+
+  async #hasHealthyBaseline(key: string, revision: number, signal: AbortSignal): Promise<boolean> {
     const baseline = this.#lastBackupPerDoc.get(key);
     if (!baseline || baseline.revision !== revision) return false;
     try {
-      const before = await backupFileState(baseline.filePath);
-      if (quick && baseline.verifiedFileState === before) return true;
-      const inspected = await this.#delegate.inspect(baseline.filePath);
+      const { inspected } = await this.#inspectArchive(baseline.filePath, false, signal);
       if (
         `${inspected.documentType}:${inspected.documentId}` === key &&
-        inspected.revision === revision &&
-        before === (await backupFileState(baseline.filePath))
+        inspected.revision === revision
       ) {
-        baseline.verifiedFileState = before;
         return true;
       }
-    } catch {
+    } catch (error) {
+      if (error === BACKUP_CHECK_CANCELLED) throw error;
       // A present file is not necessarily a usable backup.
     }
     this.#lastBackupPerDoc.delete(key);
     return false;
   }
 
-  async #hydrateLatestHealthyBackup(): Promise<void> {
-    this.#lastBackupPerDoc.clear();
-    const folder = (await this.#settings.read()).backup.folder;
-    const healthy = (await this.list()).filter(
-      (entry) =>
-        entry.managed &&
-        entry.status === "healthy" &&
-        entry.documentType !== null &&
-        entry.documentId !== null &&
-        entry.revision !== null,
-    );
-    for (const entry of healthy) {
+  async #hydrateLatestHealthyBackup(settings: BackupSettings, signal?: AbortSignal): Promise<void> {
+    const { folder } = settings;
+    if (!folder) return;
+    const generation = this.#generation;
+    const root = await (signal
+      ? readBeforeCancellation(signal, () => realpath(folder))
+      : realpath(folder));
+    const candidates = await this.#listEntries(root, signal, true);
+    if (generation !== this.#generation || signal?.aborted) return;
+    let probes = 0;
+    for (const candidate of candidates) {
+      if (!this.#isManagedBackupFile(candidate.fileName)) continue;
+      let entry: BackupEntry | null = candidate;
+      if (candidate.status === "unchecked") {
+        if (probes++ >= MAX_STARTUP_ARCHIVE_PROBES) continue;
+        entry = await this.#readListEntry(root, candidate.fileName, false, signal);
+      }
+      if (generation !== this.#generation || signal?.aborted) return;
       if (
+        !entry?.managed ||
+        entry.status !== "healthy" ||
         entry.documentType === null ||
         entry.documentId === null ||
-        entry.revision === null ||
-        folder === null
-      ) {
+        entry.revision === null
+      )
         continue;
-      }
       const key = `${entry.documentType}:${entry.documentId}`;
       const current = this.#lastBackupPerDoc.get(key);
       if (!current || entry.revision > current.revision) {
         this.#lastBackupPerDoc.set(key, {
           revision: entry.revision,
-          filePath: join(folder, entry.fileName),
+          filePath: join(root, entry.fileName),
         });
       }
+      if (!this.#lastBackupAt || entry.backedUpAt > this.#lastBackupAt)
+        this.#lastBackupAt = entry.backedUpAt;
+      break;
     }
-    this.#lastBackupAt = healthy[0]?.backedUpAt ?? null;
+  }
+
+  async #reuseAvailableRevision(
+    info: DocumentModifiedInfo,
+    folder: string,
+    inventory: () => Promise<BackupInventory>,
+    signal: AbortSignal,
+  ): Promise<boolean> {
+    const grouped = await inventory();
+    for (const name of grouped.get(backupDocumentGroup(info)) ?? []) {
+      if (!managedBackupIdentity(name, info)) continue;
+      try {
+        const path = await readBeforeCancellation(signal, () => this.#safePath(folder, name));
+        if (this.#publishingFiles.has(path)) continue;
+        const { inspected } = await this.#inspectArchive(path, false, signal);
+        if (
+          inspected.documentId !== info.documentId ||
+          inspected.documentType !== info.documentType ||
+          inspected.revision !== info.revision
+        )
+          continue;
+        this.#lastBackupPerDoc.set(`${info.documentType}:${info.documentId}`, {
+          filePath: path,
+          revision: info.revision,
+        });
+        return true;
+      } catch (error) {
+        if (error === BACKUP_CHECK_CANCELLED) throw error;
+        // Try another copy or make a new one, leaving the damaged file untouched.
+      }
+    }
+    return false;
   }
 
   #errorMessage(error: unknown): string {
@@ -1086,13 +1283,17 @@ export class BackupService {
     return path;
   }
 
-  async #backupFiles(folder: string): Promise<string[]> {
+  async #backupFiles(folder: string, signal?: AbortSignal): Promise<string[]> {
+    const readDir = (path: string) => {
+      const read = () => readdir(path, { withFileTypes: true });
+      return signal ? readBeforeCancellation(signal, read) : read();
+    };
     const result: string[] = [];
-    for (const entry of await readdir(folder, { withFileTypes: true })) {
+    for (const entry of await readDir(folder)) {
       if (entry.isSymbolicLink()) continue;
       if (entry.isFile() && entry.name.endsWith(".patdoc")) result.push(entry.name);
       if (entry.isDirectory() && /^\d{4}-(?:0[1-9]|1[0-2])$/u.test(entry.name)) {
-        const children = await readdir(join(folder, entry.name), { withFileTypes: true }).catch(
+        const children = await readDir(join(folder, entry.name)).catch(
           (error: NodeJS.ErrnoException) => {
             if (error.code === "ENOENT") return [];
             throw error;
@@ -1107,34 +1308,63 @@ export class BackupService {
     return result;
   }
 
+  #addToInventory(inventory: BackupInventory, name: string): void {
+    const group = managedBackupGroup(name);
+    if (!group) return;
+    const names = inventory.get(group) ?? new Set<string>();
+    names.add(name);
+    inventory.set(group, names);
+  }
+
+  async #inventory(folder: string, signal: AbortSignal): Promise<BackupInventory> {
+    const inventory: BackupInventory = new Map();
+    const files = await this.#backupFiles(folder, signal).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === "ENOENT") return [];
+      throw error;
+    });
+    for (const name of files) this.#addToInventory(inventory, name);
+    return inventory;
+  }
+
   async #organizeManagedBackups(
     info: DocumentModifiedInfo,
     folder: string,
-    guard?: BackupRunGuard,
+    inventory: () => Promise<BackupInventory>,
+    run: BackupRun,
   ): Promise<void> {
     if (!info.createdAt || !Number.isFinite(Date.parse(info.createdAt))) return;
-    for (const name of await this.#backupFiles(folder)) {
+    const { guard, generation = this.#generation } = run;
+    const signal = run.controller.signal;
+    const read = <T>(operation: () => Promise<T>) => readBeforeCancellation(signal, operation);
+    const grouped = await inventory();
+    const candidates = grouped.get(backupDocumentGroup(info));
+    for (const name of [...(candidates ?? [])]) {
+      if (generation !== this.#generation) return;
       guard?.assertAuthorized();
-      if (!this.#isManagedBackupFile(name)) continue;
       let source: string;
+      let archive: VerifiedArchive;
+      let sourceStat: Awaited<ReturnType<typeof stat>>;
       try {
-        source = await this.#safePath(folder, name);
-      } catch {
+        source = await read(() => this.#safePath(folder, name));
+        sourceStat = await read(() => stat(source));
+        const revision = managedBackupRevision(name);
+        if (revision === undefined) continue;
+        const time = backupModifiedAt(source, sourceStat.mtime);
+        // Names/stats may rule a move out, but cannot authorize one.
+        if (backupFileName(folder, { ...info, revision }, time, backupNameToken(name)) === name)
+          continue;
+        archive = await this.#inspectArchive(source, false, signal);
+      } catch (error) {
+        if (error === BACKUP_CHECK_CANCELLED) throw error;
         continue;
       }
-      let inspected: BackupInspection;
-      try {
-        inspected = await this.#delegate.inspect(source);
-      } catch {
-        continue;
-      }
+      const { inspected } = archive;
       if (
         inspected.documentId !== info.documentId ||
         inspected.documentType !== info.documentType ||
         !managedBackupIdentity(name, inspected)
       )
         continue;
-      const sourceStat = await stat(source);
       const sourceTime = backupModifiedAt(source, sourceStat.mtime);
       const targetName = backupFileName(
         folder,
@@ -1143,29 +1373,42 @@ export class BackupService {
         backupNameToken(name),
       );
       if (targetName === name) continue;
-      const target = await this.#publishExclusive(
-        source,
-        folder,
-        targetName,
-        { ...info, revision: inspected.revision },
-        sourceTime,
-        guard,
-      );
-      const verified = await this.#delegate.inspect(target);
-      if (
-        verified.documentId !== inspected.documentId ||
-        verified.documentType !== inspected.documentType ||
-        verified.revision !== inspected.revision
-      ) {
-        throw new Error("整理后的备份校验失败，未删除原文件");
+      // Cached metadata can plan a rename, but never authorize removing the original.
+      if ((await this.#inspectArchive(source, true, signal)).state !== archive.state) continue;
+      if (generation !== this.#generation) return;
+      signal.throwIfAborted();
+      this.#operationStatus.currentDisplayName = info.displayName;
+      try {
+        const { path: target, name: publishedName } = await this.#publishExclusive(
+          source,
+          folder,
+          targetName,
+          { ...info, revision: inspected.revision },
+          sourceTime,
+          guard,
+        );
+        await preserveBackupTimes(target, sourceStat.atime, sourceTime);
+        const verified = await this.#inspectArchive(target, true);
+        if (
+          verified.inspected.documentId !== inspected.documentId ||
+          verified.inspected.documentType !== inspected.documentType ||
+          verified.inspected.revision !== inspected.revision ||
+          (await backupFileState(source)) !== archive.state
+        ) {
+          throw new Error("整理后的备份校验失败，未删除原文件");
+        }
+        guard?.assertAuthorized();
+        await unlink(source);
+        this.#verifiedArchives.delete(source);
+        candidates?.delete(name);
+        this.#addToInventory(grouped, publishedName);
+        const key = `${info.documentType}:${info.documentId}`;
+        const baseline = this.#lastBackupPerDoc.get(key);
+        if (baseline?.filePath === source)
+          this.#lastBackupPerDoc.set(key, { ...baseline, filePath: target });
+      } finally {
+        this.#operationStatus.currentDisplayName = null;
       }
-      await preserveBackupTimes(target, sourceStat.atime, sourceTime);
-      guard?.assertAuthorized();
-      await unlink(source);
-      const key = `${info.documentType}:${info.documentId}`;
-      const baseline = this.#lastBackupPerDoc.get(key);
-      if (baseline?.filePath === source)
-        this.#lastBackupPerDoc.set(key, { ...baseline, filePath: target });
     }
   }
 
@@ -1176,8 +1419,11 @@ export class BackupService {
     info: DocumentModifiedInfo,
     time: Date,
     guard?: BackupRunGuard,
-  ): Promise<string> {
+    verifiedSha256?: string,
+  ): Promise<{ path: string; name: string; verifiedState?: string }> {
     const sourceHash = await this.#fileHash(source);
+    if (verifiedSha256 !== undefined && sourceHash !== verifiedSha256)
+      throw new Error("已校验的备份文件在发布前发生变化。");
     let candidate = name;
     for (let attempt = 0; attempt < 5; attempt += 1) {
       guard?.assertAuthorized();
@@ -1194,10 +1440,19 @@ export class BackupService {
         } finally {
           await handle.close();
         }
-        if ((await this.#fileHash(target)) !== sourceHash) {
+        if (verifiedSha256 !== undefined) await preserveBackupTimes(target, time, time);
+        const state = verifiedSha256 === undefined ? undefined : await backupFileState(target);
+        if (
+          (await this.#fileHash(target)) !== sourceHash ||
+          (state !== undefined && state !== (await backupFileState(target)))
+        ) {
           throw new Error("备份副本校验失败，未替换原有备份");
         }
-        return target;
+        return {
+          path: target,
+          name: candidate,
+          ...(state === undefined ? {} : { verifiedState: state }),
+        };
       } catch (error) {
         if (copied) {
           await unlink(target).catch(() => undefined);
@@ -1215,31 +1470,50 @@ export class BackupService {
   async #pruneManagedBackups(
     info: DocumentModifiedInfo,
     folder: string,
-    guard?: BackupRunGuard,
+    inventory: BackupInventory,
+    run: BackupRun,
+    published: BackupPublication,
   ): Promise<void> {
-    const files = (await this.#backupFiles(folder)).filter((file) =>
-      this.#isManagedBackupFile(file),
-    );
-    const matching: Array<{ filePath: string; revision: number; modifiedMs: number }> = [];
+    const files = inventory.get(backupDocumentGroup(info)) ?? new Set<string>();
+    if (files.size <= 3) return;
+    const { guard, generation = this.#generation } = run;
+    const signal = run.controller.signal;
+    const read = <T>(operation: () => Promise<T>) => readBeforeCancellation(signal, operation);
+    const matching: Array<{
+      file: string;
+      filePath: string;
+      revision: number;
+      modifiedMs: number;
+      state: string;
+    }> = [];
     for (const file of files) {
       try {
-        const filePath = await this.#safePath(folder, file);
-        const [inspected, fileStat] = await Promise.all([
-          this.#delegate.inspect(filePath),
-          stat(filePath),
-        ]);
+        const filePath = await read(() => this.#safePath(folder, file));
+        const freshPublication =
+          filePath === published.baseline.filePath &&
+          published.verifiedState !== undefined &&
+          published.verifiedState === this.#verifiedArchives.get(filePath)?.state;
+        const { inspected, state } = await this.#inspectArchive(
+          filePath,
+          !freshPublication,
+          signal,
+        );
+        const fileStat = await read(() => stat(filePath));
         if (
           inspected.documentType === info.documentType &&
           inspected.documentId === info.documentId &&
           managedBackupIdentity(file, inspected)
         ) {
           matching.push({
+            file,
             filePath,
             revision: inspected.revision,
             modifiedMs: backupModifiedAt(filePath, fileStat.mtime).getTime(),
+            state,
           });
         }
-      } catch {
+      } catch (error) {
+        if (error === BACKUP_CHECK_CANCELLED) throw error;
         // Never delete an entry whose ownership or integrity cannot be proven.
       }
     }
@@ -1249,9 +1523,27 @@ export class BackupService {
         right.modifiedMs - left.modifiedMs ||
         right.filePath.localeCompare(left.filePath),
     );
+    if (matching.length <= 3) return;
+    // Do not prune when any of the three backups that protect the document
+    // changed since the full validation above.
+    const isCurrent = async ({ file, filePath, state }: (typeof matching)[number]) => {
+      try {
+        const path = await read(() => this.#safePath(folder, file));
+        return path === filePath && (await read(() => backupFileState(path))) === state;
+      } catch (error) {
+        if (error === BACKUP_CHECK_CANCELLED) throw error;
+        return false;
+      }
+    };
     for (const obsolete of matching.slice(3)) {
+      for (const retained of matching.slice(0, 3)) if (!(await isCurrent(retained))) return;
+      if (!(await isCurrent(obsolete))) continue;
+      if (generation !== this.#generation) return;
+      signal.throwIfAborted();
       guard?.assertAuthorized();
       await unlink(obsolete.filePath);
+      files.delete(obsolete.file);
+      this.#verifiedArchives.delete(obsolete.filePath);
     }
   }
 }

@@ -8,14 +8,16 @@ export async function verifyBucket(){
  const host=document.createElement('div');host.style.cssText='width:800px;height:600px';document.body.append(host);const errors:unknown[]=[];const r=new HostEditorRuntime(host,'windows',{changed(){},error:e=>errors.push(e)});
  const settle=async()=>{for(let i=0;i<2000&&r.state.fill?.busy;i++)await new Promise(resolve=>setTimeout(resolve,1));check(!r.state.pending,'Bucket left pending state');};
  try{
- r.sync(['a']);await r.openProject('a',()=>base.exportProject());r.setColors({r:255,g:0,b:0},{r:255,g:255,b:255});r.beginFill();check(r.state.tool==='bucket'&&!r.state.fill&&!r.state.pending,'Fill entry did not select unified bucket');
+ r.sync(['a']);await r.openProject('a',()=>base.exportProject());r.setColors({r:255,g:0,b:0},{r:255,g:255,b:255});r.setTool('bucket');check(!r.state.fill&&!r.state.pending,'Bucket opened a Fill dialog');
  const image=r.workspace.document!,pixel=(x:number)=>Array.from(image.canvas.getLayer(0).context.getImageData(x,1,1,1).data),history=image.capture().history.totalActions;
  r.bucketAt([.5,1.5,1]);await settle();check(pixel(0)[0]===255&&pixel(0)[1]===0&&pixel(4)[1]===255&&pixel(2)[0]===0,'Contiguous bucket crossed the boundary');check(!image.canvas.getSelection()&&image.capture().history.totalActions===history+1,'Bucket created a selection or extra undo steps');image.undo();
  r.setBucketOptions({...r.state.controls.bucket,contiguous:false});r.bucketAt([.5,1.5,1]);await settle();check(pixel(4)[1]===0&&pixel(2)[0]===0,'Noncontiguous bucket missed disjoint colors');image.undo();
- image.select([[[[3,0],[6,0],[6,3],[3,3],[3,0]]]],'replace');const selection=JSON.stringify(image.history.getComposed().selection),before=image.capture().history.totalActions;
+ image.select([[[[1,0],[6,0],[6,3],[1,3],[1,0]]]],'replace');const selection=JSON.stringify(image.history.getComposed().selection),before=image.capture().history.totalActions;
  r.bucketAt([.5,1.5,1]);await settle();check(errors.length===1&&image.capture().history.totalActions===before&&pixel(0)[1]===255,'Outside-selection click was not rejected safely');
- r.bucketAt([4.5,1.5,1]);await settle();check(pixel(4)[1]===0&&pixel(0)[1]===255&&JSON.stringify(image.history.getComposed().selection)===selection,'Bucket did not fill and preserve existing selection');
+ r.bucketAt([4.5,1.5,1]);await settle();check(pixel(1)[1]===0&&pixel(4)[1]===0&&pixel(2)[0]===0&&pixel(0)[1]===255&&JSON.stringify(image.history.getComposed().selection)===selection,'Bucket must test color tolerance inside the selection, clip outside it, and preserve the selection');
  image.undo();check(pixel(4)[1]===255,'Bucket undo failed');
+ image.select([[[[3,0],[4,0],[4,3],[3,3],[3,0]]],[[[5,0],[6,0],[6,3],[5,3],[5,0]]]],'replace');
+ r.setBucketOptions({contiguous:true});r.bucketAt([3.5,1.5,1]);await settle();check(pixel(3)[1]===0&&pixel(4)[1]===255&&pixel(5)[1]===255,'Contiguous fill crossed an unselected bridge');image.undo();
  image.deselect();image.newLayer('Fill above');r.setBucketOptions({...r.state.controls.bucket,contiguous:true,sampleAllLayers:true});r.bucketAt([.5,1.5,1]);await settle();
  const overlay=image.canvas.getLayer(1).context;check(overlay.getImageData(0,1,1,1).data[0]===255&&overlay.getImageData(4,1,1,1).data[3]===0&&pixel(0)[1]===255,'All-layer sampling modified source layers or ignored composite boundaries');image.undo();
  }finally{r.destroy();base.destroy();host.remove();source.width=source.height=0;}
@@ -49,7 +51,7 @@ export async function verifyFill(){
  const host=document.createElement('div');host.style.cssText='width:800px;height:600px';document.body.append(host);const errors:unknown[]=[];const r=new HostEditorRuntime(host,'windows',{changed(){},error(e){errors.push(e);}});
  let timer:ReturnType<typeof setInterval>|undefined;try{
  r.sync(['a']);await r.openProject('a',()=>base.exportProject());const before=r.workspace.document!.contentIdentity();
- r.dispatch({action:'fillDialog'});check(r.state.tool==='bucket'&&!r.state.fill&&!r.state.pending,'Legacy fill shortcut did not select bucket');r.cancelFill();check(!r.state.fill&&!r.state.pending&&before===r.workspace.document!.contentIdentity(),'Selecting bucket changed pixels');
+ r.dispatch({action:'fillDialog'});check(r.state.tool==='move'&&r.state.fill?.dialog&&r.state.pending,'Fill shortcut did not open the modal over the current tool');r.cancelFill();check(!r.state.fill&&!r.state.pending&&before===r.workspace.document!.contentIdentity(),'Cancelling Fill changed pixels');
  let last=performance.now(),maxGap=0;timer=setInterval(()=>{const now=performance.now();maxGap=Math.max(maxGap,now-last);last=now;},4);
  r.setColors({r:255,g:255,b:255},{r:0,g:0,b:0});r.dispatch({action:'fillForeground'});for(let i=0;i<3000&&r.state.fill?.busy;i++)await new Promise(resolve=>setTimeout(resolve,2));
  check(!r.state.fill&&r.workspace.document!.canvas.getLayer(0).context.getImageData(0,0,1,1).data[0]===255&&errors.length===0,'Quick fill failed or left pending state');check(maxGap<200,'Fill blocked event loop for '+maxGap+' ms');

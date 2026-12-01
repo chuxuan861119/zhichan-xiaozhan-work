@@ -83,9 +83,19 @@ test("keeps selected handles explicit and rejects invalid geometry parameters", 
   ).toThrow();
 });
 test("snaps to endpoints and midpoints only inside the screen-derived aperture", () => {
-  const scene = {
+  const scene: CadScene = {
+    revision: 1,
+    entityCount: 1,
+    selection: [],
+    bounds: null,
+    svgFrame: { origin: [0, 0], width: 100, height: 100 },
+    entities: [],
     primitives: [
       {
+        handle: "line",
+        color: [0, 0, 0],
+        aci7: true,
+        lineweight: 0,
         kind: "polyline",
         points: [
           [0, 0],
@@ -93,7 +103,7 @@ test("snaps to endpoints and midpoints only inside the screen-derived aperture",
         ],
       },
     ],
-  } as CadScene;
+  };
   expect(snapCadPoint({ x: 4.9, y: 0.1 }, scene, 0.3)).toEqual({ x: 5, y: 0 });
   expect(snapCadPoint({ x: 4, y: 1 }, scene, 0.3)).toEqual({ x: 4, y: 1 });
 });

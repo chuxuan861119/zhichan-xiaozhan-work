@@ -26,12 +26,12 @@ pub(super) fn fence_points(h: &Hatch, path: &[Vec2], cut: &[Segment], tol: f64) 
     result
 }
 
-pub(super) fn trim(h: &Hatch, cut: &[Segment], pick: Vec2) -> Result<Vec<EntityKind>> {
+pub(super) fn trim(h: &Hatch, cut: &[Segment], pick: Vec2, allow_uncut: bool) -> Result<Vec<EntityKind>> {
     let bounds = Bounds2::from_points(h.loops.iter().flat_map(|l| cadcraft_geom::Polyline { vertices:l.vertices.clone(),closed:true }.segments().into_iter().flat_map(|s| [s.bounds().min,s.bounds().max])));
     let size = bounds.width().max(bounds.height()).max(1e-6);
     let tol = (size * 1e-8).max(1e-9);
     let filled = cadcraft_render::fill_loops(h, size * 1e-5);
-    let original_edges: Vec<_> = filled.iter().flat_map(|lp| lp.iter().zip(lp.iter().cycle().skip(1)).take(lp.len()).map(|(&a,&b)|cadcraft_geom::Line::new(a,b))).collect();
+    let original_edges: Vec<_> = if allow_uncut { Vec::new() } else { filled.iter().flat_map(|lp| lp.iter().zip(lp.iter().cycle().skip(1)).take(lp.len()).map(|(&a,&b)|cadcraft_geom::Line::new(a,b))).collect() };
     let inside = |p| filled.iter().filter(|lp| point_in_polygon(lp,p)).count() % 2 == 1;
     if !inside(pick) { return Err(EngineError::Other("Pick a point inside the hatch, outside its holes.".into())); }
     let mut polys = filled.clone();
@@ -61,7 +61,8 @@ pub(super) fn trim(h: &Hatch, cut: &[Segment], pick: Vec2) -> Result<Vec<EntityK
     for (face,probe) in faces {
         if !inside(probe) { continue; }
         if point_in_polygon(&face.outer,pick) && !face.islands.iter().any(|i| point_in_polygon(&i.outline,pick)) {
-            let new_boundary = std::iter::once(&face.outer).chain(face.islands.iter().map(|i|&i.outline)).any(|lp|
+            if removed { return Err(EngineError::Other("Pick a point inside one hatch region, away from its cutting edges.".into())); }
+            let new_boundary = allow_uncut || std::iter::once(&face.outer).chain(face.islands.iter().map(|i|&i.outline)).any(|lp|
                 lp.iter().zip(lp.iter().cycle().skip(1)).take(lp.len()).any(|(&a,&b)| {
                     let mid=(a+b)*0.5;
                     original_edges.iter().all(|edge|edge.dist(mid)>tol*8.0)
@@ -79,7 +80,9 @@ pub(super) fn trim(h: &Hatch, cut: &[Segment], pick: Vec2) -> Result<Vec<EntityK
             .map(|(ps,outer)| HatchLoop { vertices: ps.into_iter().map(PolyVertex::new).collect(),outer,sources:Vec::new() }).collect();
         kept.push(EntityKind::Hatch(next));
     }
-    if !removed || area_removed <= tol*tol || kept.is_empty() {
+    // Quick mode removes the picked connected region even without a new cut.
+    // An empty result is a valid removal of the final fill, not a failed split.
+    if !removed || area_removed <= tol*tol || (!allow_uncut && kept.is_empty()) {
         return Err(EngineError::Other("Object does not intersect a cutting edge.".into()));
     }
     Ok(kept)

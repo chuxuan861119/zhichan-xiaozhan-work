@@ -59,16 +59,22 @@ export async function stageEditorProject(
       previewByteLength: preview.byteLength,
       previewSha256: hash(preview),
     };
-    const staged = await assets.putPersistentManyStaged(request.sessionId, [
-      { descriptor, original, preview },
-    ]);
+    const staged = await assets.putPersistentManyStaged(
+      request.sessionId,
+      [{ descriptor, original, preview }],
+      request.operationId,
+    );
     const result = staged[0];
     if (!result) throw new Error("工程资产暂存未返回结果。");
     try {
       requireActive();
     } catch (error) {
       await assets
-        .discardPersistentStages(request.sessionId, [result.descriptor.assetId])
+        .discardPersistentStages(
+          request.sessionId,
+          [result.descriptor.assetId],
+          request.operationId,
+        )
         .catch(() => undefined);
       throw error;
     }

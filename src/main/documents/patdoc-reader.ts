@@ -201,7 +201,21 @@ function openZipForFormatProbe(path: string): Promise<ZipFile> {
   });
 }
 
-function readEntry(zip: ZipFile, entry: Entry, limit: number): Promise<Buffer> {
+type BinaryDigest = { byteLength: number; sha256: string };
+
+function readEntry(zip: ZipFile, entry: Entry, limit: number): Promise<Buffer>;
+function readEntry(
+  zip: ZipFile,
+  entry: Entry,
+  limit: number,
+  digestOnly: boolean,
+): Promise<Buffer | BinaryDigest>;
+function readEntry(
+  zip: ZipFile,
+  entry: Entry,
+  limit: number,
+  digestOnly = false,
+): Promise<Buffer | BinaryDigest> {
   return new Promise((resolve, reject) => {
     zip.openReadStream(entry, (error, stream) => {
       if (error || !stream) {
@@ -209,6 +223,7 @@ function readEntry(zip: ZipFile, entry: Entry, limit: number): Promise<Buffer> {
         return;
       }
       const chunks: Buffer[] = [];
+      const hash = digestOnly ? createHash("sha256") : undefined;
       let length = 0;
       stream.on("data", (chunk: Buffer) => {
         length += chunk.length;
@@ -218,15 +233,34 @@ function readEntry(zip: ZipFile, entry: Entry, limit: number): Promise<Buffer> {
           );
           return;
         }
-        chunks.push(chunk);
+        if (hash) hash.update(chunk);
+        else chunks.push(chunk);
       });
       stream.on("error", reject);
-      stream.on("end", () => resolve(Buffer.concat(chunks, length)));
+      stream.on("end", () =>
+        resolve(
+          hash
+            ? {
+                byteLength: length,
+                sha256: hash.digest("hex").toUpperCase(),
+              }
+            : Buffer.concat(chunks, length),
+        ),
+      );
     });
   });
 }
 
-async function readEntries(path: string): Promise<Map<string, Buffer>> {
+function canDiscardBinary(name: string): boolean {
+  return /^assets\/[0-9a-f-]+\/(?:original\.[a-z0-9]+|preview\.png)$|^flowcharts\/[0-9a-f-]+\.drawio$/iu.test(
+    name,
+  );
+}
+
+async function readEntries(
+  path: string,
+  digests?: Map<string, BinaryDigest>,
+): Promise<Map<string, Buffer>> {
   const zip = await openZip(path);
   return new Promise((resolve, reject) => {
     const entries = new Map<string, Buffer>();
@@ -260,7 +294,16 @@ async function readEntries(path: string): Promise<Map<string, Buffer>> {
             const label = entry.fileName === "manifest.json" ? "manifest 清单" : "JSON 或资源条目";
             throw new PatdocError("INVALID_ARCHIVE", `${label} 大小超过限制。`);
           }
-          entries.set(entry.fileName, await readEntry(zip, entry, limit));
+          if (digests && canDiscardBinary(entry.fileName)) {
+            const tiled = /\/original\.cadtiles$/iu.test(entry.fileName);
+            const value = await readEntry(zip, entry, limit, !tiled);
+            if (Buffer.isBuffer(value)) {
+              await validateDrawingContainer(value);
+              digests.set(entry.fileName, { byteLength: value.byteLength, sha256: sha256(value) });
+            } else digests.set(entry.fileName, value);
+            // Register the name for duplicate and unexpected-entry validation.
+            entries.set(entry.fileName, Buffer.alloc(0));
+          } else entries.set(entry.fileName, await readEntry(zip, entry, limit));
           zip.readEntry();
         } catch (error) {
           fail(error);
@@ -460,11 +503,31 @@ export async function probePatdocFormatVersion(path: string): Promise<PatdocForm
 export async function readPatdoc<T extends PatdocPayload | PatentPatdocPayload = PatdocPayload>(
   path: string,
 ): Promise<T> {
+  return (await readPatdocPayload(path, false)) as T;
+}
+
+export type InspectedPatdoc =
+  | Pick<PatdocPayload, "document" | "settings" | "editorState">
+  | Pick<PatentPatdocPayload, "patent">;
+
+/** Same semantic validation as opening a PATDOC, without retaining ordinary attachment bytes. */
+export async function inspectPatdoc(path: string): Promise<InspectedPatdoc> {
+  const data = await readPatdocPayload(path, true);
+  return "patent" in data
+    ? { patent: data.patent }
+    : { document: data.document, settings: data.settings, editorState: data.editorState };
+}
+
+async function readPatdocPayload(
+  path: string,
+  metadataOnly: boolean,
+): Promise<PatdocPayload | PatentPatdocPayload> {
   const probedVersion = await probePatdocFormatVersion(path);
   if (probedVersion.kind === "future") {
     throw new PatdocError("UNSUPPORTED_VERSION", "此文件由更新版本的软件创建。");
   }
-  const entries = await readEntries(path);
+  const digests = metadataOnly ? new Map<string, BinaryDigest>() : undefined;
+  const entries = await readEntries(path, digests);
   let manifestInput = parseJson(requiredEntry(entries, "manifest.json"), "manifest.json");
   if (typeof manifestInput === "object" && manifestInput !== null) {
     const { scientificProjects: _retiredProjects, ...ordinaryManifest } = manifestInput as Record<
@@ -481,6 +544,10 @@ export async function readPatdoc<T extends PatdocPayload | PatentPatdocPayload =
     throw new PatdocError("INVALID_ARCHIVE", "manifest.json 清单无效。");
   }
   const manifest = manifestResult.data;
+  if (digests && "history" in manifest && manifest.history) {
+    // Historical archives need byte access for their historical resource map.
+    return readPatdocPayload(path, false);
+  }
   const expectedEntries = new Set(["manifest.json"]);
 
   if ("kind" in manifest) {
@@ -529,32 +596,32 @@ export async function readPatdoc<T extends PatdocPayload | PatentPatdocPayload =
       ) {
         throw new PatdocError("INVALID_ARCHIVE", "资源路径与描述不一致。");
       }
-      const original = bytesView(
-        verifiedEntry(entries, {
+      const original = verifiedResource(
+        entries,
+        digests,
+        {
           path: item.original,
           sha256: item.originalSha256,
           byteLength: item.originalByteLength,
-        }),
+        },
+        descriptor.byteLength,
+        descriptor.sha256,
       );
-      const preview = bytesView(
-        verifiedEntry(entries, {
+      const preview = verifiedResource(
+        entries,
+        digests,
+        {
           path: item.preview,
           sha256: item.previewSha256,
           byteLength: item.previewByteLength,
-        }),
+        },
+        descriptor.previewByteLength,
+        descriptor.previewSha256,
       );
-      if (descriptor.kind === "drawing-tiles") await validateDrawingContainer(original);
+      if (descriptor.kind === "drawing-tiles" && original) await validateDrawingContainer(original);
       expectedEntries.add(item.original);
       expectedEntries.add(item.preview);
-      if (
-        original.byteLength !== descriptor.byteLength ||
-        preview.byteLength !== descriptor.previewByteLength ||
-        sha256(original) !== descriptor.sha256 ||
-        sha256(preview) !== descriptor.previewSha256
-      ) {
-        throw new PatdocError("RESOURCE_MISMATCH", "资源大小或哈希不一致。");
-      }
-      assets.push({ descriptor, original, preview });
+      if (original && preview) assets.push({ descriptor, original, preview });
     }
     if (manifestIds.size !== descriptors.size) {
       throw new PatdocError("RESOURCE_MISMATCH", "文档资源未完整写入清单。");
@@ -569,7 +636,7 @@ export async function readPatdoc<T extends PatdocPayload | PatentPatdocPayload =
       settings: settingsResult.data,
       editorState: editorStateResult.data,
       assets,
-    } as T;
+    };
   }
 
   const patentBytes = verifiedEntry(entries, manifest.patent);
@@ -681,32 +748,32 @@ export async function readPatdoc<T extends PatdocPayload | PatentPatdocPayload =
     ) {
       throw new PatdocError("INVALID_ARCHIVE", "资源路径与描述不一致。");
     }
-    const original = bytesView(
-      verifiedEntry(entries, {
+    const original = verifiedResource(
+      entries,
+      digests,
+      {
         path: item.original,
         sha256: item.originalSha256,
         byteLength: item.originalByteLength,
-      }),
+      },
+      descriptor.byteLength,
+      descriptor.sha256,
     );
-    const preview = bytesView(
-      verifiedEntry(entries, {
+    const preview = verifiedResource(
+      entries,
+      digests,
+      {
         path: item.preview,
         sha256: item.previewSha256,
         byteLength: item.previewByteLength,
-      }),
+      },
+      descriptor.previewByteLength,
+      descriptor.previewSha256,
     );
-    if (descriptor.kind === "drawing-tiles") await validateDrawingContainer(original);
+    if (descriptor.kind === "drawing-tiles" && original) await validateDrawingContainer(original);
     expectedEntries.add(item.original);
     expectedEntries.add(item.preview);
-    if (
-      original.byteLength !== descriptor.byteLength ||
-      preview.byteLength !== descriptor.previewByteLength ||
-      sha256(original) !== descriptor.sha256 ||
-      sha256(preview) !== descriptor.previewSha256
-    ) {
-      throw new PatdocError("RESOURCE_MISMATCH", "资源大小或哈希不一致。");
-    }
-    assets.push({ descriptor, original, preview });
+    if (original && preview) assets.push({ descriptor, original, preview });
   }
   if (manifestIds.size !== descriptors.size) {
     throw new PatdocError("RESOURCE_MISMATCH", "专利资源未完整写入清单。");
@@ -728,12 +795,15 @@ export async function readPatdoc<T extends PatdocPayload | PatentPatdocPayload =
     if (item.path !== flowchartEntryName(item.projectId)) {
       throw new PatdocError("INVALID_ARCHIVE", "流程图源文件路径与格式不一致。");
     }
-    const source = bytesView(verifiedEntry(entries, item));
+    const source = verifiedResource(
+      entries,
+      digests,
+      item,
+      item.byteLength,
+      descriptor.sourceSha256,
+    );
     expectedEntries.add(item.path);
-    if (sha256(source) !== descriptor.sourceSha256) {
-      throw new PatdocError("RESOURCE_MISMATCH", "流程图源文件哈希与专利描述不一致。");
-    }
-    flowcharts.push({ projectId: item.projectId, source });
+    if (source) flowcharts.push({ projectId: item.projectId, source });
   }
   if (manifestFlowchartIds.size !== projectsById.size) {
     throw new PatdocError("RESOURCE_MISMATCH", "专利流程图源文件未完整写入清单。");
@@ -765,7 +835,25 @@ export async function readPatdoc<T extends PatdocPayload | PatentPatdocPayload =
     patent,
     assets,
     flowcharts,
-  } as T;
+  };
+}
+
+function verifiedResource(
+  entries: Map<string, Buffer>,
+  digests: Map<string, BinaryDigest> | undefined,
+  reference: { path: string; sha256: string; byteLength: number },
+  expectedBytes: number,
+  expectedSha: string,
+): Uint8Array | undefined {
+  if (reference.byteLength !== expectedBytes || reference.sha256 !== expectedSha) {
+    throw new PatdocError("RESOURCE_MISMATCH", "资源大小或哈希与文档描述不一致。");
+  }
+  const digest = digests?.get(reference.path);
+  if (!digest) return bytesView(verifiedEntry(entries, reference));
+  if (digest.byteLength !== expectedBytes || digest.sha256 !== expectedSha) {
+    throw new PatdocError("RESOURCE_MISMATCH", "条目大小或哈希不一致。");
+  }
+  return undefined;
 }
 
 function assertSupportedManifestVersion(manifestInput: unknown): void {

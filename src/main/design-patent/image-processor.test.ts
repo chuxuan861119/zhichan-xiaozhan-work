@@ -3,6 +3,24 @@ import { describe, expect, it } from "vitest";
 import { processDesignImage } from "./image-processor.js";
 
 describe("processDesignImage", () => {
+  test("applies both legacy rotations and auto-orients untouched photos", async () => {
+    const source = await sharp({
+      create: { width: 60, height: 30, channels: 3, background: "red" },
+    })
+      .withMetadata({ orientation: 6 })
+      .jpeg()
+      .toBuffer();
+    await expect(processDesignImage(source, [])).resolves.toMatchObject({
+      widthPx: 30,
+      heightPx: 60,
+    });
+    await expect(
+      processDesignImage(source, [
+        { kind: "rotate", degrees: 90 },
+        { kind: "rotate", degrees: 90 },
+      ]),
+    ).resolves.toMatchObject({ widthPx: 60, heightPx: 30 });
+  });
   it("applies non-destructive trim, rotation and canvas normalization in sequence", async () => {
     const blackSquare = Buffer.alloc(10 * 10 * 4);
     for (let index = 3; index < blackSquare.length; index += 4) blackSquare[index] = 255;
@@ -32,7 +50,7 @@ describe("processDesignImage", () => {
       format: "png",
     });
     expect(result).toMatchObject({ widthPx: 80, heightPx: 60 });
-    expect(result.subjectBounds).toBeNull();
+    expect(result.subjectBounds).not.toBeNull();
   });
 
   it("derives product-subject bounds from a non-white background without altering source pixels", async () => {

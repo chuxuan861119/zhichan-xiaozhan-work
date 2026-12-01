@@ -18,6 +18,7 @@ import { PATENT_BOOK_LABELS, type PatentBookKind } from "../../../shared/patent/
 import { prefersReducedMotion as isMotionReduced } from "../shared/motion-preference";
 import { SPATIAL_MOTION_TIMING, spatialMotionTiming } from "../shared/spatial-motion";
 import { SpatialPresence } from "../shared/spatial-presence";
+import { hasOptimizedTouch, isTabletLayout } from "../shared/tablet-input";
 import { DUAL_DOCUMENT_RESIZE_SETTLED_EVENT } from "./dual-document-resize";
 import {
   clampDualDocumentSplitPercent,
@@ -32,6 +33,7 @@ import { minimumDualPaneWidth } from "./dual-pane-layout-budget";
 import { PatentFunctionRailScope } from "./function-rail/function-rail-context";
 import type { FunctionRailSpace } from "./function-rail/function-rail-state";
 import type { WorkspacePane } from "./patent-workspace-layout";
+import { TABLET_DUAL_MIN_PANE_WIDTH } from "./tablet-dual-layout";
 
 const DUAL_PANE_SWAP_ROOT_CLASS = "dual-pane-swap-motion";
 
@@ -277,6 +279,17 @@ function DocumentPane({
     >
       <header className="dual-document-pane__header">
         {leadingControl}
+        {isTabletLayout() && (
+          <button
+            type="button"
+            className="tablet-dual-pane-expand"
+            data-dual-header-independent-control
+            aria-label="单独显示此文档"
+            onClick={onOpenSingle}
+          >
+            单显
+          </button>
+        )}
         <div className="dual-document-pane__title-group">
           <button
             type="button"
@@ -287,7 +300,21 @@ function DocumentPane({
             aria-expanded={switcherOpen}
             onClick={(event) => scheduleSwitcherToggle(event.currentTarget)}
           >
-            {paneHeader(view)}
+            {isTabletLayout() && view.kind === "document" ? (
+              <>
+                <span className="tablet-dual-patent-name">
+                  {view.patentName?.trim() || "未命名专利"}
+                </span>
+                <span className="tablet-dual-book-label">
+                  {" "}
+                  ·{" "}
+                  {view.documentLabel ??
+                    (view.bookKind ? PATENT_BOOK_LABELS[view.bookKind] : "其他文档")}
+                </span>
+              </>
+            ) : (
+              paneHeader(view)
+            )}
           </button>
           <button
             type="button"
@@ -415,7 +442,9 @@ export function DualDocumentWorkspace({
     if (!workspace) return;
     const measure = () => {
       if (splitResizingRef.current) return;
+      const bounds = workspace.getBoundingClientRect();
       const widths = (["left", "right"] as const).map((side) => {
+        if (isTabletLayout()) return TABLET_DUAL_MIN_PANE_WIDTH;
         const viewport = workspace.querySelector<HTMLElement>(
           `[data-pane="${side}"] .patent-editor-workspace`,
         );
@@ -429,7 +458,7 @@ export function DualDocumentWorkspace({
         return minimumDualPaneWidth(page.offsetWidth, chrome);
       }) as [number, number];
       minimumWidths.current = widths;
-      const width = workspace.getBoundingClientRect().width;
+      const width = bounds.width;
       if (!width) return;
       const range = dualDocumentSplitRange(width, widths);
       setSplitRange((current) =>
@@ -763,6 +792,7 @@ export function DualDocumentWorkspace({
     event: ReactPointerEvent<HTMLElement>,
   ) => {
     const preservesRetainedSelection =
+      !(hasOptimizedTouch() && event.pointerType === "touch") &&
       !active &&
       view.kind === "document" &&
       view.editorId &&
@@ -805,7 +835,9 @@ export function DualDocumentWorkspace({
     splitPercentRef.current = nextPercent;
     const workspace = workspaceRef.current;
     const divider = dividerRef.current;
-    if (workspace) workspace.style.gridTemplateColumns = dualDocumentSplitTemplate(nextPercent);
+    if (workspace) {
+      workspace.style.gridTemplateColumns = dualDocumentSplitTemplate(nextPercent);
+    }
     if (!divider) return;
     const label = Math.round(nextPercent);
     const snappedToCenter = splitResizingRef.current && dualDocumentSplitIsCentered(nextPercent);
@@ -911,7 +943,8 @@ export function DualDocumentWorkspace({
     if (direction === 0) return;
     event.preventDefault();
     const step = direction * (event.shiftKey ? 10 : 2);
-    const containerWidth = workspaceRef.current?.getBoundingClientRect().width ?? 0;
+    const rect = workspaceRef.current?.getBoundingClientRect();
+    const containerWidth = rect?.width ?? 0;
     const next = clampDualDocumentSplitPercent(
       splitPercentRef.current + step,
       containerWidth,
@@ -999,9 +1032,22 @@ export function DualDocumentWorkspace({
       aria-label="同屏双文档工作区"
       ref={workspaceRef}
       data-split-resizing={splitResizing}
+      data-active-pane={activePane}
       style={{ gridTemplateColumns: dualDocumentSplitTemplate(splitPercent) }}
     >
       {panes}
+      {isTabletLayout() && (
+        <button
+          type="button"
+          className="tablet-dual-reset"
+          aria-label="恢复双显均分"
+          onClick={resetSplit}
+        >
+          均分
+        </button>
+      )}
     </section>
   );
 }
+
+import "./tablet-dual-workspace.css";

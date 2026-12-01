@@ -58,6 +58,19 @@ test("failed or wrong-revision file checks retain body results and clearly remai
   );
   stale.dispose();
 });
+test("the image deadline preserves completed text findings", async () => {
+  vi.useFakeTimers();
+  try {
+    const patent = fixture();
+    const runner = withResourceInspection(base(), () => new Promise(() => {}));
+    const result = runner.inspect(patent).catch(() => null);
+    await vi.advanceTimersByTimeAsync(16_001);
+    expect((await result)?.issues).toEqual(inspectPatent(patent).issues);
+    runner.dispose();
+  } finally {
+    vi.useRealTimers();
+  }
+});
 test("cancelling resource IO aborts immediately and ignores its late result", async () => {
   const patent = fixture();
   let finish!: (value: never) => void;

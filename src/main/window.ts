@@ -101,6 +101,7 @@ type WindowLayoutTarget = Pick<
   | "getContentSize"
   | "isDestroyed"
   | "isMaximized"
+  | "isMinimized"
   | "maximize"
   | "on"
   | "getBounds"
@@ -221,10 +222,15 @@ export function installWindowLayoutBridge(
   };
   const publishLatest = async () => {
     pendingTimer = undefined;
-    if (disposed || mainWindow.isDestroyed()) return;
+    if (disposed || mainWindow.isDestroyed() || mainWindow.isMinimized()) return;
     const version = publicationVersion;
     const layout = await readWindowLayoutState(mainWindow);
-    if (version === publicationVersion && !disposed && !mainWindow.isDestroyed())
+    if (
+      version === publicationVersion &&
+      !disposed &&
+      !mainWindow.isDestroyed() &&
+      !mainWindow.isMinimized()
+    )
       mainWindow.webContents.send(IPC_CHANNELS.applicationWindowLayoutChanged, layout);
   };
   const schedulePublish = () => {
@@ -307,6 +313,12 @@ export function installWindowLayoutBridge(
   mainWindow.on("move", schedulePublish);
   mainWindow.on("maximize", schedulePublish);
   mainWindow.on("unmaximize", schedulePublish);
+  // Iconifying a window is not a change to its editing layout.
+  mainWindow.on("minimize", () => {
+    publicationVersion += 1;
+    clearPendingTimer();
+  });
+  mainWindow.on("restore", schedulePublish);
   mainWindow.on("resize", schedulePublish);
   mainWindow.on("closed", () => {
     disposed = true;
@@ -360,8 +372,10 @@ export function installCloseProtection(
   const controller: CloseProtectionController = {
     authorizeControlledClose,
     cancelPendingClose() {
+      if (!pendingToken) return;
       pendingToken = null;
       clearPendingTimer();
+      options.onCancelled?.();
     },
     forceClose() {
       options.onForcedClose?.();

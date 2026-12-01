@@ -12,6 +12,43 @@ const cadStyle =
   "<style>.C1 {stroke: #000000; stroke-width: 2; stroke-opacity: 1; fill: none; fill-opacity: 1;}</style>";
 const cadPaths = '<path class="C1" d="M0 0L10 10"/><path class="C1" d="M20 20L30 30"/>';
 
+test.each([false, true])(
+  "local display culls remote paths using browser/worker XML (%s)",
+  (worker) => {
+    const body = Array.from(
+      { length: 256 },
+      (_, i) => `<path class="C1" d="M${i * 100} 0l10 10"/>`,
+    ).join("");
+    const bytes = new TextEncoder().encode(
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 25600 100">${cadStyle}${body}</svg>`,
+    );
+    const draw = prepareSvgPreview(
+      bytes,
+      { width: 25600, height: 100 },
+      worker
+        ? {
+            parse: (source) =>
+              new XmlDomParser().parseFromString(source, "image/svg+xml") as unknown as Document,
+            serialize: (node) => new XmlSerializer().serializeToString(node as never),
+          }
+        : undefined,
+    );
+    const g = {
+      ...previewGeometry(
+        { width: 25600, height: 100 },
+        { x: 100, y: 0, width: 100, height: 100 },
+        1000,
+        1000,
+        1,
+      ),
+      cssWidth: 1000,
+      cssHeight: 1000,
+    };
+    expect(draw(g, true)).toContain("M100 0l10 10");
+    expect(draw(g, true)).not.toContain("M20000 0l10 10");
+    expect(draw(g, false)).toContain("M20000 0l10 10");
+  },
+);
 test("native checkpoint polylines share bounded display paths without rewriting the export", () => {
   const body = Array.from(
     { length: 130 },

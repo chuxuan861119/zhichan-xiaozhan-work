@@ -28,6 +28,49 @@ function storedAsset(): StoredAsset {
 }
 
 describe("asset store", () => {
+  test("drops persisted design bodies from the cache but keeps staged bodies until commit", async () => {
+    const readAsset = vi.fn(async () => storedAsset());
+    const store = new AssetStore({
+      persistent: {
+        readAsset,
+        install: async () => {
+          throw new Error("unexpected install");
+        },
+        stageMany: async (_session, items) =>
+          items.map(({ descriptor, preview }) => ({
+            descriptor,
+            preview: Uint8Array.from(preview),
+          })),
+        commitStaged: async () => {},
+      },
+    });
+    store.createSession("design", { kind: "patent", patentId: "case" }, false);
+    await store.putPersistentManyStaged("design", [storedAsset()]);
+    expect(await store.getOrLoad("design", descriptor.assetId)).toEqual(storedAsset());
+    expect(readAsset).not.toHaveBeenCalled();
+    await store.commitPersistentStages("design", [descriptor.assetId]);
+    expect(store.list("design")).toEqual([]);
+    expect(await store.getOrLoad("design", descriptor.assetId)).toEqual(storedAsset());
+    expect(readAsset).toHaveBeenCalledOnce();
+    expect(store.list("design")).toEqual([]);
+  });
+  test("loads design thumbnails without copying originals into the session", async () => {
+    const readAsset = vi.fn(async () => storedAsset());
+    const store = new AssetStore({
+      persistent: {
+        readAsset,
+        install: async () => {
+          throw new Error("unexpected install");
+        },
+        preview: async () => storedAsset().preview,
+        readVerifiedDescriptor: async () => descriptor,
+      },
+    });
+    store.createSession("design");
+    expect(await store.designPreview("design", descriptor.assetId)).toEqual(storedAsset().preview);
+    expect(readAsset).not.toHaveBeenCalled();
+    expect(store.list("design")).toEqual([]);
+  });
   test("isolates assets by document session and returns defensive copies", () => {
     const store = new AssetStore();
     store.createSession("first");

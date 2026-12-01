@@ -292,8 +292,12 @@ export class KlecksKernelSessions {
       onFilesDropped: (listener, error) =>
         remember(
           this.kernel.onFilesDropped?.(
-            (files) => {
-              if (this.selected === id) listener(files);
+            (files, target) => {
+              const viewId = [...session.documents].find(
+                ([, doc]) => doc.viewId === target.viewId && doc.generation === target.generation,
+              )?.[0];
+              if (this.selected === id && viewId && target.sessionId === this.kernelId)
+                listener(files, { ...target, sessionId: id, viewId });
             },
             (message) => {
               if (this.selected === id) error(message);
@@ -328,8 +332,8 @@ export class KlecksKernelSessions {
       client.clipboard = {
         copy: (target, revision, cut, merged) =>
           activeCall(target, (value) => clipboard.copy(value, revision, cut, merged)),
-        paste: (target, revision, image) =>
-          activeCall(target, (value) => clipboard.paste(value, revision, image)),
+        paste: (target, revision, image, layerName) =>
+          activeCall(target, (value) => clipboard.paste(value, revision, image, layerName)),
         pasteInternal: (target, revision, inPlace) =>
           activeCall(target, (value) => clipboard.pasteInternal(value, revision, inPlace)),
         close: () => {},

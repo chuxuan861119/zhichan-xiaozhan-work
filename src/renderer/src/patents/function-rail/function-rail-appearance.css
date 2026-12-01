@@ -848,6 +848,11 @@
   outline-offset: 2px;
 }
 
+/* Replacement fields sit inside a clipping collapse container. */
+.patent-global-function-rail .find-replace-panel__field input:focus-visible {
+  outline-offset: -2px;
+}
+
 .patent-global-function-rail
   .reference-mark-panel
   .reference-mark-panel__custom-number-field

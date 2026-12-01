@@ -33,7 +33,11 @@ export class CadSvgPreviewClient {
   private renderQueue: Promise<void> = Promise.resolve();
   private pending = new Map<
     number,
-    { resolve(value: WorkerResponse): void; reject(error: Error): void }
+    {
+      timer: ReturnType<typeof setTimeout>;
+      resolve(value: WorkerResponse): void;
+      reject(error: Error): void;
+    }
   >();
 
   private sourceId(bytes: Uint8Array) {
@@ -56,16 +60,12 @@ export class CadSvgPreviewClient {
         const pending = this.pending.get(response.id);
         if (!pending) return;
         this.pending.delete(response.id);
+        clearTimeout(pending.timer);
         if (response.error) pending.reject(new Error(response.error));
         else pending.resolve(response);
       };
-      this.worker.onerror = () => {
-        for (const pending of this.pending.values())
-          pending.reject(new Error("CAD preview worker stopped"));
-        this.pending.clear();
-        this.worker?.terminate();
-        this.worker = null;
-      };
+      this.worker.onerror = this.worker.onmessageerror = () =>
+        this.stopWorker("CAD preview worker stopped");
     } catch {
       this.worker = null;
     }
@@ -77,13 +77,15 @@ export class CadSvgPreviewClient {
     if (!worker) return null;
     const id = ++this.nextRequest;
     return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject });
+      const timer = setTimeout(() => this.stopWorker("CAD preview worker timed out"), 20_000);
+      this.pending.set(id, { timer, resolve, reject });
       try {
         worker.postMessage({
           ...request,
           id,
         } satisfies CadSvgPreviewRequest);
       } catch (error) {
+        clearTimeout(timer);
         this.pending.delete(id);
         reject(error instanceof Error ? error : new Error("CAD preview request failed"));
       }
@@ -197,9 +199,17 @@ export class CadSvgPreviewClient {
   }
 
   dispose() {
-    this.worker?.terminate();
+    this.stopWorker("CAD preview closed");
+  }
+
+  private stopWorker(message: string) {
+    const worker = this.worker;
     this.worker = null;
-    for (const pending of this.pending.values()) pending.reject(new Error("CAD preview closed"));
+    worker?.terminate();
+    for (const pending of this.pending.values()) {
+      clearTimeout(pending.timer);
+      pending.reject(new Error(message));
+    }
     this.pending.clear();
   }
 }

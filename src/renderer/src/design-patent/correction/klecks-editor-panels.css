@@ -822,7 +822,7 @@
   flex-wrap: nowrap;
 }
 .klecks-panels__options[data-tool="bucket"] {
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   gap: 8px 12px;
   align-content: center;
 }

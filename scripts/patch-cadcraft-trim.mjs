@@ -127,7 +127,7 @@ await replace(
 );
 if (
   !(await readFile(new URL("engine/src/cmd/modify.rs", root), "utf8")).includes(
-    "EntityKind::Hatch(h) => super::hatchtrim::trim(h, &cut, pick)?,",
+    "EntityKind::Hatch(h) => super::hatchtrim::trim(h, &cut, pick",
   )
 )
   await replace(
@@ -135,6 +135,23 @@ if (
     "        EntityKind::LwPolyline(p) => trim_polyline(p, &cut, pick)?,",
     "        EntityKind::Hatch(h) => super::hatchtrim::trim(h, &cut, pick)?,\n        EntityKind::LwPolyline(p) => trim_polyline(p, &cut, pick)?,",
   );
+// Quick mode may remove the picked uncut fill component. Keep the mode explicit
+// through the geometry path; never fall back to erasing the whole HATCH object.
+await replace(
+  "engine/src/cmd/modify.rs",
+  "pub(crate) fn trim(s: &mut Session, h: Handle, pick: Vec2, edges: Edges)",
+  "pub(crate) fn trim(s: &mut Session, h: Handle, pick: Vec2, edges: Edges, quick: bool)",
+);
+await replace(
+  "engine/src/cmd/trimextend.rs",
+  "match trim(s, h, at, edges) {",
+  "match trim(s, h, at, edges, quick) {",
+);
+await replace(
+  "engine/src/cmd/modify.rs",
+  "EntityKind::Hatch(h) => super::hatchtrim::trim(h, &cut, pick)?,",
+  "EntityKind::Hatch(h) => super::hatchtrim::trim(h, &cut, pick, quick)?,",
+);
 await replace(
   "engine/src/cmd/modify.rs",
   "    let mk = |vs: Vec<PolyVertex>| lwpoly(vs, false);",

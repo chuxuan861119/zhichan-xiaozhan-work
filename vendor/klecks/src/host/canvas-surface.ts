@@ -14,22 +14,31 @@ export class HostCanvasSurface {
     private preview: { id: string; region: MultiPolygon } | null = null;
     private polygonPreview: {id:string;points:readonly (readonly [number,number])[];mode:string}|null=null;
     private compositePreview: { id: string; canvas: HTMLCanvasElement } | null = null;
+    private cropExpansion: { canvas: HTMLCanvasElement; bounds: KlecksTransformBounds } | null = null;
     private zoomRect: { left: number; top: number; width: number; height: number } | null = null;
     private showPixelGrid = true;
     private showEdges = true;
     private controlBox: { kind: 'crop' | 'transform'; bounds: KlecksTransformBounds; matrix: KlecksTransformMatrix } | null = null;
+    private idleControlBox: typeof this.controlBox = null;
+    showIdleControls(box: typeof this.controlBox): void {
+        const previous = this.idleControlBox;
+        if (previous === box || (previous?.kind === 'crop' && box?.kind === 'crop' &&
+            previous.bounds.width === box.bounds.width && previous.bounds.height === box.bounds.height)) return;
+        this.idleControlBox = box;
+        this.redraw();
+    }
     previewControlBox(box: typeof this.controlBox, redraw = true): void { this.controlBox = box; if(redraw)this.redraw(); }
 
     setPixelGrid(show: boolean): void { this.showPixelGrid = show; this.redraw(); }
     setSelectionEdges(show: boolean): void { this.showEdges = show; this.redraw(); }
     previewZoom(rect: typeof this.zoomRect): void { this.zoomRect = rect; this.redraw(); }
 
-    constructor(private readonly container: HTMLElement, private readonly workspace: HostWorkspace) {
+    constructor(private readonly container: HTMLElement, private readonly workspace: HostWorkspace, onResize?: () => void) {
         this.canvas.tabIndex = 0;
         this.canvas.setAttribute('aria-label', '图片编辑画布');
         this.canvas.style.cssText = 'display:block;width:100%;height:100%;touch-action:none;outline-offset:-2px';
         container.append(this.canvas);
-        this.resize = new ResizeObserver(() => this.redraw());
+        this.resize = new ResizeObserver(() => { this.redraw(); onResize?.(); });
         this.resize.observe(container);
         this.redraw();
     }
@@ -66,6 +75,23 @@ export class HostCanvasSurface {
         if(redraw)this.redraw();
     }
 
+    previewCropExpansion(preview: typeof this.cropExpansion, redraw = true): void {
+        if (this.cropExpansion) this.cropExpansion.canvas.width = this.cropExpansion.canvas.height = 0;
+        this.cropExpansion = preview;
+        if (redraw) this.redraw();
+    }
+
+    private drawTransparency(context: CanvasRenderingContext2D, x: number, y: number, width: number, height: number, viewport: {width: number; height: number}): void {
+        context.fillStyle = '#fff'; context.fillRect(x, y, width, height);
+        // Screen-aligned tiles are independent of document resolution.
+        context.fillStyle = '#d1d5db';
+        for (let row = Math.max(0, Math.floor(y / 8) * 8); row < Math.min(viewport.height, y + height); row += 8) {
+            for (let col = Math.max(0, Math.floor(x / 8) * 8); col < Math.min(viewport.width, x + width); col += 8) {
+                if ((Math.floor(col / 8) + Math.floor(row / 8)) % 2 === 0) context.fillRect(col, row, 8, 8);
+            }
+        }
+    }
+
     redraw(): void {
         if (this.disposed) return;
         const box = this.container.getBoundingClientRect();
@@ -90,16 +116,21 @@ export class HostCanvasSurface {
         }
         const scale = view.zoom / ratio;
         const documentWidth = image.canvas.getWidth() * scale, documentHeight = image.canvas.getHeight() * scale;
+        const cropBounds = this.controlBox?.kind === 'crop' ? this.controlBox.bounds : null;
+        if (this.cropExpansion && cropBounds) {
+            const {canvas, bounds} = this.cropExpansion;
+            const x = view.x + bounds.left * scale, y = view.y + bounds.top * scale;
+            context.save();
+            context.beginPath(); context.rect(view.x + cropBounds.left * scale, view.y + cropBounds.top * scale, cropBounds.width * scale, cropBounds.height * scale); context.clip();
+            context.beginPath(); context.rect(x, y, bounds.width * scale, bounds.height * scale); context.clip();
+            this.drawTransparency(context, x, y, bounds.width * scale, bounds.height * scale, box);
+            context.imageSmoothingEnabled = scale < 1;
+            context.drawImage(canvas, x, y, bounds.width * scale, bounds.height * scale);
+            context.restore();
+        }
         context.save();
         context.beginPath(); context.rect(view.x, view.y, documentWidth, documentHeight); context.clip();
-        context.fillStyle = '#fff'; context.fillRect(view.x, view.y, documentWidth, documentHeight);
-        // Screen-aligned tiles are a display aid, independent of document resolution.
-        context.fillStyle = '#d1d5db';
-        for (let y = Math.max(0, Math.floor(view.y / 8) * 8); y < Math.min(box.height, view.y + documentHeight); y += 8) {
-            for (let x = Math.max(0, Math.floor(view.x / 8) * 8); x < Math.min(box.width, view.x + documentWidth); x += 8) {
-                if ((Math.floor(x / 8) + Math.floor(y / 8)) % 2 === 0) context.fillRect(x, y, 8, 8);
-            }
-        }
+        this.drawTransparency(context, view.x, view.y, documentWidth, documentHeight, box);
         context.imageSmoothingEnabled = scale < 1;
         if (this.compositePreview && this.compositePreview.id !== this.workspace.activeId) {
             this.compositePreview.canvas.width = 1; this.compositePreview.canvas.height = 1; this.compositePreview = null;
@@ -144,13 +175,16 @@ export class HostCanvasSurface {
                 context.restore();
             }
         }
-        if (this.controlBox) {
-            const {bounds,matrix,kind} = this.controlBox;
+        const controlBox = this.controlBox ?? this.idleControlBox;
+        if (controlBox) {
+            const {bounds,matrix,kind} = controlBox;
             const screen = (x:number,y:number) => { const p = applyKlecksTransform(matrix,{x,y}); return {x:view!.x+p.x*scale,y:view!.y+p.y*scale}; };
             const points = ['nw','ne','se','sw'].map(handle => { const p = boxHandlePoint(bounds,handle as 'nw'); return screen(p.x,p.y); });
             if (kind === 'crop') {
                 const [a,,c] = points;
-                context.fillStyle='rgba(0,0,0,0.5)'; context.beginPath(); context.rect(0,0,box.width,box.height); context.rect(a.x,a.y,c.x-a.x,c.y-a.y); context.fill('evenodd');
+                if (cropBounds) {
+                    context.fillStyle='rgba(0,0,0,0.5)'; context.beginPath(); context.rect(0,0,box.width,box.height); context.rect(a.x,a.y,c.x-a.x,c.y-a.y); context.fill('evenodd');
+                }
                 context.strokeStyle='rgba(255,255,255,0.65)';context.lineWidth=1;
                 for(let i=1;i<3;i++) { context.beginPath();context.moveTo(a.x+(c.x-a.x)*i/3,a.y);context.lineTo(a.x+(c.x-a.x)*i/3,c.y);context.moveTo(a.x,a.y+(c.y-a.y)*i/3);context.lineTo(c.x,a.y+(c.y-a.y)*i/3);context.stroke(); }
             }
@@ -169,6 +203,8 @@ export class HostCanvasSurface {
         if (this.disposed) return;
         this.disposed = true; this.resize.disconnect(); this.canvas.remove();
         this.preview = null;
+        this.controlBox = this.idleControlBox = null;
+        this.previewCropExpansion(null, false);
         this.polygonPreview=null;
         if (this.compositePreview) { this.compositePreview.canvas.width = 1; this.compositePreview.canvas.height = 1; this.compositePreview = null; }
         this.canvas.width = 1; this.canvas.height = 1;

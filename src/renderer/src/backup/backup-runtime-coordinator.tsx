@@ -270,9 +270,13 @@ export function BackupRuntimeCoordinator({
           <div role="status" aria-label="正在完成退出备份">
             <p className="backup-exit-dialog__message">
               {returning
-                ? "当前文件完成后返回软件，本地修改已保存。"
+                ? writingBackup
+                  ? "当前备份写入完成后返回软件，本地修改已保存。"
+                  : "正在停止备份检查，本地修改已保存。"
                 : dialog.stopping
-                  ? "当前文件完成后将退出，已完成的备份不会损坏。"
+                  ? writingBackup
+                    ? "当前备份写入完成后退出，不会开始写入下一份。"
+                    : "正在停止备份检查，不会开始写入新备份。"
                   : writingBackup
                     ? "正在备份尚未进入外部备份的已保存内容。"
                     : "正在确认已保存内容的备份状态，没有新修改时不会重复生成备份。"}

@@ -10,6 +10,7 @@ export const DESIGN_IMPORT_FORMAT_LABEL = DESIGN_IMAGE_FORMAT_LABEL;
 export type DesignImportedAsset = ImportedAsset & {
   editor?: DesignEditorState;
   projectAsset?: AssetDescriptor;
+  stages?: Array<{ operationId: string; assetId: string }>;
 };
 async function thumbnail(bytes: Uint8Array) {
   const bitmap = await createImageBitmap(new Blob([Uint8Array.from(bytes)], { type: "image/png" }));
@@ -37,6 +38,8 @@ export async function importDroppedDesignFiles(
   options?: {
     decoder: PatentApi["imageEditor"] | undefined;
     selectPage(name: string, count: number): Promise<number | null>;
+    signal?: AbortSignal;
+    onStage?(operationId: string, assetId: string): void;
   },
 ): Promise<{
   assets: DesignImportedAsset[];
@@ -45,6 +48,7 @@ export async function importDroppedDesignFiles(
   const assets: DesignImportedAsset[] = [];
   const errors: Array<{ originalName: string; message: string }> = [];
   for (const file of files) {
+    if (options?.signal?.aborted) break;
     if (
       !(DESIGN_IMAGE_EXTENSIONS as readonly string[]).includes(
         file.name.split(".").at(-1)?.toLowerCase() ?? "",
@@ -61,6 +65,11 @@ export async function importDroppedDesignFiles(
       continue;
     }
     try {
+      const stages: NonNullable<DesignImportedAsset["stages"]> = [];
+      const trackStage = (operationId: string, assetId: string) => {
+        stages.push({ operationId, assetId });
+        options?.onStage?.(operationId, assetId);
+      };
       let bytes = new Uint8Array(await file.arrayBuffer());
       let project:
         | Awaited<ReturnType<NonNullable<PatentApi["imageEditor"]>["decodePsd"]>>
@@ -79,6 +88,7 @@ export async function importDroppedDesignFiles(
           let decoded = await decoder.decodeRaster({ bytes });
           if (!decoded.ok) throw decoded.error;
           if (decoded.value.pageCount > 1) {
+            options?.signal?.throwIfAborted();
             const page = await options!.selectPage(file.name, decoded.value.pageCount);
             if (page === null) continue;
             if (page !== 0) decoded = await decoder.decodeRaster({ bytes, page });
@@ -87,23 +97,39 @@ export async function importDroppedDesignFiles(
           bytes = Uint8Array.from(decoded.value.bytes);
         }
       }
-      const result = await api.importBytes({
-        sessionId,
+      options?.signal?.throwIfAborted();
+      const input = {
         originalName: file.name,
         declaredMediaType: extended ? "image/png" : file.type || null,
         bytes,
-      });
+      };
+      const operationId =
+        options?.onStage && typeof api.importMany === "function" ? crypto.randomUUID() : undefined;
+      const result = operationId
+        ? await api.importMany({ sessionId, operationId, images: [input] }).then((batch) => {
+            if (!batch.ok) return batch;
+            const item = batch.value[0];
+            if (!item) throw new Error("图片暂存未返回结果。");
+            trackStage(operationId, item.descriptor.assetId);
+            return { ok: true as const, value: item };
+          })
+        : await api.importBytes({ sessionId, ...input });
+      options?.signal?.throwIfAborted();
       if (result.ok) {
         const item: DesignImportedAsset = { ...result.value, importedName: file.name };
         if (project?.ok) {
           if (!api.stageDesignEditorProject) throw new Error("当前平台未提供分层工程保存能力。");
           const { metadata, psd, backings } = project.value;
+          const projectOperation = options?.onStage ? crypto.randomUUID() : undefined;
           const staged = await api.stageDesignEditorProject({
             sessionId,
+            ...(projectOperation && { operationId: projectOperation }),
             project: { metadata, psd, backings },
             thumbnail: await thumbnail(bytes),
           });
           if (!staged.ok) throw staged.error;
+          if (projectOperation) trackStage(projectOperation, staged.value.descriptor.assetId);
+          options?.signal?.throwIfAborted();
           const checkpoint = {
             revisionId: crypto.randomUUID(),
             projectAssetId: staged.value.descriptor.assetId,
@@ -123,9 +149,10 @@ export async function importDroppedDesignFiles(
             },
           };
         }
-        assets.push(item);
+        assets.push(stages.length ? { ...item, stages } : item);
       } else errors.push({ originalName: file.name, message: result.error.message });
     } catch (error) {
+      if (options?.signal?.aborted) break;
       errors.push({
         originalName: file.name,
         message:

@@ -133,7 +133,7 @@ export type SnapshotMetadata = {
   createdAt: string;
   source: SnapshotSource;
   sizeBytes: number;
-  status: "healthy" | "resource-missing" | "damaged";
+  status: "healthy" | "resource-missing" | "damaged" | "unchecked";
   errorMessage: string | null;
   deletable: boolean;
   contentSummary: SnapshotContentSummary | null;
@@ -162,7 +162,10 @@ export class SnapshotService {
   private readonly now: () => Date;
   private lastError: string | null = null;
   private readonly pendingCreations = new Map<string, number>();
-  private readonly prepared = new Map<string, { token: string; result: SnapshotWorkerResult }>();
+  private readonly prepared = new Map<
+    string,
+    { token: string; patentHash: string; result: SnapshotWorkerResult }
+  >();
   private readonly validated = new Map<
     string,
     { token: string; revision: number; patent: CanonicalPatent; bytes: number }
@@ -170,7 +173,7 @@ export class SnapshotService {
   private readonly preparationTokens = new Map<string, string>();
 
   /** Prepare serialization only; history and asset ownership are committed by create(). */
-  async prepareClose(patentId: string, requireStable = false): Promise<void> {
+  async prepareClose(patentId: string, requireStable = false, signal?: AbortSignal): Promise<void> {
     const token = this.database.changeToken();
     if (requireStable && this.preparationTokens.get(patentId) !== token) {
       this.preparationTokens.delete(patentId);
@@ -210,10 +213,10 @@ export class SnapshotService {
       scope: "documents",
       patent: loaded.patent,
     });
-    if (this.database.changeToken() !== token) return;
+    if (signal?.aborted || this.database.changeToken() !== token) return;
     this.prepared.delete(patentId);
     if (result.payload.byteLength > 32 * 1024 * 1024) return;
-    this.prepared.set(patentId, { token, result });
+    this.prepared.set(patentId, { token, patentHash: hashJson(loaded.patent), result });
     while (
       this.prepared.size > 8 ||
       [...this.prepared.values()].reduce((sum, entry) => sum + entry.result.payload.byteLength, 0) >
@@ -299,7 +302,8 @@ export class SnapshotService {
         loaded.patent.assets.map((asset) => asset.assetId),
       );
       result =
-        preparedIsCurrent && prepared?.result.revision === loaded.revision
+        prepared?.result.revision === loaded.revision &&
+        (preparedIsCurrent || prepared.patentHash === hashJson(loaded.patent))
           ? prepared.result
           : await this.worker({
               patentId,
@@ -368,12 +372,7 @@ export class SnapshotService {
     }
 
     await this.#validateSnapshot(patentId, result.revision);
-    // Retention scans old history and resources. The maintenance timer handles it;
-    // closing must only establish the current recovery point.
-    if (source !== "application-close" && source !== "patent-close") {
-      const retention = await this.prunePatent(patentId);
-      this.lastError = retention.cleanupError;
-    }
+    // Keep history maintenance out of the foreground save/close path.
     const created = this.#creationResultForRevision(patentId, result.revision, "created");
     if (!created) throw new LibraryServiceError("CORRUPT_FILE", "Created snapshot is missing.");
     return created;
@@ -416,16 +415,52 @@ export class SnapshotService {
   }
 
   async reconcileAssetReferences(): Promise<void> {
-    const rows = this.database.read(
-      (database) =>
-        database
-          .prepare("SELECT patent_id, revision FROM snapshots ORDER BY patent_id, revision")
-          .all() as Array<{ patent_id: string; revision: number }>,
+    const indexKey = "snapshot-asset-index-v1";
+    const readInventory = () =>
+      this.database.read(
+        (db) =>
+          db
+            .prepare(
+              `SELECT s.patent_id, s.revision, s.model_version, s.content_hash, length(s.payload) AS bytes,
+       (SELECT group_concat(asset_id) FROM (SELECT asset_id FROM snapshot_assets
+        WHERE patent_id=s.patent_id AND revision=s.revision ORDER BY asset_id)) AS assets,
+       (SELECT group_concat(project_id || ':' || source_revision_id) FROM
+        (SELECT project_id, source_revision_id FROM snapshot_flowchart_revisions
+         WHERE patent_id=s.patent_id AND snapshot_revision=s.revision ORDER BY project_id)) AS flowcharts
+       FROM snapshots s ORDER BY s.patent_id, s.revision`,
+            )
+            .all() as Array<{
+            patent_id: string;
+            revision: number;
+            content_hash: string;
+            model_version: number;
+            bytes: number;
+          }>,
+      );
+    const keyFor = (row: { patent_id: string; revision: number }) =>
+      `${row.patent_id}:${row.revision}`;
+    const previousBytes = this.database.read(
+      (db) =>
+        (
+          db.prepare("SELECT value FROM library_state WHERE key=?").get(indexKey) as
+            | { value: Uint8Array }
+            | undefined
+        )?.value,
     );
+    const previousText = previousBytes ? Buffer.from(previousBytes).toString("utf8") : undefined;
+    let previous: Record<string, string> = {};
+    try {
+      if (previousText) previous = JSON.parse(previousText) ?? {};
+    } catch {
+      // Reconstruct the index when its cache cannot be read.
+    }
+    const repaired = new Set<string>();
+    const failed = new Set<string>();
+    const original = new Map(readInventory().map((row) => [keyFor(row), row]));
     let incomplete = false;
-    for (const row of rows) {
+    for (const row of original.values()) {
+      if (previous[keyFor(row)] === JSON.stringify(row)) continue;
       try {
-        await this.open(row.patent_id, row.revision);
         this.database.transaction((database) => {
           database
             .prepare("DELETE FROM snapshot_assets WHERE patent_id = ? AND revision = ?")
@@ -441,7 +476,15 @@ export class SnapshotService {
               "SELECT revision, model_version, payload, content_hash FROM snapshots WHERE patent_id = ? AND revision = ?",
             )
             .get(row.patent_id, row.revision) as SnapshotRow | undefined;
-          if (!raw) throw new LibraryServiceError("NOT_FOUND", "Snapshot no longer exists.");
+          if (
+            !raw ||
+            raw.content_hash !== row.content_hash ||
+            raw.model_version !== row.model_version
+          )
+            throw new LibraryServiceError(
+              "CORRUPT_FILE",
+              "Snapshot changed during resource indexing.",
+            );
           const legacyPatent = decodePatentRecoverySnapshot(raw).patent;
           for (const asset of legacyPatent.assets) {
             link.run(row.patent_id, row.revision, asset.assetId);
@@ -453,11 +496,38 @@ export class SnapshotService {
             legacyPatent.flowchartProjects,
           );
         });
+        repaired.add(row.patent_id);
       } catch {
         incomplete = true;
+        failed.add(keyFor(row));
       }
+      await new Promise<void>((resolve) => setImmediate(resolve));
     }
+    const current = JSON.stringify(
+      Object.fromEntries(
+        readInventory()
+          .filter((row) => {
+            const first = original.get(keyFor(row));
+            const valid =
+              first &&
+              !failed.has(keyFor(row)) &&
+              first.content_hash === row.content_hash &&
+              first.bytes === row.bytes &&
+              first.model_version === row.model_version &&
+              (previous[keyFor(row)] !== JSON.stringify(first) ||
+                JSON.stringify(first) === JSON.stringify(row));
+            if (!valid) incomplete = true;
+            return valid;
+          })
+          .map((row) => [keyFor(row), JSON.stringify(row)]),
+      ),
+    );
+    if (!incomplete && current === previousText && repaired.size === 0) return;
     this.database.transaction((database) => {
+      database
+        .prepare(`INSERT OR REPLACE INTO library_state(key, value, updated_at)
+        VALUES (?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`)
+        .run(indexKey, Buffer.from(current));
       if (incomplete) {
         database
           .prepare(
@@ -472,11 +542,7 @@ export class SnapshotService {
       }
     });
     if (!incomplete) {
-      await Promise.all(
-        [...new Set(rows.map((row) => row.patent_id))].map((patentId) =>
-          this.#collectUnusedResources(patentId),
-        ),
-      );
+      await Promise.all([...repaired].map((patentId) => this.#collectUnusedResources(patentId)));
     }
   }
 
@@ -496,10 +562,14 @@ export class SnapshotService {
         // Recompute inside the deletion transaction: another deletion or journal pruning
         // may have removed the fallback while resource validation was awaiting I/O.
         const anchors = usableRecoveryRevisions(database, patentId, healthy);
-        if (anchors.length === 1 && anchors[0] === revision) {
+        const fallback =
+          anchors.length === 0 &&
+          healthy.has(revision) &&
+          !hasOtherReadableSnapshot(database, patentId, revision, healthy);
+        if ((anchors.length === 1 && anchors[0] === revision) || fallback) {
           throw new LibraryServiceError(
             "SNAPSHOT_RECOVERY_PROTECTED",
-            "这是最后一个可恢复到当前内容的有效快照，不能删除。请先创建新的有效快照。",
+            "这是最后一个可用于恢复的有效快照，不能删除。请先创建新的有效快照。",
           );
         }
         const changes = database
@@ -523,7 +593,11 @@ export class SnapshotService {
     }
   }
 
-  async list(patentId: string): Promise<SnapshotMetadata[]> {
+  async list(
+    patentId: string,
+    overview = false,
+    signal?: AbortSignal,
+  ): Promise<SnapshotMetadata[]> {
     const rows = this.database.read(
       (database) =>
         database
@@ -541,11 +615,25 @@ export class SnapshotService {
         }>,
     );
     const entries: SnapshotMetadata[] = [];
+    if (overview)
+      return rows.map((row) => ({
+        revision: row.revision,
+        createdAt: row.created_at,
+        source: row.source,
+        sizeBytes: row.size_bytes,
+        status: "unchecked",
+        errorMessage: null,
+        deletable: false,
+        contentSummary: null,
+      }));
     for (const row of rows) {
+      signal?.throwIfAborted();
       try {
         const opened = await this.open(patentId, row.revision);
         try {
-          await this.#validateSnapshotResources(patentId, row.revision, opened.patent);
+          await untilSnapshotAbort(signal, () =>
+            this.#validateSnapshotResources(patentId, row.revision, opened.patent, signal),
+          );
           entries.push({
             revision: row.revision,
             createdAt: row.created_at,
@@ -557,6 +645,7 @@ export class SnapshotService {
             contentSummary: createContentSummary(opened.patent),
           });
         } catch (error) {
+          signal?.throwIfAborted();
           entries.push({
             revision: row.revision,
             createdAt: row.created_at,
@@ -569,6 +658,7 @@ export class SnapshotService {
           });
         }
       } catch (error) {
+        signal?.throwIfAborted();
         entries.push({
           revision: row.revision,
           createdAt: row.created_at,
@@ -580,6 +670,7 @@ export class SnapshotService {
           contentSummary: null,
         });
       }
+      if (entries.length % 4 === 0) await new Promise<void>((resolve) => setImmediate(resolve));
     }
     const healthy = new Set(
       entries.filter((entry) => entry.status === "healthy").map((entry) => entry.revision),
@@ -587,8 +678,10 @@ export class SnapshotService {
     const anchors = this.database.read((database) =>
       usableRecoveryRevisions(database, patentId, healthy),
     );
-    if (anchors.length === 1) {
-      const anchor = entries.find((entry) => entry.revision === anchors[0]);
+    const soleHealthy = healthy.size === 1 ? [...healthy][0] : undefined;
+    const protectedRevision = anchors.length === 1 ? anchors[0] : soleHealthy;
+    if (protectedRevision !== undefined) {
+      const anchor = entries.find((entry) => entry.revision === protectedRevision);
       if (anchor) anchor.deletable = false;
     }
     return entries;
@@ -713,8 +806,10 @@ export class SnapshotService {
     return await this.readAssetPreview(assetId);
   }
 
-  async prunePatent(patentId: string): Promise<SnapshotRetentionRunResult> {
-    const history = await this.list(patentId);
+  async prunePatent(patentId: string, signal?: AbortSignal): Promise<SnapshotRetentionRunResult> {
+    const validatedToken = this.database.changeToken();
+    const history = await this.list(patentId, false, signal);
+    signal?.throwIfAborted();
     const unhealthy = history.find((entry) => entry.status !== "healthy");
     if (unhealthy) {
       return {
@@ -722,16 +817,18 @@ export class SnapshotService {
         cleanupError: `快照 v${unhealthy.revision} 损坏或资源不完整，已暂停自动整理并保留全部历史版本。`,
       };
     }
-    const pruneOutcome = await this.enqueueWrite(() =>
-      this.database.transaction((database) => {
+    const pruneOutcome = await this.enqueueWrite(() => {
+      signal?.throwIfAborted();
+      return this.database.transaction((database) => {
+        if (this.database.changeToken() !== validatedToken) return null;
         const rows = database
           .prepare(
-            `SELECT revision, model_version, payload, content_hash, created_at, source
+            `SELECT revision, created_at
              FROM snapshots
              WHERE patent_id = ?
              ORDER BY revision DESC`,
           )
-          .all(patentId) as SnapshotRow[];
+          .all(patentId) as Pick<SnapshotRow, "revision" | "created_at">[];
         // Resource checks await disk reads. Recheck the immutable history before deleting
         // so a concurrent create/delete or damaged payload cannot invalidate that check.
         if (
@@ -743,11 +840,6 @@ export class SnapshotService {
           )
         )
           return null;
-        try {
-          for (const row of rows) decodePatentRecoverySnapshot(row);
-        } catch {
-          return null;
-        }
         // Recovery replays the edit journal forward from a snapshot. A snapshot is only
         // usable while every target revision between it and the live patent revision is
         // still present, so trimming the journal must never strand the newest snapshots.
@@ -790,8 +882,8 @@ export class SnapshotService {
           .prepare("DELETE FROM edit_log WHERE patent_id = ? AND target_revision <= ?")
           .run(patentId, recoveryFloor);
         return { deletedCount: deleteRevisions.length, skippedReason: null };
-      }),
-    );
+      });
+    });
 
     if (pruneOutcome === null) {
       return {
@@ -813,7 +905,7 @@ export class SnapshotService {
     return { deletedCount, cleanupError };
   }
 
-  async pruneAll(): Promise<SnapshotRetentionRunResult> {
+  async pruneAll(signal?: AbortSignal): Promise<SnapshotRetentionRunResult> {
     const patentIds = this.database.read(
       (database) =>
         database
@@ -825,19 +917,44 @@ export class SnapshotService {
     let deletedCount = 0;
     const cleanupErrors: string[] = [];
     for (const { patent_id: patentId } of patentIds) {
+      if (signal?.aborted) break;
       try {
-        const result = await this.prunePatent(patentId);
+        if (signal && !this.#hasMaintenanceCandidate(patentId)) continue;
+        const result = await this.prunePatent(patentId, signal);
         deletedCount += result.deletedCount;
         if (result.cleanupError) cleanupErrors.push(`${patentId}: ${result.cleanupError}`);
       } catch (error) {
+        if (signal?.aborted) break;
         cleanupErrors.push(
           `${patentId}: ${error instanceof Error ? error.message : "快照维护失败"}`,
         );
       }
+      await new Promise<void>((resolve) => setImmediate(resolve));
     }
     const cleanupError = cleanupErrors.length === 0 ? null : cleanupErrors.join("; ");
     this.lastError = cleanupError;
     return { deletedCount, cleanupError };
+  }
+
+  #hasMaintenanceCandidate(patentId: string): boolean {
+    return this.database.read((db) => {
+      const rows = db
+        .prepare(
+          "SELECT revision, created_at AS createdAt FROM snapshots WHERE patent_id=? ORDER BY revision DESC",
+        )
+        .all(patentId) as Array<{ revision: number; createdAt: string }>;
+      if (retainedSnapshotRevisions(rows, this.now()).size < rows.length) return true;
+      const potentialFloor = rows[Math.min(rows.length, PROTECTED_RECOVERY_ANCHORS) - 1]?.revision;
+      // When fewer than three newer anchors are usable, the true floor can be
+      // higher only if all older anchors are broken. Let explicit repair handle
+      // that abnormal case rather than discarding anything on an estimate.
+      return (
+        potentialFloor !== undefined &&
+        db
+          .prepare("SELECT 1 FROM edit_log WHERE patent_id=? AND target_revision<=? LIMIT 1")
+          .get(patentId, potentialFloor) !== undefined
+      );
+    });
   }
 
   async #collectUnusedResources(patentId: string): Promise<void> {
@@ -853,10 +970,12 @@ export class SnapshotService {
     patentId: string,
     revision: number,
     patent: CanonicalPatent,
+    signal?: AbortSignal,
   ): Promise<void> {
     if (this.validateAsset) {
       await Promise.all(patent.assets.map((asset) => this.validateAsset?.(asset.assetId)));
     }
+    signal?.throwIfAborted();
     if (patent.flowchartProjects.length > 0) await this.readFlowchartArchive(patentId, revision);
   }
 
@@ -988,7 +1107,7 @@ function usableRecoveryRevisions(
     .prepare(
       "SELECT revision, model_version, payload, content_hash FROM snapshots WHERE patent_id = ? ORDER BY revision DESC",
     )
-    .all(patentId) as SnapshotRow[];
+    .iterate(patentId) as Iterable<SnapshotRow>;
   const usable: number[] = [];
   for (const row of rows) {
     if (!healthy.has(row.revision)) continue;
@@ -1001,6 +1120,37 @@ function usableRecoveryRevisions(
     }
   }
   return usable;
+}
+
+function hasOtherReadableSnapshot(
+  database: DatabaseSync,
+  patentId: string,
+  revision: number,
+  healthy: Set<number>,
+): boolean {
+  const rows = database
+    .prepare(
+      "SELECT revision, model_version, payload, content_hash FROM snapshots WHERE patent_id = ? AND revision <> ?",
+    )
+    .iterate(patentId, revision) as Iterable<SnapshotRow>;
+  for (const row of rows) if (healthy.has(row.revision) && isReadableSnapshot(row)) return true;
+  return false;
+}
+
+export async function untilSnapshotAbort<T>(
+  signal: AbortSignal | undefined,
+  operation: () => Promise<T>,
+): Promise<T> {
+  if (!signal) return operation();
+  signal.throwIfAborted();
+  return new Promise<T>((resolve, reject) => {
+    const abort = () => reject(signal.reason);
+    signal.addEventListener("abort", abort, { once: true });
+    void Promise.resolve()
+      .then(operation)
+      .then(resolve, reject)
+      .finally(() => signal.removeEventListener("abort", abort));
+  });
 }
 
 function isReadableSnapshot(snapshot: SnapshotRow): boolean {

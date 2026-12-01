@@ -1,11 +1,14 @@
 import type { Editor } from "@tiptap/core";
 import { NodeSelection } from "@tiptap/pm/state";
+import { toggleFormatPainter } from "./extensions/format-painter";
 import { runScriptInputCommand } from "./extensions/script-input-mode";
 import { changeNumberBrackets } from "./number-brackets";
 
 export type EditorCommand =
   | "undo"
   | "redo"
+  | "format-painter"
+  | "format-painter-repeat"
   | "bold"
   | "italic"
   | "underline"
@@ -31,6 +34,10 @@ function setAlignment(editor: Editor, alignment: "left" | "center" | "right"): b
 
 export function runEditorCommand(editor: Editor, command: EditorCommand): boolean {
   switch (command) {
+    case "format-painter":
+      return toggleFormatPainter(editor, "single");
+    case "format-painter-repeat":
+      return toggleFormatPainter(editor, "repeat");
     case "add-number-brackets":
       return changeNumberBrackets(editor, true);
     case "remove-number-brackets":

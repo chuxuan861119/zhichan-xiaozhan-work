@@ -29,6 +29,7 @@ type Props = {
   onStepChange?(step: DesignWorkflowStep): void;
   onBeforeStepChange?(nextStep: DesignWorkflowStep): boolean;
   retainCorrection?: boolean;
+  retainCaseTasks?: boolean;
 };
 
 export const DesignCorrectionNavigation = createContext<ReactNode>(null);
@@ -54,6 +55,7 @@ export function DesignWorkspaceShell({
   onStepChange,
   onBeforeStepChange,
   retainCorrection = false,
+  retainCaseTasks = false,
 }: Props) {
   const [uncontrolledActiveStep, setUncontrolledActiveStep] =
     useState<DesignWorkflowStep>("images");
@@ -207,6 +209,7 @@ export function DesignWorkspaceShell({
             >
               {step === activeStep ||
               (!reducedMotion && retainedSteps.includes(step)) ||
+              (retainCaseTasks && (step === "images" || step === "review")) ||
               (step === "correction" && retainCorrection) ? (
                 step === "correction" ? (
                   <DesignCorrectionNavigation.Provider value={correctionNavigation}>

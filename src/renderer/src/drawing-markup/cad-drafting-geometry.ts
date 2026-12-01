@@ -101,6 +101,38 @@ export function perpendicularFoot(
   return { x: edge.a.x + t * dx, y: edge.a.y + t * dy };
 }
 
+/** Infinite tracking path against finite native geometry, never display chords. */
+export function trackingContacts(
+  [a, b]: [DrawingPoint, DrawingPoint],
+  target: DraftEdge | DraftCurve,
+): DrawingPoint[] {
+  const length = pointDistance(a, b);
+  if (!length || !Number.isFinite(length)) return [];
+  const dx = (b.x - a.x) / length,
+    dy = (b.y - a.y) / length;
+  if ("a" in target) {
+    const vx = target.b.x - target.a.x,
+      vy = target.b.y - target.a.y;
+    const cross = dx * vy - dy * vx;
+    if (Math.abs(cross) <= Math.hypot(vx, vy) * 1e-12) return [];
+    const x = target.a.x - a.x,
+      y = target.a.y - a.y;
+    const t = (x * vy - y * vx) / cross,
+      u = (x * dy - y * dx) / cross;
+    return u >= 0 && u <= 1 ? [{ x: a.x + t * dx, y: a.y + t * dy }] : [];
+  }
+  const x = target.center.x - a.x,
+    y = target.center.y - a.y;
+  const along = x * dx + y * dy,
+    across = x * dy - y * dx;
+  const height2 = target.radius ** 2 - across ** 2;
+  if (height2 < -(target.radius ** 2) * 1e-12) return [];
+  const height = Math.sqrt(Math.max(0, height2));
+  return (height ? [along - height, along + height] : [along])
+    .map((t) => ({ x: a.x + t * dx, y: a.y + t * dy }))
+    .filter((p) => arcContains(target, p));
+}
+
 function quadraticRoots(a: number, b: number, c: number): number[] {
   const scale = Math.max(Math.abs(a), Math.abs(b), Math.abs(c));
   if (!scale) return []; // Coincident loci do not define an isolated contact.

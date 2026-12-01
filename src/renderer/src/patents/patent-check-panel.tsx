@@ -18,9 +18,14 @@ import "./patent-check-groups.css";
 import "./patent-check-panel.css";
 
 export type PatentCheckPhase = "ready" | "running" | "result";
+type CheckStage = "save" | "text" | "resources" | null;
+
+const stageText = (stage: CheckStage | undefined) =>
+  stage === "save" ? "正在等待保存…" : stage === "resources" ? "正在核验图片…" : "正在检查全文…";
 
 type ReportProps = {
   phase: PatentCheckPhase;
+  stage?: CheckStage;
   report: PatentInspectionReport | null;
   stale: boolean;
   patentName?: string;
@@ -33,6 +38,7 @@ type ReportProps = {
 };
 
 type ResultProps = {
+  stage?: CheckStage | undefined;
   report: PatentInspectionReport;
   stale: boolean;
   patentName?: string;
@@ -79,6 +85,7 @@ function degradedRuleLabel(ruleId: string): string {
 export function PatentCheckPanel(props: ReportProps) {
   const {
     phase,
+    stage,
     report,
     stale,
     patentName,
@@ -126,7 +133,7 @@ export function PatentCheckPanel(props: ReportProps) {
           </div>
         ) : (
           <div className="assistant-side-panel__body patent-check-panel__running">
-            <p role="status">正在检查全文…</p>
+            <p role="status">{stageText(stage)}</p>
             {onCancel ? (
               <button type="button" className="patent-check-panel__recheck" onClick={onCancel}>
                 停止检查
@@ -137,6 +144,7 @@ export function PatentCheckPanel(props: ReportProps) {
       ) : (
         <PatentCheckResults
           report={report}
+          stage={stage}
           stale={stale}
           {...(patentName === undefined ? {} : { patentName })}
           refreshing={refreshing}
@@ -151,6 +159,7 @@ export function PatentCheckPanel(props: ReportProps) {
 
 function PatentCheckResults({
   report,
+  stage,
   stale,
   patentName,
   refreshing = false,
@@ -273,7 +282,7 @@ function PatentCheckResults({
         ) : null}
         {refreshing ? (
           <div className="patent-check-panel__refreshing">
-            <p role="status">正在更新检查结果…</p>
+            <p role="status">{stage ? stageText(stage) : "正在更新检查结果…"}</p>
             {onCancel ? (
               <button type="button" onClick={onCancel}>
                 停止检查
@@ -415,7 +424,12 @@ function PatentCheckResults({
         ) : null}
       </div>
       <footer className="patent-check-panel__footer">
-        <button className="patent-check-panel__recheck" type="button" onClick={onRecheck}>
+        <button
+          className="patent-check-panel__recheck"
+          type="button"
+          disabled={refreshing}
+          onClick={onRecheck}
+        >
           重新检查
         </button>
       </footer>

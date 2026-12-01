@@ -23,19 +23,21 @@ vi.mock("node:https", async (original) => {
   return { ...module, request: vi.fn(module.request) };
 });
 
-test("Windows foreground intervals flow once through TLS and SQLite despite a lost success response", async () => {
+async function verifyUsageChain(platform: "win32" | "darwin") {
   const root = await mkdtemp(join(tmpdir(), "usage-chain-"));
   const dbPath = join(root, "usage.sqlite");
+  const canonicalPlatform = platform === "win32" ? ("windows" as const) : ("macos" as const);
   const release = {
-    platform: "windows" as const,
+    platform: canonicalPlatform,
     version: APPLICATION_VERSION,
     channel: "preview" as const,
   };
   const store = new PreciseUsageStore(dbPath, [release]);
   const config = {
     ...usageStatisticsConfig(),
-    endpoint: "https://stats.example.com/v1/usage/daily-aggregate",
-    acceptedPlatforms: ["win32" as const],
+    protocol: 5 as const,
+    releaseChannel: "preview" as const,
+    acceptedPlatforms: [platform],
     releases: [release],
   };
   let wall = Date.parse("2026-10-16T23:55:00+08:00");
@@ -89,14 +91,14 @@ test("Windows foreground intervals flow once through TLS and SQLite despite a lo
     (active) => {
       void service.observe(active);
     },
-    "win32",
+    platform,
   );
   activity.bind(window as unknown as BrowserWindow);
   service = new UsageStatisticsService({
     statePath: join(root, "usage.json"),
     versionGroup: "1.1",
     appVersion: APPLICATION_VERSION,
-    platform: "win32",
+    platform,
     config: { ...config, endpoint },
     allowed: true,
     foreground: () => activity.foreground(),
@@ -126,7 +128,7 @@ test("Windows foreground intervals flow once through TLS and SQLite despite a lo
     const agreement = new AgreementService({
       statePath: join(root, "agreement.json"),
       appVersion: APPLICATION_VERSION,
-      platform: "win32",
+      platform,
       policy: legalPolicy,
       usage: service,
     });
@@ -179,7 +181,7 @@ test("Windows foreground intervals flow once through TLS and SQLite despite a lo
         foreground_seconds: 100,
         report_id: expect.any(String),
         day: "2026-10-16",
-        platform: "windows",
+        platform: canonicalPlatform,
         app_version: APPLICATION_VERSION,
         release_channel: "preview",
         active_installation_days: 1,
@@ -195,7 +197,7 @@ test("Windows foreground intervals flow once through TLS and SQLite despite a lo
       db.close();
     }
     expect(store.reports("2026-10-24", "releases")[0]?.groups[0]).toMatchObject({
-      platform: "windows",
+      platform: canonicalPlatform,
       version: APPLICATION_VERSION,
       channel: "preview",
       activeInstallationDays: 1,
@@ -214,4 +216,9 @@ test("Windows foreground intervals flow once through TLS and SQLite despite a lo
     store.close();
     vi.restoreAllMocks();
   }
-});
+}
+
+test.each(["win32", "darwin"] as const)(
+  "%s foreground intervals flow once through TLS and SQLite despite a lost success response",
+  verifyUsageChain,
+);

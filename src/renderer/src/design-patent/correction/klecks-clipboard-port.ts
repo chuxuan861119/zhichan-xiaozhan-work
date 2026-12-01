@@ -43,7 +43,7 @@ function image(value: unknown): value is ClipboardImage {
 }
 type Operation =
   | { operation: "copy"; cut: boolean; merged: boolean }
-  | { operation: "paste"; image: ClipboardImage }
+  | { operation: "paste"; image: ClipboardImage; layerName?: string }
   | { operation: "pasteInternal"; inPlace: boolean };
 type Options = {
   current(): { identity: KlecksPortIdentity; revision: number } | null;
@@ -53,6 +53,7 @@ type Options = {
     inPlace: boolean,
     revision: number,
     signal: AbortSignal,
+    layerName?: string,
   ): Promise<boolean>;
 };
 export function bindKlecksClipboardPort(port: MessagePort, options: Options): () => void {
@@ -99,7 +100,7 @@ export function bindKlecksClipboardPort(port: MessagePort, options: Options): ()
         ...(data.operation === "copy"
           ? ["cut", "merged"]
           : data.operation === "paste"
-            ? ["image"]
+            ? ["image", ...(Object.hasOwn(data, "layerName") ? ["layerName"] : [])]
             : ["inPlace"]),
       ]) ||
       !(data.operation === "copy"
@@ -107,7 +108,11 @@ export function bindKlecksClipboardPort(port: MessagePort, options: Options): ()
           typeof data.merged === "boolean" &&
           !(data.cut && data.merged)
         : data.operation === "paste"
-          ? image(data.image)
+          ? image(data.image) &&
+            (!Object.hasOwn(data, "layerName") ||
+              (typeof data.layerName === "string" &&
+                !!data.layerName.trim() &&
+                data.layerName.length <= 200))
           : data.operation === "pasteInternal" && typeof data.inPlace === "boolean")
     ) {
       reply("INVALID_MESSAGE");
@@ -145,6 +150,7 @@ export function bindKlecksClipboardPort(port: MessagePort, options: Options): ()
               data.inPlace === true,
               data.revision as number,
               controller.signal,
+              data.operation === "paste" ? (data.layerName as string | undefined) : undefined,
             );
       if (!controller.signal.aborted) reply("ACCEPTED", result);
     } catch (error) {
@@ -276,8 +282,17 @@ export function createKlecksClipboardClient(port: MessagePort, timeoutMs = 30000
         cut,
         merged,
       }) as Promise<ClipboardImage | null>,
-    paste: (target: KlecksPortIdentity, revision: number, value: ClipboardImage) =>
-      request(target, revision, { operation: "paste", image: value }) as Promise<boolean>,
+    paste: (
+      target: KlecksPortIdentity,
+      revision: number,
+      value: ClipboardImage,
+      layerName?: string,
+    ) =>
+      request(target, revision, {
+        operation: "paste",
+        image: value,
+        ...(layerName !== undefined ? { layerName } : {}),
+      }) as Promise<boolean>,
     pasteInternal: (target: KlecksPortIdentity, revision: number, inPlace = false) =>
       request(target, revision, { operation: "pasteInternal", inPlace }) as Promise<boolean>,
     close() {

@@ -1,5 +1,6 @@
 import { type MutableRefObject, type ReactNode, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { MAX_PATDOC_BACKUP_BYTES } from "../../../shared/backup/model";
 import type { AssetDescriptor } from "../../../shared/document/model";
 import {
   type DesignImageMode,
@@ -50,11 +51,13 @@ import {
 export type PreparedDesignExport = { previewRevision: number; revision: number };
 
 type Props = {
+  backupEnabled?: boolean;
   briefZoomPercent?: number;
   defaultExportFormat?: "docx" | "pdf" | undefined;
   folderNavigation?: { step: "images" | "brief" | "review" } | undefined;
   session: PatentSession;
-  onUpdate(designPatent: DesignPatent, assets: AssetDescriptor[]): void;
+  active?: boolean;
+  onUpdate(designPatent: DesignPatent, assets: AssetDescriptor[], briefOnly?: boolean): void;
   onAssignView?(viewId: string, kind: DesignPatentPrimarySlot | "unassigned"): Promise<void>;
   onRemoveView?(viewId: string): Promise<void>;
   onSwitchImageMode?(mode: DesignImageMode): Promise<void>;
@@ -86,7 +89,21 @@ function sameImageRecipe(
 }
 
 const emptyDesignPreviews = { urls: {}, processedSizes: {} };
-function useDesignPreviews(session: PatentSession) {
+const designPreviewJobs: Array<() => Promise<void>> = [];
+let designPreviewsRunning = 0;
+function pumpDesignPreviews() {
+  while (designPreviewsRunning < 2 && designPreviewJobs.length) {
+    const next = designPreviewJobs.shift();
+    if (!next) break;
+    designPreviewsRunning++;
+    void next().finally(() => {
+      designPreviewsRunning--;
+      pumpDesignPreviews();
+    });
+  }
+}
+
+function useDesignPreviews(session: PatentSession, active: boolean) {
   const sessionId = session.sessionId;
   const sourceKey = JSON.stringify(
     (session.patent.designPatent?.views ?? []).map((view) => ({
@@ -94,64 +111,76 @@ function useDesignPreviews(session: PatentSession) {
       ...resolveDesignViewImage(view),
     })),
   );
-  const [loaded, setLoaded] = useState<{
-    sessionId: string;
-    sourceKey: string;
-    urls: Record<string, string>;
-    processedSizes: Record<string, DesignPixelSize>;
-  } | null>(null);
+  type Entry = { key: string; url?: string; size?: DesignPixelSize };
+  const entries = useRef(new Map<string, Entry>());
+  const [, refresh] = useState(0);
+  const sources = JSON.parse(sourceKey) as Array<{
+    viewId: string;
+    assetId: string;
+    operations: DesignPatentImageOperation[];
+  }>;
+  const keyOf = (source: (typeof sources)[number]) => JSON.stringify([sessionId, source]);
   useEffect(() => {
-    let cancelled = false;
-    const createdUrls: string[] = [];
-    const sources = JSON.parse(sourceKey) as Array<{
-      viewId: string;
-      assetId: string;
-      operations: DesignPatentImageOperation[];
-    }>;
-    const load = async () => {
-      const urls: Record<string, string> = {},
-        processedSizes: Record<string, DesignPixelSize> = {};
-      await Promise.all(
-        sources.map(async ({ viewId, assetId, operations }) => {
-          try {
-            const api = window.patentApi.assets;
-            let bytes: Uint8Array;
-            if (operations.length && typeof api.processDesignImage === "function") {
-              const result = await api.processDesignImage({ sessionId, assetId, operations });
-              if (!result.ok) return;
-              bytes = result.value.bytes;
-              processedSizes[viewId] = {
-                widthPx: result.value.widthPx,
-                heightPx: result.value.heightPx,
-              };
-            } else {
-              const result = await api.getPreview(sessionId, assetId);
-              if (!result.ok) return;
-              bytes = result.value;
-            }
-            const url = URL.createObjectURL(new Blob([Uint8Array.from(bytes)]));
-            if (cancelled) URL.revokeObjectURL(url);
-            else {
-              createdUrls.push(url);
-              urls[viewId] = url;
-            }
-          } catch {
-            // One unavailable asset must not prevent every other preview from loading.
-          }
-        }),
-      );
-      if (!cancelled) setLoaded({ sessionId, sourceKey, urls, processedSizes });
-    };
-    void load();
+    const current = entries.current;
     return () => {
-      cancelled = true;
-      for (const url of createdUrls) URL.revokeObjectURL(url);
+      for (const entry of current.values()) if (entry.url) URL.revokeObjectURL(entry.url);
+      current.clear();
     };
-  }, [sessionId, sourceKey]);
-  // Do not pair new size metadata with the previous, revoked image version.
-  return loaded?.sessionId === sessionId && loaded.sourceKey === sourceKey
-    ? loaded
-    : emptyDesignPreviews;
+  }, []);
+  useEffect(() => {
+    const current = entries.current;
+    const sourcesNow = active ? (JSON.parse(sourceKey) as typeof sources) : [];
+    const keys = new Map(
+      sourcesNow.map((source) => [source.viewId, JSON.stringify([sessionId, source])]),
+    );
+    for (const [id, entry] of current) {
+      if (keys.get(id) === entry.key) continue;
+      if (entry.url) URL.revokeObjectURL(entry.url);
+      current.delete(id);
+    }
+    for (const { viewId, assetId, operations } of sourcesNow) {
+      const key = keys.get(viewId);
+      if (!key || current.has(viewId)) continue;
+      const entry: Entry = { key };
+      current.set(viewId, entry);
+      designPreviewJobs.push(async () => {
+        if (current.get(viewId) !== entry) return;
+        try {
+          const api = window.patentApi.assets;
+          let bytes: Uint8Array;
+          if (operations.length && typeof api.processDesignImage === "function") {
+            const result = await api.processDesignImage({ sessionId, assetId, operations });
+            if (!result.ok) return;
+            bytes = result.value.bytes;
+            entry.size = {
+              widthPx: result.value.widthPx,
+              heightPx: result.value.heightPx,
+            };
+          } else {
+            const result = await api.getPreview(sessionId, assetId);
+            if (!result.ok) return;
+            bytes = result.value;
+          }
+          if (current.get(viewId) !== entry) return;
+          entry.url = URL.createObjectURL(new Blob([Uint8Array.from(bytes)]));
+          refresh((value) => value + 1);
+        } catch {
+          // One unavailable asset must not prevent every other preview from loading.
+        }
+      });
+    }
+    pumpDesignPreviews();
+  }, [active, sessionId, sourceKey]);
+  if (!active) return emptyDesignPreviews;
+  const urls: Record<string, string> = {};
+  const processedSizes: Record<string, DesignPixelSize> = {};
+  for (const source of sources) {
+    const entry = entries.current.get(source.viewId);
+    if (!entry || entry.key !== keyOf(source)) continue;
+    if (entry.url) urls[source.viewId] = entry.url;
+    if (entry.size) processedSizes[source.viewId] = entry.size;
+  }
+  return { urls, processedSizes };
 }
 
 function DesignPatentWorkbenchContent({
@@ -169,11 +198,13 @@ function DesignPatentWorkbenchContent({
   activeTab,
   onNavigate,
   exportLockRef,
+  importLockRef,
   previewUrls,
 }: Props & {
   activeTab: "images" | "brief" | "checks";
   onNavigate(tab: "brief" | "checks" | "correction"): void;
   exportLockRef: MutableRefObject<boolean>;
+  importLockRef: MutableRefObject<boolean>;
   previewUrls: Record<string, string>;
 }) {
   const processedSizes = useProcessedDesignSizes();
@@ -182,6 +213,7 @@ function DesignPatentWorkbenchContent({
   const [zip, setZip] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
   const [exportSuccess, setExportSuccess] = useState<{
+    historyFull?: boolean;
     outputDirectory: string;
     documentPath: string;
     imagePaths: string[];
@@ -203,6 +235,7 @@ function DesignPatentWorkbenchContent({
   const switchingRef = useRef(false);
   const [imagePreviewId, setImagePreviewId] = useState<string | null>(null);
   const importRequestRef = useRef(0);
+  const importAbort = useRef<AbortController | null>(null);
   const importingImagesRef = useRef(false);
   const droppedFilesQueue = useRef<Array<readonly File[]>>([]);
   const activeSessionId = useRef<string | null>(session.sessionId);
@@ -211,9 +244,11 @@ function DesignPatentWorkbenchContent({
     return () => {
       activeSessionId.current = null;
       importRequestRef.current++;
+      importAbort.current?.abort();
       frameResolver.current?.(null);
       frameResolver.current = null;
       droppedFilesQueue.current = [];
+      if (importingImagesRef.current) importLockRef.current = false;
       importingImagesRef.current = false;
     };
   }, [session.sessionId]);
@@ -266,11 +301,12 @@ function DesignPatentWorkbenchContent({
     if (current.views.length || current.brief.omissions.length) setPendingImageMode(mode);
     else void switchMode(mode);
   };
-  const commitDesign = (next: DesignPatent, assets = assetsRef.current) => {
+  const commitDesign = (next: DesignPatent, assets = assetsRef.current, briefOnly = false) => {
     if (exportingRef.current) return;
     designRef.current = next;
     assetsRef.current = assets;
-    onUpdate(next, assets);
+    if (briefOnly) onUpdate(next, assets, true);
+    else onUpdate(next, assets);
   };
   const updateBrief = (patch: Partial<DesignPatent["brief"]>) => {
     const current = designRef.current;
@@ -371,6 +407,10 @@ function DesignPatentWorkbenchContent({
   };
   const exportBundle = async () => {
     if (exportingRef.current) return;
+    if (importLockRef.current) {
+      setExportError("图片仍在导入，请等导入完成后再导出。");
+      return;
+    }
     exportingRef.current = true;
     setExporting(true);
     setExportError(null);
@@ -421,6 +461,7 @@ function DesignPatentWorkbenchContent({
           documentPath: result.value.documentPath,
           imagePaths: result.value.imagePaths,
           zipPath: result.value.zipPath,
+          ...(result.value.historyFull ? { historyFull: true } : {}),
         });
       }
     } catch (error) {
@@ -439,7 +480,11 @@ function DesignPatentWorkbenchContent({
       return;
     }
     importingImagesRef.current = true;
+    importLockRef.current = true;
     const requestId = ++importRequestRef.current;
+    const operation = new AbortController();
+    importAbort.current = operation;
+    const staged = new Map<string, string>();
     setImportingImages(true);
     setImageMessage(null);
     setImageImportErrors([]);
@@ -456,6 +501,8 @@ function DesignPatentWorkbenchContent({
       const dropped = chosenFiles
         ? await importDroppedDesignFiles(chosenFiles, session.sessionId, window.patentApi.assets, {
             decoder: window.patentApi.imageEditor,
+            signal: operation.signal,
+            onStage: (operationId, assetId) => staged.set(operationId, assetId),
             selectPage: (name, count) =>
               new Promise((resolve) => {
                 frameResolver.current = resolve;
@@ -531,6 +578,7 @@ function DesignPatentWorkbenchContent({
           sessionId: session.sessionId,
           assetId: asset.descriptor.assetId,
           operations: [],
+          analysisOnly: true,
         });
         if (requestId !== importRequestRef.current) return;
         if (!analysis.ok) {
@@ -598,7 +646,7 @@ function DesignPatentWorkbenchContent({
                   .trim()
                   .slice(0, 100) || `图片${nextViews.length + 1}`
               : kind === "unassigned"
-                ? asset.descriptor.originalName
+                ? asset.descriptor.originalName.slice(0, 100).replace(/[\uD800-\uDBFF]$/u, "")
                 : DESIGN_ASSIGNMENT_LABELS[kind],
           assetId: asset.descriptor.assetId,
           expression: current.primaryExpression ?? "line-drawing",
@@ -653,6 +701,8 @@ function DesignPatentWorkbenchContent({
         },
         assets,
       );
+      for (const { asset } of analyses)
+        for (const stage of asset.stages ?? []) staged.delete(stage.operationId);
       const messages = [
         importErrors.length > 0 ? `${importErrors.length} 张图片未导入；其余图片已正常导入。` : "",
         oversized.length > 0
@@ -666,8 +716,18 @@ function DesignPatentWorkbenchContent({
       if (requestId === importRequestRef.current)
         setImageMessage("图片导入失败，请检查文件后重试。");
     } finally {
+      for (const [operationId, assetId] of staged)
+        await window.patentApi.assets
+          .discardImports?.({
+            sessionId: session.sessionId,
+            operationId,
+            assetIds: [assetId],
+          })
+          .catch(() => undefined);
       if (requestId === importRequestRef.current) {
+        importAbort.current = null;
         importingImagesRef.current = false;
+        importLockRef.current = false;
         setImportingImages(false);
         const next = droppedFilesQueue.current.shift();
         if (next) void importImages(next);
@@ -876,7 +936,17 @@ function DesignPatentWorkbenchContent({
           zoomPercent={briefZoomPercent}
           onChange={(next) => {
             const current = designRef.current;
-            if (current) commitDesign(mergeDesignBriefEdit(current, design, next));
+            if (current) {
+              const merged = mergeDesignBriefEdit(current, design, next);
+              // Omission changes may also alter board assignments and stay transactional.
+              commitDesign(
+                merged,
+                assetsRef.current,
+                merged.brief.omissions === current.brief.omissions &&
+                  merged.subject === current.subject &&
+                  merged.representativeViewId === current.representativeViewId,
+              );
+            }
           }}
           onPreviewImage={setImagePreviewId}
           onReview={() => onNavigate("checks")}
@@ -914,11 +984,15 @@ function DesignPatentWorkbenchContent({
 
 export function DesignPatentWorkbench(props: Props) {
   const design = props.session.patent.designPatent;
-  const { urls: previewUrls, processedSizes } = useDesignPreviews(props.session);
+  const { urls: previewUrls, processedSizes } = useDesignPreviews(
+    props.session,
+    props.active !== false,
+  );
   const [activeStep, setActiveStep] = useState<"images" | "correction" | "brief" | "review">(
     props.folderNavigation?.step ?? "images",
   );
   const exportLockRef = useRef(false);
+  const importLockRef = useRef(false);
   const correctionRef = useRef<DesignImageCorrectionStepHandle>(null);
   const latestDesignRef = useRef(design);
   const [correctionDirty, setCorrectionDirty] = useState(false);
@@ -982,6 +1056,12 @@ export function DesignPatentWorkbench(props: Props) {
   );
   if (!design) return <main className="editor-workspace">外观设计数据不可用。</main>;
   const statuses = getDesignWorkflowStatuses(design, props.session.patent.name);
+  const backupTooLarge =
+    props.backupEnabled &&
+    props.session.patent.assets.reduce(
+      (sum, asset) => sum + asset.byteLength + asset.previewByteLength,
+      0,
+    ) >= MAX_PATDOC_BACKUP_BYTES;
   const navigateContent = (tab: "brief" | "checks" | "correction") => {
     setActiveStep(tab === "checks" ? "review" : tab);
   };
@@ -1052,8 +1132,15 @@ export function DesignPatentWorkbench(props: Props) {
       previewUrls={previewUrls}
       processedSizes={processedSizes}
     >
+      {backupTooLarge ? (
+        <p role="alert">
+          当前素材已达到 512 MiB
+          的定时备份上限，不能为此版本生成新的完整备份。库内保存及已有备份不受影响。
+        </p>
+      ) : null}
       {boardError && <p role="alert">{boardError}</p>}
       <DesignWorkspaceShell
+        retainCaseTasks
         retainCorrection={!!props.renderCorrection}
         statuses={statuses}
         target={null}
@@ -1067,6 +1154,7 @@ export function DesignPatentWorkbench(props: Props) {
               activeTab="images"
               onNavigate={navigateContent}
               exportLockRef={exportLockRef}
+              importLockRef={importLockRef}
               previewUrls={previewUrls}
             />
           ),
@@ -1103,6 +1191,7 @@ export function DesignPatentWorkbench(props: Props) {
                 activeTab="brief"
                 onNavigate={navigateContent}
                 exportLockRef={exportLockRef}
+                importLockRef={importLockRef}
                 previewUrls={previewUrls}
               />
             </section>
@@ -1114,6 +1203,7 @@ export function DesignPatentWorkbench(props: Props) {
                 activeTab="checks"
                 onNavigate={navigateContent}
                 exportLockRef={exportLockRef}
+                importLockRef={importLockRef}
                 previewUrls={previewUrls}
               />
             </section>

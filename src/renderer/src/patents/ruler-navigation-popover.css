@@ -74,9 +74,13 @@
   transition: none;
 }
 
-/* Keep the complete paragraph numbers within the grouped ruler label. */
+html:is([data-device-form="tablet"], [data-touch-optimized="true"]) .document-structure-ruler {
+  touch-action: none;
+}
+
+/* Keep chapter and complete paragraph numbers inside the existing 22px label. */
 .document-structure-ruler__marker[data-cluster-multiline="true"]
-  .document-structure-ruler__label--wide {
+.document-structure-ruler__label--wide {
   display: block;
   padding: 0 2px;
   font-size: 10px;

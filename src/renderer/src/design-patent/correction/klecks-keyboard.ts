@@ -11,6 +11,7 @@ export type KlecksShortcutContext = {
   strokeScope?: string;
   activeTool?: ReturnType<KlecksPointerDriver["getTool"]>;
   maskTarget?: boolean;
+  hasPixelSelection?: boolean;
 };
 type ToolGroup =
   | "move"
@@ -214,7 +215,10 @@ export function resolveKlecksShortcut(
   if (event.ctrlKey || event.metaKey || event.altKey) return null;
   if (!event.shiftKey && (key === "backspace" || key === "delete"))
     return {
-      action: context.activeTool === "move" && !context.maskTarget ? "deleteLayers" : "clear",
+      action:
+        context.activeTool === "move" && !context.maskTarget && !context.hasPixelSelection
+          ? "deleteLayers"
+          : "clear",
     };
   const direction = {
     arrowleft: [-1, 0],

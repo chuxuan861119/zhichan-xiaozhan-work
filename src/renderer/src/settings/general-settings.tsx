@@ -10,6 +10,7 @@ import {
 import { MotionPresence } from "../app/motion-presence";
 import { confirmAppAction } from "../shared/app-dialog";
 import { SpatialPresence } from "../shared/spatial-presence";
+import { isTabletLayout } from "../shared/tablet-input";
 import "./preference-pages.css";
 import { DEFAULT_EDITOR_COLORS } from "../../../shared/settings/editor-colors";
 import { EditorColorSettings } from "./editor-color-settings";
@@ -48,6 +49,7 @@ export function GeneralSettings({
     }
   };
   const disabled = busy || !preferences || !onSavePreferences;
+  const tablet = isTabletLayout();
   const flow = preferences?.dualColumnFlow ?? DEFAULT_DUAL_COLUMN_FLOW;
   return (
     <section
@@ -91,7 +93,7 @@ export function GeneralSettings({
             </div>
           </div>
           <div className="preference-group display-motion-settings">
-            <h4>动画与双列效果</h4>
+            <h4>{tablet ? "界面动画" : "动画与双列效果"}</h4>
             <div className="preference-card">
               <label className="preference-row">
                 <input
@@ -106,74 +108,76 @@ export function GeneralSettings({
                 </span>
               </label>
             </div>
-            <details className="preference-group settings-advanced-options spatial-disclosure">
-              <summary>双列效果</summary>
-              <div className="preference-card">
-                <label className="preference-row">
-                  双列衔接效果
-                  <select
-                    aria-label="双列衔接效果"
-                    disabled={disabled}
-                    value={flow.mode}
-                    onChange={(event) =>
-                      void save({
-                        dualColumnFlow: {
-                          ...flow,
-                          mode: event.target.value as DualColumnFlow["mode"],
-                        },
-                      })
-                    }
-                  >
-                    <option value="cable">传送盒＋电缆</option>
-                    <option value="boxes">仅传送盒</option>
-                    <option value="off">关闭效果</option>
-                  </select>
-                </label>
-                <label className="preference-row">
-                  传送盒风格
-                  <select
-                    aria-label="传送盒风格"
-                    disabled={disabled || flow.mode === "off"}
-                    value={flow.style}
-                    onChange={(event) =>
-                      void save({
-                        dualColumnFlow: {
-                          ...flow,
-                          style: event.target.value as DualColumnFlow["style"],
-                        },
-                      })
-                    }
-                  >
-                    <option value="classic">经典银色</option>
-                    <option value="slim">纤薄铝合金</option>
-                    <option value="ceramic">陶瓷白</option>
-                    <option value="graphite">石墨灰（默认）</option>
-                  </select>
-                </label>
-                <label className="preference-row">
-                  页边特效
-                  <select
-                    aria-label="页边特效"
-                    disabled={disabled || flow.mode === "off"}
-                    value={flow.margin ?? "dust"}
-                    onChange={(event) =>
-                      void save({
-                        dualColumnFlow: {
-                          ...flow,
-                          margin: event.target.value as DualColumnFlow["margin"],
-                        },
-                      })
-                    }
-                  >
-                    <option value="dust">微光粒子（默认）</option>
-                    <option value="threads">细光丝</option>
-                    <option value="ticks">纸边刻度</option>
-                    <option value="chevrons">折线流标</option>
-                    <option value="none">不加特效</option>
-                  </select>
-                </label>
-              </div>
-            </details>
+            {!tablet && (
+              <details className="preference-group settings-advanced-options spatial-disclosure">
+                <summary>双列效果</summary>
+                <div className="preference-card">
+                  <label className="preference-row">
+                    双列衔接效果
+                    <select
+                      aria-label="双列衔接效果"
+                      disabled={disabled}
+                      value={flow.mode}
+                      onChange={(event) =>
+                        void save({
+                          dualColumnFlow: {
+                            ...flow,
+                            mode: event.target.value as DualColumnFlow["mode"],
+                          },
+                        })
+                      }
+                    >
+                      <option value="cable">传送盒＋电缆</option>
+                      <option value="boxes">仅传送盒</option>
+                      <option value="off">关闭效果</option>
+                    </select>
+                  </label>
+                  <label className="preference-row">
+                    传送盒风格
+                    <select
+                      aria-label="传送盒风格"
+                      disabled={disabled || flow.mode === "off"}
+                      value={flow.style}
+                      onChange={(event) =>
+                        void save({
+                          dualColumnFlow: {
+                            ...flow,
+                            style: event.target.value as DualColumnFlow["style"],
+                          },
+                        })
+                      }
+                    >
+                      <option value="classic">经典银色</option>
+                      <option value="slim">纤薄铝合金</option>
+                      <option value="ceramic">陶瓷白</option>
+                      <option value="graphite">石墨灰（默认）</option>
+                    </select>
+                  </label>
+                  <label className="preference-row">
+                    页边特效
+                    <select
+                      aria-label="页边特效"
+                      disabled={disabled || flow.mode === "off"}
+                      value={flow.margin ?? "dust"}
+                      onChange={(event) =>
+                        void save({
+                          dualColumnFlow: {
+                            ...flow,
+                            margin: event.target.value as DualColumnFlow["margin"],
+                          },
+                        })
+                      }
+                    >
+                      <option value="dust">微光粒子（默认）</option>
+                      <option value="threads">细光丝</option>
+                      <option value="ticks">纸边刻度</option>
+                      <option value="chevrons">折线流标</option>
+                      <option value="none">不加特效</option>
+                    </select>
+                  </label>
+                </div>
+              </details>
+            )}
           </div>
           <div className="preference-footer">
             <button
@@ -183,14 +187,16 @@ export function GeneralSettings({
                 void (async () => {
                   if (
                     await confirmAppAction(
-                      "恢复界面大小、配色、动画及双列衔接效果的默认设置？不会改变文档、模板或模型配置。",
+                      tablet
+                        ? "恢复界面大小、配色和动画的默认设置？不会改变文档、模板或模型配置。"
+                        : "恢复界面大小、配色、动画及双列衔接效果的默认设置？不会改变文档、模板或模型配置。",
                     )
                   )
                     await save({
                       uiScalePercent: 100,
                       reducedMotion: false,
                       editorColors: { ...DEFAULT_EDITOR_COLORS },
-                      dualColumnFlow: { ...DEFAULT_DUAL_COLUMN_FLOW },
+                      ...(!tablet ? { dualColumnFlow: { ...DEFAULT_DUAL_COLUMN_FLOW } } : {}),
                     });
                 })()
               }

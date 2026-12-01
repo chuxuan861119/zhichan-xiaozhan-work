@@ -66,6 +66,26 @@ test.each(["1，或2", "1,或者2", "1、或2", "1–2任一项", "1－2任一�
   },
 );
 
+test("both check modes leave styled claim text and dependency targets unchanged", () => {
+  const patent = sample("权利要\n求1–2任一项");
+  const paragraph = patent.books.find((book) => book.kind === "claims")?.document.content.at(-1);
+  if (paragraph?.type !== "paragraph") throw new Error("fixture");
+  paragraph.attrs.paragraphIndentMm = 7.4;
+  for (const inline of paragraph.content) {
+    if (inline.type === "text") inline.marks = [{ type: "bold" }, { type: "underline" }];
+  }
+  const before = structuredClone(patent);
+  const originalReferences = buildPatentFactIndex(patent, "full").claims.at(-1)?.referencedNumbers;
+  expect(originalReferences).toEqual([1, 2]);
+  for (const mode of ["instant", "full"] as const) {
+    inspectPatent(patent, mode);
+    expect(patent).toEqual(before);
+    expect(buildPatentFactIndex(patent, mode).claims.at(-1)?.referencedNumbers).toEqual(
+      originalReferences,
+    );
+  }
+});
+
 test.each(["权\n利要求9", "权利\n要求9", "权利要\n求9", "权利要求1–9任一项"])(
   "does not silently lose references in %s",
   (ref) => {

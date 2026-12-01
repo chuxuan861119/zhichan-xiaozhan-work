@@ -132,7 +132,7 @@ export class HostWorkspace {
         return Object.freeze({ owner: this.owner, id, generation, request: this.openRequest });
     }
 
-    async pasteExternalPng(input: THostExternalPng, target = this.captureTarget(),allow=()=>true): Promise<boolean> {
+    async pasteExternalPng(input: THostExternalPng, target = this.captureTarget(),allow=()=>true,layerName?:string): Promise<boolean> {
         const isCurrent = () => !this.destroyed && target.owner === this.owner && target.request === this.openRequest &&
             target.id === this.activeId && this.generations.get(target.id) === target.generation && allow();
         if (!isCurrent()) return false;
@@ -144,15 +144,16 @@ export class HostWorkspace {
         let bitmap: ImageBitmap;
         try { bitmap = await createImageBitmap(blob); }
         catch (error) { if (!isCurrent()) return false; throw error; }
+        const canvas = document.createElement('canvas');
         try {
             if (!isCurrent()) return false;
             if (bitmap.width !== width || bitmap.height !== height) throw new Error('Clipboard PNG dimensions changed during decoding');
-            const canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height;
+            canvas.width = width; canvas.height = height;
             const context = canvas.getContext('2d')!;
             context.drawImage(bitmap, 0, 0);
-            this.document!.pastePixels({ image: context.getImageData(0, 0, width, height), x: 0, y: 0 });
+            this.document!.pastePixels({ image: context.getImageData(0, 0, width, height), x: 0, y: 0 },false,layerName);
             return true;
-        } finally { bitmap.close(); }
+        } finally { bitmap.close(); canvas.width=canvas.height=0; }
     }
 
     /** Business deletion confirmation must precede this incremental reconciliation. */

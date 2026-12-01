@@ -1,5 +1,8 @@
 import { z } from "zod";
 
+/** The total uncompressed byte ceiling accepted by the PATDOC reader. */
+export const MAX_PATDOC_BACKUP_BYTES = 512 * 1024 * 1024;
+
 export const BackupSettingsSchema = z
   .object({
     enabled: z.boolean(),
@@ -111,7 +114,7 @@ export type BackupEnsureCurrentRequest = z.infer<typeof BackupEnsureCurrentReque
 
 export const BackupFinalizationRequestSchema = z.object({}).strict();
 
-export const BackupEntryStatusSchema = z.enum(["healthy", "damaged"]);
+export const BackupEntryStatusSchema = z.enum(["healthy", "damaged", "unchecked"]);
 export type BackupEntryStatus = z.infer<typeof BackupEntryStatusSchema>;
 
 export const BackupEntrySchema = z

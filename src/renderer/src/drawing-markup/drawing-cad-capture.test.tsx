@@ -7,10 +7,10 @@ import type { PatentApi } from "../../../shared/ipc/contract";
 import { createBlankPatent } from "../../../shared/patent/defaults";
 import { DEFAULT_APP_SETTINGS } from "../../../shared/settings/model";
 import { createPatentSession } from "../patents/patent-reducer";
-import { renderDrawing } from "./render";
 import type { CadEditingHandle, CadSelection } from "./cad-editing-panel";
 import type { CadScene } from "./cadcraft-client";
 import { DrawingWorkspace, type DrawingWorkspaceHandle } from "./drawing-workspace";
+import { renderDrawing } from "./render";
 
 const calls = vi.hoisted(() => ({
   update: vi.fn(),
@@ -19,6 +19,7 @@ const calls = vi.hoisted(() => ({
   polygon: vi.fn(),
   cancel: vi.fn(),
   select: vi.fn(),
+  reload: vi.fn(),
 }));
 vi.mock("../patents/patent-context", () => ({
   usePatents: () => ({
@@ -47,20 +48,30 @@ vi.mock("./cad-editing-panel", () => ({
     ref,
     disabled,
     onSelection,
+    retryGeneration,
     detailTool,
   }: {
     ref: React.Ref<CadEditingHandle>;
     disabled: boolean;
     onSelection(selection: CadSelection): void;
+    retryGeneration?: number;
     detailTool?: { controls: React.ReactNode };
   }) => {
-    useEffect(() => { calls.select.mockImplementation(onSelection); }, [onSelection]);
+    useEffect(() => {
+      calls.select.mockImplementation(onSelection);
+    }, [onSelection]);
+    useEffect(() => {
+      if (retryGeneration) calls.reload(calls.select);
+    }, [retryGeneration]);
     useImperativeHandle(
       ref,
       () =>
         ({
           flush: async () => true,
-          cancel: () => { calls.cancel(); onSelection(null); },
+          cancel: () => {
+            calls.cancel();
+            onSelection(null);
+          },
           leave() {},
           assistPoint: (p: { x: number; y: number }) => p,
           labelGlyph: async () => [],
@@ -131,6 +142,7 @@ vi.mock("./vector-drawing-preview", () => ({
     onPainted(view: unknown): void;
     view: unknown;
   }) => {
+    // biome-ignore lint/correctness/useExhaustiveDependencies: The test stub acknowledges one paint per mounted preview, not each parent render.
     useEffect(() => {
       onPainted(view);
     }, []);
@@ -152,7 +164,11 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
-async function open(withDetail = false, withFigure = false) {
+async function open(
+  withDetail = false,
+  withFigure = false,
+  settingsRead?: PatentApi["settings"]["read"],
+) {
   vi.clearAllMocks();
   vi.stubGlobal("PointerEvent", MouseEvent);
   vi.stubGlobal(
@@ -201,7 +217,7 @@ async function open(withDetail = false, withFigure = false) {
   };
   project.cad.semanticKey = cadSemanticKey(project);
   window.patentApi = {
-    settings: { read: async () => ({ ok: true, value: DEFAULT_APP_SETTINGS }) },
+    settings: { read: settingsRead ?? (async () => ({ ok: true, value: DEFAULT_APP_SETTINGS })) },
     assets: {
       readDrawingSource: async () => ({ ok: true, value: new Uint8Array([1]) }),
       prepareCad: calls.prepare,
@@ -247,11 +263,72 @@ async function open(withDetail = false, withFigure = false) {
   });
   const ref = createRef<DrawingWorkspaceHandle>();
   const mounted = render(<DrawingWorkspace ref={ref} session={session} active />);
-  await waitFor(() =>
-    expect(screen.getByRole("button", { name: "标号" })).toHaveProperty("disabled", false),
-  );
-  return { ...mounted, ref, project, canvas: screen.getByRole("application", { name: "CAD标号画布" }) };
+  if (settingsRead) await act(async () => {});
+  else
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "标号" })).toHaveProperty("disabled", false),
+    );
+  return {
+    ...mounted,
+    ref,
+    project,
+    canvas: screen.getByRole("application", { name: "CAD标号画布" }),
+  };
 }
+test("unanswered style settings release CAD label and output controls with defaults", async () => {
+  vi.useFakeTimers();
+  try {
+    await open(false, true, () => new Promise(() => {}));
+    fireEvent.click(screen.getByText("选择线条"));
+    const controls = ["标号", "预览成图", "替换附图", "插入附图"].map((name) =>
+      screen.getByRole("button", { name }),
+    );
+    for (const button of controls) expect(button).toHaveProperty("disabled", true);
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    for (const button of controls)
+      expect(button, button.textContent ?? "").toHaveProperty("disabled", false);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("an out-of-date selection is reloaded before CAD output is enabled again", async () => {
+  const { project } = await open(false, true);
+  const selection: NonNullable<CadSelection> = {
+    scene: {
+      ...scene,
+      entities: [
+        {
+          handle: "100",
+          type: "LINE",
+          layer: "0",
+          grips: [
+            [100, 700],
+            [400, 400],
+          ],
+        },
+      ],
+    },
+    handles: ["100"],
+    checkpointId: id(77),
+  };
+  calls.reload.mockImplementationOnce((publish) =>
+    publish({ ...selection, checkpointId: project.cad.assetId }),
+  );
+  vi.useFakeTimers();
+  try {
+    act(() => calls.select(selection));
+    const controls = ["预览成图", "替换附图", "插入附图"].map((name) =>
+      screen.getByRole("button", { name }),
+    );
+    for (const button of controls) expect(button).toHaveProperty("disabled", true);
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(calls.reload).toHaveBeenCalled();
+    for (const button of controls) expect(button).toHaveProperty("disabled", false);
+  } finally {
+    vi.useRealTimers();
+  }
+});
 function click(canvas: Element, x: number, y: number) {
   fireEvent.pointerDown(canvas, { button: 0, clientX: x, clientY: y });
   fireEvent.pointerUp(canvas, { button: 0, clientX: x, clientY: y });
@@ -270,7 +347,9 @@ test("a CAD object selection enables figure preview without a separate capture t
   expect(screen.getByRole("button", { name: "预览成图" })).toHaveProperty("disabled", true);
   fireEvent.click(screen.getByText("选择线条"));
   expect(screen.getByRole("button", { name: "预览成图" })).toHaveProperty("disabled", false);
-  expect(screen.getByRole("application", { name: "CAD标号画布" }).querySelector("[data-region-outline]")).toBeNull();
+  expect(
+    screen.getByRole("application", { name: "CAD标号画布" }).querySelector("[data-region-outline]"),
+  ).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "取消选区" }));
   expect(screen.getByRole("button", { name: "预览成图" })).toHaveProperty("disabled", true);
 });
@@ -300,29 +379,45 @@ test("preview renders selected CAD handles rather than the original full drawing
   expect(vi.mocked(renderDrawing).mock.calls[0]?.[1].cadHandles).toEqual(["100"]);
   expect(screen.getByRole("button", { name: "预览成图" })).toHaveProperty("disabled", true);
 });
-test.each(["预览成图", "插入附图"])("%s rejects a CAD selection changed during rendering", async (action) => {
-  await open();
-  calls.request.mockImplementation(async (command: string) =>
-    command === "renderLabelFree"
-      ? '<svg viewBox="0 0 1000 800"></svg>'
-      : { scene, objects: [], bytes: new Uint8Array([2]) },
-  );
-  let releaseRender!: (value: { bytes: Uint8Array; width: number; height: number; widthMm: number }) => void;
-  vi.mocked(renderDrawing).mockImplementation(() => new Promise((resolve) => {
-    releaseRender = resolve;
-  }));
-  fireEvent.click(screen.getByText("选择线条"));
-  await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: action }));
-    await waitFor(() => expect(renderDrawing).toHaveBeenCalledOnce());
-  });
-  fireEvent.click(screen.getByText("清除选择"));
-  await act(async () => releaseRender({
-    bytes: new Uint8Array([1]), width: 100, height: 80, widthMm: 100,
-  }));
-  expect(calls.update).not.toHaveBeenCalled();
-  expect(screen.queryByRole("img", { name: "取图预览" })).toBeNull();
-});
+test.each(["预览成图", "插入附图"])(
+  "%s rejects a CAD selection changed during rendering",
+  async (action) => {
+    await open();
+    calls.request.mockImplementation(async (command: string) =>
+      command === "renderLabelFree"
+        ? '<svg viewBox="0 0 1000 800"></svg>'
+        : { scene, objects: [], bytes: new Uint8Array([2]) },
+    );
+    let releaseRender!: (value: {
+      bytes: Uint8Array;
+      width: number;
+      height: number;
+      widthMm: number;
+    }) => void;
+    vi.mocked(renderDrawing).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          releaseRender = resolve;
+        }),
+    );
+    fireEvent.click(screen.getByText("选择线条"));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: action }));
+      await waitFor(() => expect(renderDrawing).toHaveBeenCalledOnce());
+    });
+    fireEvent.click(screen.getByText("清除选择"));
+    await act(async () =>
+      releaseRender({
+        bytes: new Uint8Array([1]),
+        width: 100,
+        height: 80,
+        widthMm: 100,
+      }),
+    );
+    expect(calls.update).not.toHaveBeenCalled();
+    expect(screen.queryByRole("img", { name: "取图预览" })).toBeNull();
+  },
+);
 test("inserting a CAD selection publishes a figure link without reusing an image crop", async () => {
   await open();
   calls.request.mockImplementation(async (command: string) =>
@@ -346,51 +441,83 @@ test("inserting a CAD selection publishes a figure link without reusing an image
     figureId: calls.update.mock.lastCall?.[1][0].figureId,
     cadHandles: ["100"],
   });
-  await waitFor(() => expect(screen.getByRole("button", { name: "插入附图" })).toHaveProperty("disabled", true));
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "插入附图" })).toHaveProperty("disabled", true),
+  );
 });
 
-test.each(["插入说明书附图", "导出 JPG"])("preview snapshot remains usable for %s after deselection", async (action) => {
-  await open();
-  calls.request.mockResolvedValue('<svg viewBox="0 0 1000 800"></svg>');
-  vi.mocked(renderDrawing).mockResolvedValue({ bytes: new Uint8Array([1]), width: 100, height: 80, widthMm: 100 });
-  fireEvent.click(screen.getByText("选择线条"));
-  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "预览成图" })); });
-  const dialog = await screen.findByRole("dialog", { name: "成图预览" });
-  expect(screen.getByRole("button", { name: "预览成图" })).toHaveProperty("disabled", true);
-  await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: action })); });
-  await waitFor(() => action === "导出 JPG"
-    ? expect(window.patentApi.assets.saveImage).toHaveBeenCalledOnce()
-    : expect(calls.update).toHaveBeenCalledOnce());
-  expect(renderDrawing).toHaveBeenCalledOnce();
-});
+test.each(["插入说明书附图", "导出 JPG"])(
+  "preview snapshot remains usable for %s after deselection",
+  async (action) => {
+    await open();
+    calls.request.mockResolvedValue('<svg viewBox="0 0 1000 800"></svg>');
+    vi.mocked(renderDrawing).mockResolvedValue({
+      bytes: new Uint8Array([1]),
+      width: 100,
+      height: 80,
+      widthMm: 100,
+    });
+    fireEvent.click(screen.getByText("选择线条"));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "预览成图" }));
+    });
+    const dialog = await screen.findByRole("dialog", { name: "成图预览" });
+    expect(screen.getByRole("button", { name: "预览成图" })).toHaveProperty("disabled", true);
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole("button", { name: action }));
+    });
+    await waitFor(() =>
+      action === "导出 JPG"
+        ? expect(window.patentApi.assets.saveImage).toHaveBeenCalledOnce()
+        : expect(calls.update).toHaveBeenCalledOnce(),
+    );
+    expect(renderDrawing).toHaveBeenCalledOnce();
+  },
+);
 
 test("failed CAD preview retains the selection for retry", async () => {
   await open();
   calls.request.mockResolvedValue('<svg viewBox="0 0 1000 800"></svg>');
   vi.mocked(renderDrawing).mockRejectedValue(new Error("测试成图失败"));
   fireEvent.click(screen.getByText("选择线条"));
-  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "预览成图" })); });
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "预览成图" }));
+  });
   expect(screen.getByRole("button", { name: "预览成图" })).toHaveProperty("disabled", false);
   expect(calls.update).not.toHaveBeenCalled();
 });
 
-test.each([false, true])("CAD replacement clears selection only after success (cancel=%s)", async (cancel) => {
-  await open(false, true);
-  calls.request.mockResolvedValue('<svg viewBox="0 0 1000 800"></svg>');
-  vi.mocked(renderDrawing).mockResolvedValue({ bytes: new Uint8Array([1]), width: 100, height: 800, widthMm: 25 });
-  fireEvent.click(screen.getByText("选择线条"));
-  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "替换附图" })); });
-  const dialog = await screen.findByRole("dialog", { name: "替换说明书附图" });
-  fireEvent.load(await within(dialog).findByRole("img", { name: /现有图/ }));
-  fireEvent.load(await within(dialog).findByRole("img", { name: "当前选区成图预览" }));
-  const confirm = within(dialog).getByRole("button", { name: "替换图 1" });
-  await waitFor(() => expect(confirm).toHaveProperty("disabled", false));
-  await act(async () => { fireEvent.click(cancel ? within(dialog).getByRole("button", { name: "取消" }) : confirm); });
-  await waitFor(() => expect(screen.getByRole("button", { name: "预览成图" })).toHaveProperty("disabled", !cancel));
-  expect(calls.update).toHaveBeenCalledTimes(cancel ? 0 : 1);
-  if (!cancel) expect(calls.update.mock.lastCall?.[1][0].widthMm).toBe(25);
-  expect(vi.mocked(renderDrawing).mock.lastCall?.[6]).toHaveProperty("fitToPage");
-});
+test.each([false, true])(
+  "CAD replacement clears selection only after success (cancel=%s)",
+  async (cancel) => {
+    await open(false, true);
+    calls.request.mockResolvedValue('<svg viewBox="0 0 1000 800"></svg>');
+    vi.mocked(renderDrawing).mockResolvedValue({
+      bytes: new Uint8Array([1]),
+      width: 100,
+      height: 800,
+      widthMm: 25,
+    });
+    fireEvent.click(screen.getByText("选择线条"));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "替换附图" }));
+    });
+    const dialog = await screen.findByRole("dialog", { name: "替换说明书附图" });
+    fireEvent.load(await within(dialog).findByRole("img", { name: /现有图/ }));
+    fireEvent.load(await within(dialog).findByRole("img", { name: "当前选区成图预览" }));
+    const confirm = within(dialog).getByRole("button", { name: "替换图 1" });
+    await waitFor(() => expect(confirm).toHaveProperty("disabled", false));
+    await act(async () => {
+      fireEvent.click(cancel ? within(dialog).getByRole("button", { name: "取消" }) : confirm);
+    });
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "预览成图" })).toHaveProperty("disabled", !cancel),
+    );
+    expect(calls.update).toHaveBeenCalledTimes(cancel ? 0 : 1);
+    if (!cancel) expect(calls.update.mock.lastCall?.[1][0].widthMm).toBe(25);
+    expect(vi.mocked(renderDrawing).mock.lastCall?.[6]).toHaveProperty("fitToPage");
+  },
+);
 test("circling CAD objects selects handles without creating an image crop or rebuilding CAD", async () => {
   const { canvas, ref } = await open();
   circleSelect(canvas);
@@ -468,11 +595,11 @@ test("failed background synchronization retains visible labels and prevents clos
 });
 
 test("toolbar cancel uses the same native cancellation as Escape", async () => {
-  const {canvas} = await open();
+  const { canvas } = await open();
   calls.cancel.mockClear();
-  fireEvent.click(screen.getByRole("button", {name: "取消"}));
+  fireEvent.click(screen.getByRole("button", { name: "取消" }));
   expect(calls.cancel).toHaveBeenCalledTimes(1);
-  fireEvent.keyDown(canvas, {key: "Escape"});
+  fireEvent.keyDown(canvas, { key: "Escape" });
   expect(calls.cancel).toHaveBeenCalledTimes(2);
 });
 
@@ -482,18 +609,49 @@ test("publishing a detail scale edit retires the temporary scene so later geomet
     ...scene,
     entityCount: 1,
     entities: [{ handle: "B00", type: "Line", layer: "0" }],
-    primitives: [{ handle: "B00", kind: "line", points: [[690, 600], [710, 600]], color: [0, 0, 0], aci7: true, lineweight: 0.25 }],
+    primitives: [
+      {
+        handle: "B00",
+        kind: "line",
+        points: [
+          [690, 600],
+          [710, 600],
+        ],
+        color: [0, 0, 0],
+        aci7: true,
+        lineweight: 0.25,
+      },
+    ],
   };
   const compiled: CadScene = {
     ...original,
     revision: 2,
-    primitives: [{ ...original.primitives[0]!, points: [[680, 600], [720, 600]] }],
+    primitives: [
+      {
+        ...original.primitives[0]!,
+        points: [
+          [680, 600],
+          [720, 600],
+        ],
+      },
+    ],
   };
   let finish!: () => void;
-  calls.request.mockImplementation(() => new Promise(resolve => {
-    finish = () => resolve({ scene: compiled, objects: project.cad.objects, bytes: new Uint8Array([2]) });
-  }));
-  act(() => calls.select({ scene: original, handles: ["B00"], checkpointId: project.cad.assetId, objects: project.cad.objects }));
+  calls.request.mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        finish = () =>
+          resolve({ scene: compiled, objects: project.cad.objects, bytes: new Uint8Array([2]) });
+      }),
+  );
+  act(() =>
+    calls.select({
+      scene: original,
+      handles: ["B00"],
+      checkpointId: project.cad.assetId,
+      objects: project.cad.objects,
+    }),
+  );
   fireEvent.click(screen.getByRole("button", { name: "放大局部图" }));
   const body = () => container.querySelector('[data-cad-detail-live-body="detail-fixture"]');
   expect(body()?.querySelector("path")?.getAttribute("d")).toBe("M690 600L710 600");
@@ -505,33 +663,52 @@ test("publishing a detail scale edit retires the temporary scene so later geomet
   expect(body()?.querySelector("path")?.getAttribute("d")).toBe("M680 600L720 600");
 });
 
-test.each(["Escape", "clear selection"])("%s removes a detail highlight while its live ratio preview remains pending", async (cancel) => {
-  const { canvas, container, project } = await open(true);
-  calls.request.mockImplementation(() => new Promise(() => {}));
-  const selection: CadSelection = {
-    handles: ["B00"],
-    checkpointId: project.cad.assetId,
-    objects: project.cad.objects,
-    scene: {
-      ...scene,
-      selection: ["B00"],
-      entities: [{ handle: "B00", type: "Line", layer: "0" }],
-      primitives: [{ handle: "B00", kind: "line", points: [[690, 600], [710, 600]], color: [0, 0, 0], aci7: true, lineweight: 0.25 }],
-    },
-  };
-  act(() => { calls.select(selection); });
-  fireEvent.click(screen.getByRole("button", { name: "放大局部图" }));
-  const body = () => container.querySelector('[data-cad-detail-live-body="detail-fixture"]');
-  expect(body()?.querySelector('path[stroke="#007aff"]')).not.toBeNull();
-  const transform = body()?.getAttribute("transform");
-  if (cancel === "Escape") fireEvent.keyDown(canvas, { key: "Escape" });
-  else fireEvent.click(screen.getByText("清除选择"));
-  expect(body()).not.toBeNull();
-  expect(body()?.getAttribute("transform")).toBe(transform);
-  expect(body()?.querySelector('path[stroke="#007aff"]')).toBeNull();
-  expect(body()?.querySelector('path[stroke="black"]')).not.toBeNull();
-  // Re-selecting a live detail restores only the interactive highlight.
-  act(() => { calls.select(selection); });
-  expect(body()?.querySelector('path[stroke="#007aff"]')).not.toBeNull();
-  expect(body()?.getAttribute("transform")).toBe(transform);
-});
+test.each(["Escape", "clear selection"])(
+  "%s removes a detail highlight while its live ratio preview remains pending",
+  async (cancel) => {
+    const { canvas, container, project } = await open(true);
+    calls.request.mockImplementation(() => new Promise(() => {}));
+    const selection: CadSelection = {
+      handles: ["B00"],
+      checkpointId: project.cad.assetId,
+      objects: project.cad.objects,
+      scene: {
+        ...scene,
+        selection: ["B00"],
+        entities: [{ handle: "B00", type: "Line", layer: "0" }],
+        primitives: [
+          {
+            handle: "B00",
+            kind: "line",
+            points: [
+              [690, 600],
+              [710, 600],
+            ],
+            color: [0, 0, 0],
+            aci7: true,
+            lineweight: 0.25,
+          },
+        ],
+      },
+    };
+    act(() => {
+      calls.select(selection);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "放大局部图" }));
+    const body = () => container.querySelector('[data-cad-detail-live-body="detail-fixture"]');
+    expect(body()?.querySelector('path[stroke="#007aff"]')).not.toBeNull();
+    const transform = body()?.getAttribute("transform");
+    if (cancel === "Escape") fireEvent.keyDown(canvas, { key: "Escape" });
+    else fireEvent.click(screen.getByText("清除选择"));
+    expect(body()).not.toBeNull();
+    expect(body()?.getAttribute("transform")).toBe(transform);
+    expect(body()?.querySelector('path[stroke="#007aff"]')).toBeNull();
+    expect(body()?.querySelector('path[stroke="black"]')).not.toBeNull();
+    // Re-selecting a live detail restores only the interactive highlight.
+    act(() => {
+      calls.select(selection);
+    });
+    expect(body()?.querySelector('path[stroke="#007aff"]')).not.toBeNull();
+    expect(body()?.getAttribute("transform")).toBe(transform);
+  },
+);

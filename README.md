@@ -16,7 +16,7 @@
 
 ## 当前开源版本
 
-- **源码发行版**：[v2.2.0](https://github.com/chuxuan861119/zhichan-xiaozhan-work/releases/tag/v2.2.0) · [更新说明](docs/releases/2.2.0-open-source.md) · [构建指南](docs/BUILDING.md)。
+- **源码发行版**：[v2.2.1](https://github.com/chuxuan861119/zhichan-xiaozhan-work/releases/tag/v2.2.1) · [更新说明](docs/releases/2.2.1-open-source.md) · [构建指南](docs/BUILDING.md)。
 - **开源许可：GPL-3.0。** 个人与企业均可依许可证使用、研究、修改和再分发。
 
 

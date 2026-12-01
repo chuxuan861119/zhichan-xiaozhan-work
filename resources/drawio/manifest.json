@@ -13,8 +13,8 @@
     },
     {
       "path": "app/adapter.js",
-      "bytes": 18355,
-      "sha256": "28df07e6097e0a637d60d9497aa5c5b9d112a1b98be33cdb82f193554a9ae303"
+      "bytes": 19196,
+      "sha256": "1bb7fce6ae38a0dd11b2734bc767420389d48a06aeafff5ad279db7358a0ccc6"
     },
     {
       "path": "app/circuit-component-policy.js",
@@ -38,8 +38,8 @@
     },
     {
       "path": "app/embed-bridge.js",
-      "bytes": 35045,
-      "sha256": "3c9456f4ac6e3967a534e7bde7095f711b729d792e26bc00726eea1bf920eaf6"
+      "bytes": 39016,
+      "sha256": "c4a552cccd639f3524594ef1dfbd7a977076de1c1fc989879556d68b93e19131"
     },
     {
       "path": "app/embed-config.js",
@@ -48,8 +48,8 @@
     },
     {
       "path": "app/embed.html",
-      "bytes": 2779,
-      "sha256": "1e755345d0b06e961f489b083bdc1d4a978884b5dfbd6f01b0ceb5a18eabd8ba"
+      "bytes": 2823,
+      "sha256": "64dac6904867435ff639765af089df37df53dbedfaa0392c8efce3c47445c5c1"
     },
     {
       "path": "app/index.html",
@@ -58,8 +58,8 @@
     },
     {
       "path": "app/js/app.min.js",
-      "bytes": 9329374,
-      "sha256": "b5ee385679b095cc171c31253440b8a7bb2ee77b875225b472ae3779544fd163"
+      "bytes": 5573923,
+      "sha256": "13cd1a37a60567ea2d5e275805d790bec1e1cd3ca7de8c1b3134187b9e69e60e"
     },
     {
       "path": "app/js/bootstrap.js",
@@ -103,13 +103,13 @@
     },
     {
       "path": "app/patent-localization.js",
-      "bytes": 103742,
-      "sha256": "3397bc65e2e1936f6913c55a1e2be17589b4eadf75374dba9105014123c08b35"
+      "bytes": 108017,
+      "sha256": "e51c052ef2af5d33dd33b03438af673cbf4e0abac4de6c4f3905fcaca9d0c060"
     },
     {
       "path": "app/patent-toolbar.css",
-      "bytes": 4711,
-      "sha256": "739e985e6fa8fca9b5d3575d35b3eb603c44f9ebedfe5fe83c7a2fe8adf87738"
+      "bytes": 6113,
+      "sha256": "8404834b335a8e8d84580e9fea5c7d2ced97eb62763bbb435662572c32e6f459"
     },
     {
       "path": "app/resources/dia_zh.txt",
@@ -155,6 +155,11 @@
       "path": "app/styles/high-contrast.css",
       "bytes": 2980,
       "sha256": "f0dde60cb72e43f25b2a0a5c8fac4dcd04173f9ca1f5f710d9008e4f229bf427"
+    },
+    {
+      "path": "app/tablet-navigation.js",
+      "bytes": 6422,
+      "sha256": "d96155f992a5780b6273a5334a6e1e5dbb0338e139a5ed290d3a1a646265305d"
     },
     {
       "path": "templates/patent-basic-flowchart.drawio",

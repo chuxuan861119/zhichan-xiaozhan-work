@@ -1,4 +1,4 @@
-import type { PatentApi } from "../../../../shared/ipc/contract";
+import type { AppResult } from "../../../../shared/ipc/result";
 import {
   type DesignEditorPreferences,
   DesignEditorPreferencesSchema,
@@ -9,7 +9,16 @@ let writes: Promise<unknown> = Promise.resolve();
 /** User settings only: never writes a patent, snapshot or editor project. */
 export function bindKlecksPreferences(
   frame: KlecksFrameClient,
-  settings: PatentApi["settings"] | undefined,
+  settings:
+    | {
+        read(): Promise<
+          AppResult<{ designEditorPreferences?: DesignEditorPreferences | undefined }>
+        >;
+        update(input: {
+          designEditorPreferences: DesignEditorPreferences;
+        }): Promise<AppResult<unknown>>;
+      }
+    | undefined,
   callbacks: { ready: () => void; error: (message: string) => void },
 ): () => void {
   if (!settings) {

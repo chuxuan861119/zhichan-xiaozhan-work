@@ -14,6 +14,7 @@ import {
 
 export const UsageConfigSchema = z
   .object({
+    protocol: z.union([z.literal(5), z.literal(6)]).optional(),
     endpoint: z.string().max(2048),
     noticeVersion: z.string().trim().min(1).max(80),
     acceptedPlatforms: z.array(z.enum(["win32", "darwin", "openharmony"])).max(3),
@@ -74,7 +75,8 @@ export function usageStatisticsConfig(): UsageConfig {
 /** Endpoint and disclosure changes invalidate previous consent even if a version bump was missed. */
 export function usageScopeVersion(config: UsageConfig): string {
   const scope = JSON.stringify([
-    5, // Private exact aggregates require renewed consent; old choices are not carried forward.
+    config.protocol ?? 5, // A different protocol requires a new choice.
+    ...(config.protocol === 6 ? ["harmony-device-form"] : []),
     USAGE_RETRY_DAYS,
     USAGE_PUBLICATION_DELAY_DAYS,
     config.endpoint,

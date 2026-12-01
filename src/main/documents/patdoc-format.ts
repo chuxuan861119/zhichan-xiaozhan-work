@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_PATDOC_BACKUP_BYTES } from "../../shared/backup/model.js";
 import type { CanonicalDocument } from "../../shared/document/model.js";
 import { MAX_DRAWING_INPUT_BYTES } from "../../shared/drawing-markup/model.js";
 import { FLOWCHART_MAX_SOURCE_XML_BYTES } from "../../shared/flowcharts/limits.js";
@@ -20,7 +21,8 @@ export function patentArchiveVersion(patent: CanonicalPatent): 9 | 10 | 11 | 12 
   return patent.assets.some((asset) => asset.kind === "drawing-tiles") ? 10 : 9;
 }
 export const MAX_ARCHIVE_ENTRIES = 4_096;
-export const MAX_ARCHIVE_UNCOMPRESSED_BYTES = 512 * 1024 * 1024;
+export const MAX_ARCHIVE_UNCOMPRESSED_BYTES = MAX_PATDOC_BACKUP_BYTES;
+export const MAX_STANDARD_PATENT_ARCHIVE_BYTES = 256 * 1024 * 1024;
 export const MAX_MANIFEST_BYTES = 1024 * 1024;
 export const MAX_JSON_BYTES = 64 * 1024 * 1024;
 export const MAX_ASSET_ENTRY_BYTES = 50 * 1024 * 1024;

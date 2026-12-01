@@ -11,7 +11,12 @@ export async function magicWandSelection(
   x: number,
   y: number,
   options: MagicWandOptions,
-  job: { signal?: AbortSignal; budgetMs?: number; yieldControl?: () => Promise<void> } = {},
+  job: {
+    signal?: AbortSignal;
+    budgetMs?: number;
+    yieldControl?: () => Promise<void>;
+    limit?: Uint8ClampedArray | undefined;
+  } = {},
 ): Promise<SelectionOutline> {
   const { width, height, data } = image,
     n = width * height;
@@ -24,6 +29,7 @@ export async function magicWandSelection(
     height > 10000 ||
     n > 40000000 ||
     data.length !== n * 4 ||
+    (job.limit !== undefined && job.limit.length !== n * 4) ||
     !Number.isFinite(x) ||
     !Number.isFinite(y) ||
     x < 0 ||
@@ -65,6 +71,7 @@ export async function magicWandSelection(
   for (let k = 0; k < 3; k++) sample[k] = sample[3] ? sample[k]! / sample[3]! : 0;
   sample[3] = sample[3]! / count;
   const match = (index: number) => {
+    if (job.limit && !job.limit[index * 4 + 3]) return false;
     const i = index * 4,
       a = data[i + 3]!;
     if (sample[3] === 0) return a === 0;

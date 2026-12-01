@@ -415,6 +415,8 @@
   .shortcut-settings-dialog__fixed-list {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+:root:is([data-device-form="tablet"], [data-touch-optimized="true"]) {
   .tablet-shortcut-actions {
     display: flex;
     gap: 6px;

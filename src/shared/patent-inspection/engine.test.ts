@@ -40,6 +40,19 @@ function createPatent() {
 }
 
 describe("runPatentInspection", () => {
+  test("reserves space for a late claim-reference finding after repeated punctuation", () => {
+    const report = runPatentInspection(createPatent(), [
+      {
+        ...issueRule,
+        category: "punctuation",
+        inspect: () =>
+          Array.from({ length: 1100 }, (_, i) => ({ ...issueDraft, identityKey: String(i) })),
+      },
+      { ...issueRule, id: "test.reference", category: "claim-structure" },
+    ]);
+    expect(report.issues).toHaveLength(1000);
+    expect(report.issues.some((issue) => issue.ruleId === "test.reference")).toBe(true);
+  });
   test("caps report size and explicitly reports incomplete checks", () => {
     const report = runPatentInspection(createPatent(), [
       {
@@ -60,7 +73,7 @@ describe("runPatentInspection", () => {
       now: () => new Date("2026-08-11T08:02:00.000Z"),
     });
 
-    expect(first.engineVersion).toBe(12);
+    expect(first.engineVersion).toBe(13);
     expect(first.patentId).toBe(patent.patentId);
     expect(first.patentRevision).toBe(patent.revision);
     expect(first.checkedAt).toBe("2026-08-11T08:01:00.000Z");

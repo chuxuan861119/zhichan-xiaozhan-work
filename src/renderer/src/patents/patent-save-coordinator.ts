@@ -116,6 +116,7 @@ type PendingSettingsEdit = {
 
 type PendingDesignPatentEdit = {
   type: "design-patent";
+  coalescible: boolean;
   designPatent: DesignPatent;
   assets: CanonicalPatent["assets"];
   localRevision: number;
@@ -680,10 +681,13 @@ export class PatentSaveCoordinator {
   enqueueDesignPatent(
     designPatent: DesignPatent,
     assets: readonly AssetDescriptor[],
+    coalescible = false,
   ): PatentSaveCoordinatorSnapshot {
     this.#assertWritable();
     if (this.#patent.patentType !== "design") throw new Error("Patent is not a design patent.");
-    this.#localRevision += 1;
+    const tail = this.#pending.at(-1);
+    const replaceTail = coalescible && tail?.type === "design-patent" && tail.coalescible;
+    if (!replaceTail) this.#localRevision += 1;
     const localRevision = this.#localRevision;
     this.#patent = {
       ...this.#patent,
@@ -691,12 +695,15 @@ export class PatentSaveCoordinator {
       designPatent: structuredClone(designPatent),
       assets: Array.from(assets, (asset) => structuredClone(asset)),
     };
-    this.#pending.push({
+    const pending: PendingDesignPatentEdit = {
       type: "design-patent",
+      coalescible,
       designPatent: structuredClone(designPatent),
       assets: Array.from(assets, (asset) => structuredClone(asset)),
       localRevision,
-    });
+    };
+    if (replaceTail) this.#pending[this.#pending.length - 1] = pending;
+    else this.#pending.push(pending);
     this.#aggregateSaveState = this.#saveError ? "failed" : "saving";
     this.#emit("onQueued");
     this.#startPump();
@@ -928,7 +935,7 @@ export class PatentSaveCoordinator {
           continue;
         }
         // Once sent, preserve the exact operation, including across failed retries.
-        if (item.type === "book") item.coalescible = false;
+        if (item.type === "book" || item.type === "design-patent") item.coalescible = false;
         const result = await this.#persist(item);
         if (this.#disposed) return;
         if (!result.ok) {

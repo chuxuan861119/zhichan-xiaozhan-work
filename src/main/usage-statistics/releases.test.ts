@@ -3,7 +3,9 @@ import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, vi } from "vitest";
+import legalPolicy from "../../../resources/legal-policies.json" with { type: "json" };
 import { type DailyAggregate, emptyBuckets } from "../../shared/usage-statistics/model.js";
+import { AgreementService } from "../legal/agreement-service.js";
 import {
   type UsageConfig,
   usageConfigAvailable,
@@ -11,8 +13,11 @@ import {
 } from "./usage-statistics-config.js";
 import { UsageStatisticsService } from "./usage-statistics-service.js";
 
+const LEGACY_PREVIEW_VERSION = "1.1.8";
+
 const config: UsageConfig = {
   ...usageStatisticsConfig(),
+  protocol: 5,
   endpoint: "https://statistics.example.com/v1/usage/daily-aggregate",
   noticeVersion: "v2-test",
   releaseChannel: "stable" as const,
@@ -31,6 +36,77 @@ const config: UsageConfig = {
     securityLogNotice: "测试日志",
   },
 };
+
+test("Harmony only records and sends daily time after the user opts in", async () => {
+  const root = await mkdtemp(join(tmpdir(), "usage-harmony-consent-"));
+  let wall = Date.parse("2026-10-16T23:58:00+08:00");
+  let mono = 0;
+  const send = vi.fn(async (_payload: DailyAggregate, _signal: AbortSignal) => 204);
+  const legacyConfig: UsageConfig = {
+    ...usageStatisticsConfig(),
+    protocol: 5,
+    acceptedPlatforms: ["openharmony"],
+    releases: [{ platform: "harmonyos", version: LEGACY_PREVIEW_VERSION, channel: "preview" }],
+  };
+  const service = new UsageStatisticsService({
+    statePath: join(root, "usage.json"),
+    versionGroup: "1.1",
+    appVersion: LEGACY_PREVIEW_VERSION,
+    platform: "openharmony",
+    config: legacyConfig,
+    allowed: true,
+    foreground: () => true,
+    send,
+    jitterMs: () => 0,
+    clock: () => ({ wall, mono }),
+  });
+  try {
+    const agreement = new AgreementService({
+      statePath: join(root, "agreement.json"),
+      appVersion: LEGACY_PREVIEW_VERSION,
+      platform: "openharmony",
+      policy: legalPolicy,
+      usage: service,
+    });
+    const initial = await agreement.read();
+    expect(initial.showStatistics).toBe(true);
+    expect(initial.statistics?.available).toBe(true);
+    service.start();
+    wall += 20_000;
+    mono += 20_000;
+    await service.observe(true);
+    expect(send).not.toHaveBeenCalled();
+    expect(JSON.parse(await readFile(join(root, "usage.json"), "utf8")).current).toBeNull();
+    await agreement.accept({
+      appVersion: LEGACY_PREVIEW_VERSION,
+      termsVersion: legalPolicy.termsVersion,
+      privacyVersion: legalPolicy.privacyVersion,
+      participate: true,
+      statisticsNoticeVersion: initial.statistics?.noticeVersion,
+    });
+    await service.observe(true);
+    wall += 40_000;
+    mono += 40_000;
+    await service.observe(true);
+    for (let i = 0; i < 4; i++) {
+      wall += 20_000;
+      mono += 20_000;
+      await service.observe(true);
+    }
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    expect(send.mock.calls[0]?.[0]).toMatchObject({
+      schema_version: 5,
+      platform: "harmonyos",
+      app_version: LEGACY_PREVIEW_VERSION,
+      release_channel: legacyConfig.releaseChannel,
+      foreground_seconds: 100,
+    });
+    await service.choose({ enabled: false });
+    expect((await service.read()).enabled).toBe(false);
+  } finally {
+    await service.close();
+  }
+});
 
 test("release gates require the exact platform, patch version and channel", () => {
   expect(usageConfigAvailable(config as never, "win32", "1.2.3")).toBe(true);
@@ -81,7 +157,8 @@ test.each(["win32", "darwin", "openharmony", "ohos"])(
       }
       await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
       expect(send.mock.calls[0]?.[0]).toMatchObject({
-        schema_version: 5, notice_version: "2026-10-28.precise-v1",
+        schema_version: 5,
+        notice_version: "2026-10-28.precise-v1",
         day: "2026-10-16",
         platform: platform === "win32" ? "windows" : platform === "darwin" ? "macos" : "harmonyos",
         app_version: "1.2.3",

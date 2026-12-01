@@ -256,6 +256,12 @@ test("retention pauses when a contiguous but corrupt journal cannot prove recove
   const result = await snapshots.prunePatent(created.patentId);
   expect(result.cleanupError).toContain("没有可重放到当前修订的快照");
   expect(await snapshots.list(created.patentId)).toHaveLength(1);
+  expect(await snapshots.list(created.patentId)).toMatchObject([
+    { revision: 0, status: "healthy", deletable: false },
+  ]);
+  await expect(snapshots.delete(created.patentId, 0)).rejects.toMatchObject({
+    code: "SNAPSHOT_RECOVERY_PROTECTED",
+  });
 });
 
 test("a patent in trash does not abort maintenance for active patents", async () => {
@@ -269,7 +275,7 @@ test("a patent in trash does not abort maintenance for active patents", async ()
   });
   const prune = vi.spyOn(snapshots, "prunePatent");
   await expect(snapshots.pruneAll()).resolves.toMatchObject({ cleanupError: null });
-  expect(prune).toHaveBeenCalledWith(active.patentId);
+  expect(prune).toHaveBeenCalledWith(active.patentId, undefined);
   await patents.restore(created.patentId);
   expect(await snapshots.list(created.patentId)).toHaveLength(1);
 });
@@ -285,6 +291,36 @@ test("maintenance reports one patent failure and continues with other patents", 
   const result = await snapshots.pruneAll();
   expect(prune).toHaveBeenCalledTimes(2);
   expect(result.cleanupError).toContain("维护读取失败");
+});
+
+test("unchanged startup reuses the resource index and overview does not open payloads", async () => {
+  const { database, created, snapshots } = await fixture();
+  await snapshots.reconcileAssetReferences();
+  const token = database.changeToken();
+  await snapshots.reconcileAssetReferences();
+  expect(database.changeToken()).toBe(token);
+  const open = vi.spyOn(snapshots, "open");
+  expect(await snapshots.list(created.patentId, true)).toMatchObject([
+    { revision: 0, status: "unchecked", deletable: false },
+  ]);
+  expect(open).not.toHaveBeenCalled();
+});
+
+test("saving a new revision does not scan history or wait for maintenance", async () => {
+  const { created, patents, snapshots } = await fixture();
+  await patents.updateSettings({
+    patentId: created.patentId,
+    expectedRevision: 0,
+    name: "保存不等整理",
+    patentType: "invention",
+    referenceMarks: [],
+    referenceMarkSettings: { synchronizedEditingEnabled: true },
+  });
+  const prune = vi.spyOn(snapshots, "prunePatent");
+  await expect(snapshots.create(created.patentId, "manual-save")).resolves.toMatchObject({
+    outcome: "created",
+  });
+  expect(prune).not.toHaveBeenCalled();
 });
 
 test("retention must not discard the only readable snapshot for corrupt bucket winners", async () => {

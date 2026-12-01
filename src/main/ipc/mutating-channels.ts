@@ -87,4 +87,7 @@ export const MUTATING_IPC_CHANNELS: ReadonlySet<IpcChannel> = new Set([
   IPC_CHANNELS.dataTransferExportPackage,
   IPC_CHANNELS.dataTransferPrepareImport,
   IPC_CHANNELS.dataTransferCommitImport,
+  IPC_CHANNELS.updatesDownload,
+  IPC_CHANNELS.updatesCancelDownload,
+  IPC_CHANNELS.updatesInstall,
 ]);

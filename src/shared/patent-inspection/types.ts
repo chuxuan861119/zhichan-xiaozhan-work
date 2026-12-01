@@ -1,7 +1,7 @@
 import type { CanonicalPatent, PatentBookKind } from "../patent/model.js";
 import type { PatentFactIndex } from "./facts.js";
 
-export const PATENT_INSPECTION_ENGINE_VERSION = 12 as const;
+export const PATENT_INSPECTION_ENGINE_VERSION = 13 as const;
 
 export type PatentIssueCode =
   | "claim-ordinary-image"

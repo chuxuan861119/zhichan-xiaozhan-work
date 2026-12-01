@@ -99,6 +99,7 @@ export type KlecksToolCommand =
   | { action: "transformLinked"; enabled: boolean }
   | { action: "sampleSource"; source: "current" | "merged" }
   | { action: "autoSelect"; enabled: boolean }
+  | { action: "showTransformControls"; enabled: boolean }
   | { action: "colors"; foreground: KlecksBrush["color"]; background: KlecksBrush["color"] }
   | { action: "cursor"; tip: "normal" | "full" | "precise"; crosshair: boolean }
   | {
@@ -321,7 +322,7 @@ export function isKlecksToolCommand(value: unknown): value is KlecksToolCommand 
     return (
       exact(value, ["action", "source"]) && ["current", "merged"].includes(value.source as string)
     );
-  if (value.action === "autoSelect")
+  if (value.action === "autoSelect" || value.action === "showTransformControls")
     return exact(value, ["action", "enabled"]) && typeof value.enabled === "boolean";
   if (value.action === "colors")
     return (

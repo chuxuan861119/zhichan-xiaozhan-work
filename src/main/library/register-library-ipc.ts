@@ -56,6 +56,7 @@ import {
 import type { PersistentAssetStore, StoredAsset } from "../assets/asset-store.js";
 import type { FileService, SavedPatdoc } from "../documents/file-service.js";
 import type { PatdocPayload, PatentPatdocPayload } from "../documents/patdoc-format.js";
+import { MAX_STANDARD_PATENT_ARCHIVE_BYTES } from "../documents/patdoc-format.js";
 import { portablePatdocPayload } from "../documents/patdoc-transfer-scope.js";
 import { DocxImportSessionError } from "../docx-import/docx-import-session-service.js";
 import { FlowchartImportError } from "../flowcharts/flowchart-import-service.js";
@@ -167,7 +168,8 @@ export type RegisterLibraryIpcOptions = {
   recovery?: {
     retryPatent(patentId: string): Promise<{ patentId: string; backupCreated: true }>;
   };
-  fileService: Pick<FileService, "openDocument" | "saveDocument" | "openPatent" | "savePatent">;
+  fileService: Pick<FileService, "openDocument" | "saveDocument" | "openPatent" | "savePatent"> &
+    Partial<Pick<FileService, "writeBackupArchive" | "inspectBackupArchive" | "openArchive">>;
   assetStore: PersistentAssetStore;
   snapshots?: Pick<
     SnapshotService,
@@ -665,7 +667,9 @@ export function registerLibraryIpcHandlers(options: RegisterLibraryIpcOptions): 
     });
     route(IPC_CHANNELS.patentsList, async (input) => ({
       ok: true,
-      value: await options.patents?.list(parseInput(LibraryScopeSchema, input)),
+      value: await options.patents?.list(parseInput(LibraryScopeSchema, input), {
+        includeInspection: false,
+      }),
     }));
     route(IPC_CHANNELS.patentsGetLibraryPreview, async (input) => {
       const getLibraryPreview = options.patents?.getLibraryPreview;
@@ -766,6 +770,21 @@ export function registerLibraryIpcHandlers(options: RegisterLibraryIpcOptions): 
       const opened = await options.patents?.open(request.patentId);
       if (!opened) return appFailure("INTERNAL");
       try {
+        if (opened.patent.patentType === "design") {
+          const { patent } = portablePatdocPayload({ patent: opened.patent, assets: [] });
+          const imageBytes = patent.assets.reduce(
+            (sum, asset) => sum + asset.byteLength + asset.previewByteLength,
+            0,
+          );
+          if (imageBytes >= MAX_STANDARD_PATENT_ARCHIVE_BYTES)
+            return {
+              ok: false,
+              error: {
+                code: "INVALID_INPUT",
+                message: `仅图片和分层工程就已达到 ${Math.ceil(imageBytes / 1024 ** 2)} MiB，无法打包成 256 MiB 以内的 PATDOC。库内原件不受影响；可先导出 JPG 和简要说明。如需完整 PATDOC，请在副本中减少大型素材。`,
+              },
+            };
+        }
         const selection = await showOwnedSaveDialog(
           event as OwnedDialogEvent,
           {

@@ -1,7 +1,238 @@
 import { expect, test, vi } from "vitest";
 import { CadDraftingAids, DEFAULT_AID_SETTINGS } from "./cad-drafting-aids";
 import * as geometry from "./cad-drafting-geometry";
+import { cadDraftingIndex } from "./cad-drafting-index";
 import type { CadScene } from "./cadcraft-client";
+
+function trackingTarget(): CadScene {
+  return {
+    revision: 1,
+    entityCount: 2,
+    selection: [],
+    bounds: null,
+    svgFrame: { origin: [0, 0], width: 100, height: 100 },
+    entities: [
+      { handle: "ref", type: "Point", layer: "0", grips: [[0, 0]] },
+      {
+        handle: "target",
+        type: "Line",
+        layer: "0",
+        geometry: { type: "line", a: { x: 15, y: -5 }, b: { x: 30, y: 10 } },
+      },
+    ],
+    primitives: [],
+  };
+}
+test("tracking and a finite object line snap to their shared contact without losing the guide", () => {
+  const target = trackingTarget(),
+    aids = new CadDraftingAids();
+  aids.resolve({ x: 0, y: 0 }, target, 0.4, { hover: true, now: 0 });
+  aids.resolve({ x: 0, y: 0 }, target, 0.4, { hover: true, now: 250 });
+  expect(aids.resolve({ x: 10, y: 0.1 }, target, 0.4).guides).toHaveLength(1);
+  const contact = aids.resolve({ x: 20.1, y: 0.1 }, target, 0.4);
+  expect(contact.point.x).toBeCloseTo(20);
+  expect(contact.point.y).toBeCloseTo(0);
+  expect(contact.guides).toEqual([
+    [
+      { x: 0, y: 0 },
+      { x: 20, y: 0 },
+    ],
+  ]);
+  expect(aids.resolve({ x: 25, y: 0.1 }, target, 0.4).guides).toHaveLength(1);
+  aids.clear();
+  expect(aids.resolve({ x: 20.1, y: 0.1 }, target, 0.4).guides).toHaveLength(0);
+});
+test("an exact object midpoint on a tracking path keeps both its snap type and guide", () => {
+  const target = trackingTarget();
+  target.entities[1]!.geometry = { type: "line", a: { x: 15, y: -5 }, b: { x: 25, y: 5 } };
+  target.entities[1]!.grips = [
+    [15, -5],
+    [20, 0],
+    [25, 5],
+  ];
+  const aids = new CadDraftingAids();
+  aids.resolve({ x: 0, y: 0 }, target, 0.4, { hover: true, now: 0 });
+  aids.resolve({ x: 0, y: 0 }, target, 0.4, { hover: true, now: 250 });
+  const result = aids.resolve({ x: 20.1, y: 0.1 }, target, 0.4);
+  expect(result.type).toBe("midpoint");
+  expect(result.guides).toHaveLength(1);
+});
+
+test("tracking intersects real curves while forced snaps and disabled tracking remain independent", () => {
+  const target = trackingTarget();
+  target.entities[1] = {
+    handle: "curve",
+    type: "Circle",
+    layer: "0",
+    geometry: { type: "circle", center: { x: 20, y: 3 }, radius: 5 },
+  };
+  const aids = new CadDraftingAids();
+  aids.resolve({ x: 0, y: 0 }, target, 0.4, { hover: true, now: 0 });
+  aids.resolve({ x: 0, y: 0 }, target, 0.4, { hover: true, now: 250 });
+  const contact = aids.resolve({ x: 24.1, y: 0.1 }, target, 0.4);
+  expect(contact.point.x).toBeCloseTo(24);
+  expect(contact.point.y).toBeCloseTo(0);
+  expect(contact.guides).toHaveLength(1);
+  const forced = aids.resolve({ x: 24.1, y: 0.1 }, target, 0.4, { forced: "nearest" });
+  expect(forced.type).toBe("nearest");
+  expect(forced.guides).toHaveLength(0);
+  expect(
+    aids.resolve({ x: 24.1, y: 0.1 }, target, 0.4, {}, { ...DEFAULT_AID_SETTINGS, tracking: false })
+      .guides,
+  ).toHaveLength(0);
+});
+
+test("off-path endpoints retain priority without displaying a false alignment guide", () => {
+  const target = trackingTarget();
+  target.entities[1] = { handle: "point", type: "Point", layer: "0", grips: [[20, 0.2]] };
+  const aids = new CadDraftingAids();
+  aids.resolve({ x: 0, y: 0 }, target, 0.4, { hover: true, now: 0 });
+  aids.resolve({ x: 0, y: 0 }, target, 0.4, { hover: true, now: 250 });
+  const result = aids.resolve({ x: 20, y: 0.1 }, target, 0.4);
+  expect(result.point).toEqual({ x: 20, y: 0.2 });
+  expect(result.guides).toHaveLength(0);
+});
+
+test("acquired tracking solves contacts only against nearby objects in a large scene", () => {
+  const target = trackingTarget();
+  target.entities.push(
+    ...Array.from({ length: 3000 }, (_, i) => ({
+      handle: `far-${i}`,
+      type: "Line",
+      layer: "0",
+      geometry: { type: "line" as const, a: { x: i * 10, y: 1000 }, b: { x: i * 10 + 5, y: 1000 } },
+    })),
+  );
+  const aids = new CadDraftingAids();
+  aids.resolve({ x: 0, y: 0 }, target, 0.4, { hover: true, now: 0 });
+  aids.resolve({ x: 0, y: 0 }, target, 0.4, { hover: true, now: 250 });
+  const contacts = vi.spyOn(geometry, "trackingContacts");
+  try {
+    expect(aids.resolve({ x: 20.1, y: 0.1 }, target, 0.4).point).toEqual({ x: 20, y: 0 });
+    expect(contacts.mock.calls.length).toBeGreaterThan(0);
+    expect(contacts.mock.calls.length).toBeLessThan(10);
+  } finally {
+    contacts.mockRestore();
+  }
+});
+
+test("overlapping curves retain source order without one full entity search per curve", () => {
+  const target: CadScene = {
+    ...scene,
+    primitives: [],
+    entities: Array.from({ length: 100 }, (_, i) => ({
+      handle: String(i),
+      type: "Circle",
+      layer: "0",
+      geometry: { type: "circle", center: { x: 0, y: 0 }, radius: i + 100 },
+    })),
+  };
+  const search = vi.spyOn(target.entities, "indexOf");
+  try {
+    const index = cadDraftingIndex(target);
+    const curves = index.curves({ x: 0, y: 0 }, 1);
+    expect(search).not.toHaveBeenCalled();
+    expect(curves.map((c) => index.order.get(c))).toEqual(Array.from({ length: 100 }, (_, i) => i));
+  } finally {
+    search.mockRestore();
+  }
+});
+
+test("a long single polyline retains a fine index instead of resolving every edge on every move", () => {
+  const vertices = Array.from({ length: 3000 }, (_, i) => ({ p: { x: i * 10, y: 0 }, bulge: 0 }));
+  const large: CadScene = {
+    ...scene,
+    entities: [
+      {
+        handle: "long",
+        type: "LWPolyline",
+        layer: "0",
+        geometry: { type: "lwPolyline", vertices },
+      },
+    ],
+    primitives: [
+      { ...scene.primitives[0]!, handle: "long", points: vertices.map(({ p }) => [p.x, p.y]) },
+    ],
+  };
+  const aids = new CadDraftingAids();
+  aids.resolve({ x: 2, y: 0.1 }, large, 0.5);
+  const hypot = vi.spyOn(geometry, "perpendicularFoot");
+  try {
+    expect(aids.resolve({ x: 3, y: 0.1 }, large, 0.5).point.y).toBe(0);
+    expect(hypot.mock.calls.length).toBeLessThan(50);
+  } finally {
+    hypot.mockRestore();
+  }
+});
+
+test("first drafting capture solves only nearby native edges", () => {
+  const large: CadScene = {
+    ...scene,
+    entities: Array.from({ length: 3000 }, (_, i) => ({
+      handle: `cold-${i}`,
+      type: "Line",
+      layer: "0",
+      geometry: { type: "line", a: { x: i * 20, y: 0 }, b: { x: i * 20 + 10, y: 0 } },
+    })),
+    primitives: [],
+  };
+  const hypot = vi.spyOn(Math, "hypot");
+  try {
+    expect(new CadDraftingAids().resolve({ x: 2, y: 0.1 }, large, 0.5).point.y).toBe(0);
+    expect(hypot.mock.calls.length).toBeLessThan(50);
+  } finally {
+    hypot.mockRestore();
+  }
+});
+
+test("warm pointer capture does not reread distant edge coordinates", () => {
+  const large: CadScene = {
+    ...scene,
+    entities: Array.from({ length: 3000 }, (_, i) => ({
+      handle: `perf-${i}`,
+      type: "Line",
+      layer: "0",
+      geometry: { type: "line", a: { x: i * 20, y: 0 }, b: { x: i * 20 + 10, y: 0 } },
+    })),
+    primitives: [],
+  };
+  const aids = new CadDraftingAids();
+  aids.resolve({ x: 2, y: 0.1 }, large, 0.5);
+  let reads = 0;
+  for (const edge of geometry.draftingGeometry(large).edges.slice(10)) {
+    const x = edge.a.x;
+    Object.defineProperty(edge.a, "x", {
+      get() {
+        reads++;
+        return x;
+      },
+    });
+  }
+  const result = aids.resolve({ x: 2, y: 0.1 }, large, 0.5);
+  expect(result.point.y).toBe(0);
+  // A touched 64-entry block may read its members, but not the other 2900+ edges.
+  expect(reads).toBeLessThan(200);
+});
+
+test("local candidates retain a tangent departing a circle far from the current pointer", () => {
+  const target: CadScene = {
+    ...scene,
+    primitives: [],
+    entities: [
+      {
+        handle: "departing-circle",
+        type: "Circle",
+        layer: "0",
+        radius: 2,
+        geometry: { type: "circle", center: { x: 0, y: 0 }, radius: 2 },
+      },
+    ],
+  };
+  const aids = new CadDraftingAids();
+  expect(
+    aids.resolve({ x: 2, y: 100 }, target, 0.1, { anchor: { x: 2, y: 0 }, tangent: true }),
+  ).toMatchObject({ type: "tangent", point: { x: 2, y: 100 } });
+});
 
 const scene: CadScene = {
   revision: 1,

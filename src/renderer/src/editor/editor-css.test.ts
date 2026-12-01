@@ -2,6 +2,17 @@
 
 import { readFileSync } from "node:fs";
 
+test("find and replace focus rings stay inside inputs so collapse containers cannot clip them", () => {
+  const css = readFileSync(
+    "src/renderer/src/patents/function-rail/function-rail-appearance.css",
+    "utf8",
+  );
+  const rule = css.match(
+    /\.patent-global-function-rail\s+\.find-replace-panel__field input:focus-visible\s*\{([^}]*)\}/u,
+  )?.[1];
+  expect(rule).toMatch(/outline-offset:\s*-2px;/u);
+});
+
 test("table annotation inputs have equal fixed widths and grow with their content", () => {
   const css = readFileSync("src/renderer/src/editor/editor.css", "utf8");
   const rule = css.match(/\.table-rail-panel__annotation-field textarea\s*\{([^}]*)\}/u)?.[1] ?? "";

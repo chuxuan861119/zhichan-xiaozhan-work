@@ -16,7 +16,12 @@ import { JsonObjectSchema } from "../../shared/ipc/primitives.js";
 import { type AppResult, normalizeAppError } from "../../shared/ipc/result.js";
 import { CanonicalPatentSchema } from "../../shared/patent/model.js";
 import { PatdocError, type PatdocPayload, type PatentPatdocPayload } from "./patdoc-format.js";
-import { probePatdocFormatVersion, readPatdoc } from "./patdoc-reader.js";
+import {
+  type InspectedPatdoc,
+  inspectPatdoc,
+  probePatdocFormatVersion,
+  readPatdoc,
+} from "./patdoc-reader.js";
 import { portablePatdocPayload } from "./patdoc-transfer-scope.js";
 import { writePatdoc } from "./patdoc-writer.js";
 
@@ -682,6 +687,47 @@ export class FileService {
 
   async savePatent(path: string, payload: PatentPatdocPayload): Promise<AppResult<SavedPatdoc>> {
     return this.#savePatdoc(path, portablePatdocPayload(payload));
+  }
+
+  /** Only for a unique, unpublished backup staging path owned by BackupService. */
+  async writeBackupArchive(
+    path: string,
+    input: PatdocPayload | PatentPatdocPayload,
+    options: NonNullable<Parameters<typeof writePatdoc>[2]>,
+  ): Promise<{ payload: InspectedPatdoc; sha256: string }> {
+    const source = "patent" in input ? portablePatdocPayload(input) : input;
+    await this.writePatdocFile(path, source, { ...options, verifiedBackup: true });
+    const handle = await open(path, "r+");
+    try {
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+    const sha256 = await hashFile(path);
+    const payload = await inspectPatdoc(path);
+    const matches =
+      "patent" in source
+        ? "patent" in payload &&
+          JSON.stringify(payload.patent) ===
+            JSON.stringify(CanonicalPatentSchema.parse(source.patent))
+        : "document" in payload &&
+          JSON.stringify(payload.document) ===
+            JSON.stringify(CanonicalDocumentSchema.parse(source.document)) &&
+          JSON.stringify(payload.settings) ===
+            JSON.stringify(JsonObjectSchema.parse(source.settings)) &&
+          JSON.stringify(payload.editorState) ===
+            JSON.stringify(JsonObjectSchema.parse(source.editorState));
+    if (!matches || sha256 !== (await hashFile(path)))
+      throw new Error("备份暂存文件校验失败，未发布备份。");
+    return { payload, sha256 };
+  }
+
+  inspectBackupArchive(path: string): Promise<InspectedPatdoc> {
+    return inspectPatdoc(path);
+  }
+
+  openArchive(path: string): Promise<PatdocPayload | PatentPatdocPayload> {
+    return readPatdoc<PatdocPayload | PatentPatdocPayload>(path);
   }
 
   async #savePatdoc(

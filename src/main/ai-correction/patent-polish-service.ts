@@ -191,6 +191,8 @@ export class PatentPolishService {
   readonly #conversations = new Map<string, ConversationState>();
   // Viewing a different conversation must not dispose its background task.
   readonly #liveConversations = new Map<string, ConversationState>();
+  readonly #pendingSaves = new Map<ConversationState, Promise<void>>();
+  readonly #closing = new WeakSet<ConversationState>();
 
   constructor(
     private readonly dependencies: {
@@ -215,9 +217,13 @@ export class PatentPolishService {
       this.dependencies.patents.requireActiveReadSession(request.sessionId, request.patentId);
     }
     let listedHistory =
-      request.action === "draft" || request.action === "stop"
+      request.action === "draft" ||
+      request.action === "stop" ||
+      ((request.action === "open" || request.action === "load") && request.includeHistory === false)
         ? []
         : await store.list(request.patentId);
+    const pendingSaves = this.#waitForSaves(request.patentId);
+    if (pendingSaves && request.action !== "stop" && request.action !== "draft") await pendingSaves;
     this.dependencies.patents.requireActiveReadSession(request.sessionId, request.patentId);
     const history = (): TextPolishWorkspace["history"] =>
       listedHistory.map((item) => {
@@ -386,6 +392,7 @@ export class PatentPolishService {
       if (
         current !== this.#conversations.get(key) ||
         selected.activeTurn ||
+        this.#pendingSaves.has(selected) ||
         selected.revision !== request.expectedConversationRevision
       )
         throw new PatentCorrectionServiceError("REVISION_CONFLICT", "对话状态已更新，请重新确认。");
@@ -416,9 +423,7 @@ export class PatentPolishService {
     }
     if (request.action === "draft") {
       if (!request.draft) throw new Error("缺少输入草稿。");
-      if (request.conversationId && !store.snapshot(request.patentId, request.conversationId))
-        throw new Error("未找到草稿所属对话。");
-      await store.saveDraftAsync(request.patentId, request.conversationId, request.draft);
+      await store.saveDraftAsync(request.patentId, request.conversationId, request.draft, true);
       return { snapshot: null, draft: request.draft, history: [] };
     } else {
       let id =
@@ -514,6 +519,43 @@ export class PatentPolishService {
     }
   }
 
+  #waitForSaves(patentId: string, conversationId?: string): Promise<void> | undefined {
+    const pending = [...this.#pendingSaves].filter(
+      ([{ identity }]) =>
+        identity.patentId === patentId &&
+        (!conversationId || identity.conversationId === conversationId),
+    );
+    if (pending.length)
+      return Promise.allSettled(pending.map(([, write]) => write)).then(() =>
+        this.#waitForSaves(patentId, conversationId),
+      );
+  }
+
+  async #persist(
+    conversation: ConversationState,
+    snapshot = this.#snapshot(conversation),
+  ): Promise<void> {
+    const store = this.dependencies.history;
+    if (!store) return;
+    const before = this.#pendingSaves.get(conversation);
+    const write = (before?.catch(() => {}) ?? Promise.resolve())
+      .then(() => store.saveAsync(snapshot))
+      .then(
+        () => {
+          conversation.historySaveFailed = false;
+        },
+        (error: unknown) => {
+          conversation.historySaveFailed = true;
+          throw error;
+        },
+      )
+      .finally(() => {
+        if (this.#pendingSaves.get(conversation) === write) this.#pendingSaves.delete(conversation);
+      });
+    this.#pendingSaves.set(conversation, write);
+    await write;
+  }
+
   #releaseConversation(conversation: ConversationState) {
     const turn = conversation.activeTurn;
     conversation.controller?.abort();
@@ -531,6 +573,8 @@ export class PatentPolishService {
   ): Promise<TextPolishConversationStartResult> {
     const settings = await this.dependencies.readSettings();
     const profile = await this.#requireProfile(settings, null, true);
+    const pending = this.#waitForSaves(request.patentId);
+    if (pending) await pending;
     const key = conversationKey(request.patentId, request.sessionId, request.scope.bookKind);
     // A delayed start acknowledgement may be retried after the user switches chats.
     const accepted = [...this.#liveConversations.values()].find(
@@ -617,7 +661,7 @@ export class PatentPolishService {
     this.#liveConversations.set(conversation.identity.conversationId, conversation);
     let turnId: string;
     try {
-      turnId = this.#appendUserTurn(conversation, request.clientRequestId, instruction);
+      turnId = await this.#appendUserTurn(conversation, request.clientRequestId, instruction);
     } catch (error) {
       this.#conversations.delete(key);
       this.#liveConversations.delete(conversation.identity.conversationId);
@@ -626,7 +670,8 @@ export class PatentPolishService {
     const snapshot = this.#snapshot(conversation);
     const result = { conversationId: conversation.identity.conversationId, turnId, snapshot };
     rememberRequest(conversation, request.clientRequestId, { operation: "start", turnId });
-    void this.#runConversationTurn(conversation, turnId, instruction);
+    if (!this.#closing.has(conversation))
+      void this.#runConversationTurn(conversation, turnId, instruction);
     return structuredClone(result);
   }
 
@@ -634,6 +679,8 @@ export class PatentPolishService {
     ownerToken: string,
     request: TextPolishConversationSendRequest,
   ): Promise<{ snapshot: TextPolishConversationSnapshot }> {
+    const pending = this.#waitForSaves(request.identity.patentId, request.identity.conversationId);
+    if (pending) await pending;
     const conversation = this.#requireConversation(ownerToken, request.identity);
     const previous = conversation.requestResults.get(request.clientRequestId);
     if (previous?.operation === "send") {
@@ -672,7 +719,7 @@ export class PatentPolishService {
         );
       }
       turnId = randomUUID();
-      this.#appendUserTurn(
+      await this.#appendUserTurn(
         conversation,
         request.clientRequestId,
         instruction,
@@ -696,6 +743,7 @@ export class PatentPolishService {
       instruction = userMessage.text;
       const previousReasoning = conversation.reasoningByTurn;
       const previousOutcome = conversation.lastTurnOutcome;
+      conversation.controller = new AbortController();
       conversation.reasoningByTurn = {
         ...conversation.reasoningByTurn,
         [turnId]: { text: "", truncated: false },
@@ -709,10 +757,11 @@ export class PatentPolishService {
       conversation.lastTurnOutcome = null;
       conversation.revision += 1;
       try {
-        this.#save(conversation);
+        await this.#persist(conversation);
       } catch (error) {
         conversation.reasoningByTurn = previousReasoning;
         conversation.activeTurn = null;
+        conversation.controller = null;
         conversation.lastTurnOutcome = previousOutcome;
         conversation.revision -= 1;
         throw error;
@@ -721,7 +770,8 @@ export class PatentPolishService {
     const snapshot = this.#snapshot(conversation);
     const result = { snapshot };
     rememberRequest(conversation, request.clientRequestId, { operation: "send", turnId });
-    void this.#runConversationTurn(conversation, turnId, instruction);
+    if (!this.#closing.has(conversation))
+      void this.#runConversationTurn(conversation, turnId, instruction);
     return structuredClone(result);
   }
 
@@ -736,6 +786,8 @@ export class PatentPolishService {
     ownerToken: string,
     request: TextPolishConversationResetRequest,
   ): Promise<{ snapshot: TextPolishConversationSnapshot }> {
+    const pending = this.#waitForSaves(request.identity.patentId);
+    if (pending) await pending;
     const conversation = this.#requireConversation(ownerToken, request.identity);
     const key = conversationKey(
       conversation.identity.patentId,
@@ -766,6 +818,8 @@ export class PatentPolishService {
     ownerToken: string,
     request: TextPolishConversationSnapshotRequest,
   ): Promise<TextPolishConversationSnapshot> {
+    const pending = this.#waitForSaves(request.patentId, request.conversationId);
+    if (pending) await pending;
     const conversation = request.conversationId
       ? this.#liveConversations.get(request.conversationId)
       : this.#conversations.get(
@@ -785,6 +839,7 @@ export class PatentPolishService {
   assertReadyForDataTransfer(): void {
     if (
       this.#jobs.size > 0 ||
+      this.#pendingSaves.size > 0 ||
       [...this.#liveConversations.values()].some((item) => item.activeTurn)
     ) {
       throw new PatentCorrectionServiceError(
@@ -797,7 +852,21 @@ export class PatentPolishService {
     }
   }
 
-  releaseSession(sessionId: string, patentId?: string): void {
+  async releaseSession(sessionId: string, patentId?: string): Promise<void> {
+    const targets = [...this.#liveConversations].filter(
+      ([, state]) =>
+        state.identity.sessionId === sessionId &&
+        (!patentId || state.identity.patentId === patentId),
+    );
+    for (const [, state] of targets) {
+      this.#closing.add(state);
+      state.controller?.abort();
+    }
+    const pending = targets.flatMap(([, state]) => {
+      const write = this.#pendingSaves.get(state);
+      return write ? [write] : [];
+    });
+    if (pending.length) await Promise.allSettled(pending);
     for (const [id, conversation] of this.#liveConversations) {
       if (
         conversation.identity.sessionId === sessionId &&
@@ -810,7 +879,19 @@ export class PatentPolishService {
     }
   }
 
-  releaseOwner(ownerToken: string): void {
+  async releaseOwner(ownerToken: string): Promise<void> {
+    const targets = [...this.#liveConversations.values()].filter(
+      (state) => state.ownerToken === ownerToken,
+    );
+    for (const state of targets) {
+      this.#closing.add(state);
+      state.controller?.abort();
+    }
+    const pending = targets.flatMap((state) => {
+      const write = this.#pendingSaves.get(state);
+      return write ? [write] : [];
+    });
+    if (pending.length) await Promise.allSettled(pending);
     for (const [id, conversation] of this.#liveConversations) {
       if (conversation.ownerToken === ownerToken) {
         try {
@@ -833,6 +914,7 @@ export class PatentPolishService {
     const conversation = this.#liveConversations.get(identity.conversationId);
     if (
       !conversation ||
+      this.#closing.has(conversation) ||
       conversation.ownerToken !== ownerToken ||
       conversation.identity.patentId !== identity.patentId ||
       conversation.identity.sessionId !== identity.sessionId ||
@@ -875,13 +957,13 @@ export class PatentPolishService {
     return profile;
   }
 
-  #appendUserTurn(
+  async #appendUserTurn(
     conversation: ConversationState,
     clientRequestId: string,
     instruction: string,
     requestedTurnId: string = randomUUID(),
     referenceText?: string,
-  ): string {
+  ): Promise<string> {
     const message: TextPolishConversationMessage = {
       role: "user",
       messageId: randomUUID(),
@@ -892,6 +974,7 @@ export class PatentPolishService {
     const previousMessages = conversation.messages;
     const previousActiveTurn = conversation.activeTurn;
     const previousLastTurnOutcome = conversation.lastTurnOutcome;
+    const previousController = conversation.controller;
     conversation.messages = [...previousMessages, message];
     conversation.activeTurn = {
       turnId: requestedTurnId,
@@ -900,12 +983,13 @@ export class PatentPolishService {
       status: "preparing",
     };
     conversation.lastTurnOutcome = null;
+    conversation.controller = new AbortController();
     conversation.revision += 1;
     const store = this.dependencies.history;
     let previousActiveId: string | null = null;
     let activationChanged = false;
     try {
-      this.#snapshot(conversation);
+      const snapshot = this.#snapshot(conversation);
       if (
         store &&
         this.#conversations.get(
@@ -919,11 +1003,12 @@ export class PatentPolishService {
           activationChanged = true;
         }
       }
-      this.#save(conversation);
+      await this.#persist(conversation, snapshot);
     } catch (error) {
       conversation.messages = previousMessages;
       conversation.activeTurn = previousActiveTurn;
       conversation.lastTurnOutcome = previousLastTurnOutcome;
+      conversation.controller = previousController;
       conversation.revision -= 1;
       if (activationChanged) {
         try {
@@ -1026,9 +1111,17 @@ export class PatentPolishService {
     turnId: string,
     instruction: string,
   ): Promise<void> {
-    const controller = new AbortController();
+    const controller = conversation.controller ?? new AbortController();
     conversation.controller = controller;
+    const deadline = performance.now() + THINKING_TIMEOUT_MS;
+    const remainingTime = () => {
+      const remaining = Math.ceil(deadline - performance.now());
+      if (remaining <= 0)
+        throw new AiRequestError("本轮 AI 对话已超过 10 分钟，请缩短任务后重试。");
+      return remaining;
+    };
     try {
+      controller.signal.throwIfAborted();
       this.#emitPhase(conversation, turnId, "preparing");
       const settings = await this.dependencies.readSettings();
       const profile = { ...(await this.#requireProfile(settings, conversation, false)) };
@@ -1152,7 +1245,7 @@ export class PatentPolishService {
               baseUrl: profile.baseUrl,
               model: profile.model,
               apiKey,
-              timeoutMs: THINKING_TIMEOUT_MS,
+              timeoutMs: remainingTime(),
               thinkingEnabled: true,
               signal: controller.signal,
               messages: batch,
@@ -1211,7 +1304,7 @@ export class PatentPolishService {
             baseUrl: profile.baseUrl,
             model: profile.model,
             apiKey,
-            timeoutMs: THINKING_TIMEOUT_MS,
+            timeoutMs: remainingTime(),
             thinkingEnabled: true,
             signal: controller.signal,
             source: context.source,
@@ -1248,8 +1341,9 @@ export class PatentPolishService {
       conversation.lastTurnOutcome = { status: "completed", turnId };
       conversation.controller = null;
       conversation.revision += 1;
+      let completedSnapshot: TextPolishConversationSnapshot;
       try {
-        this.#snapshot(conversation);
+        completedSnapshot = this.#snapshot(conversation);
       } catch (error) {
         conversation.messages = previousMessages;
         conversation.latestValidDraft = previousDraft;
@@ -1259,20 +1353,23 @@ export class PatentPolishService {
         conversation.revision -= 1;
         throw error;
       }
-      this.#emitConversation({
-        type: "message",
-        conversationId: conversation.identity.conversationId,
-        conversationRevision: conversation.revision,
-        message: assistantMessage,
-      });
+      const publishReply = () =>
+        this.#emitConversation({
+          type: "message",
+          conversationId: conversation.identity.conversationId,
+          conversationRevision: conversation.revision,
+          message: assistantMessage,
+        });
       try {
-        this.#save(conversation);
+        await this.#persist(conversation, completedSnapshot);
       } catch {
+        publishReply();
         throw new PatentCorrectionServiceError(
           "HISTORY_SAVE_FAILED",
           "回复已生成，但历史保存失败。请先复制保留内容，并检查磁盘空间与目录权限。",
         );
       }
+      publishReply();
     } catch (error) {
       if (this.#liveConversations.get(conversation.identity.conversationId) !== conversation)
         return;
@@ -1331,7 +1428,7 @@ export class PatentPolishService {
         this.#liveConversations.get(conversation.identity.conversationId) === conversation
       ) {
         try {
-          this.#save(conversation);
+          await this.#persist(conversation);
         } catch {
           conversation.revision += 1;
           const message = "对话保存失败，请先复制保留内容，并检查磁盘空间与目录权限。";

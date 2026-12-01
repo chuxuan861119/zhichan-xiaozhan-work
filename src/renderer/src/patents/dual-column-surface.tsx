@@ -9,7 +9,7 @@ import { DualColumnContext } from "./dual-column-context";
 import { createColumnFlow } from "./dual-column-flow";
 import { columnGeometry } from "./dual-column-geometry";
 import { DualColumnIntro } from "./dual-column-intro";
-import { syncRulerMirror } from "./dual-column-ruler-mirror";
+import { createColumnMirror } from "./dual-column-mirror";
 import { createColumnScrollbar } from "./dual-column-scrollbar";
 import { ColumnWheelMotion, columnWheelDuration } from "./dual-column-wheel";
 import { dualColumnWidth } from "./dual-column-width";
@@ -109,9 +109,13 @@ export function DualColumnSurface({
       copy.inert = true;
       const selection = document.createElement("div");
       selection.className = "dual-column-selection";
+      const pageMirror = createColumnMirror(page);
+      const rulerMirror = ruler ? createColumnMirror(ruler) : undefined;
+      if (rulerMirror) copy.append(rulerMirror.element);
+      copy.append(pageMirror.element);
       frame.append(background, copy, selection);
       layout.append(frame);
-      return { frame, background, copy, selection };
+      return { frame, background, copy, selection, pageMirror, rulerMirror };
     });
     const scrollbar = createColumnScrollbar(layout, (nextPosition) => {
       cancelScrolling();
@@ -206,38 +210,31 @@ export function DualColumnSurface({
         }
       }
     };
-    const mirror = () => {
-      paintScheduled = 0;
-      frames.forEach(({ copy }) => {
-        const pageCopy = page.cloneNode(true) as HTMLElement;
-        pageCopy.removeAttribute("style");
-        const rulerCopy = ruler?.cloneNode(true) as HTMLElement | undefined;
-        rulerCopy?.removeAttribute("style");
-        rulerCopy?.removeAttribute("data-navigation");
-        rulerCopy?.removeAttribute("data-center-marker");
-        rulerCopy?.querySelector(".document-structure-ruler__panel")?.removeAttribute("style");
-        const snapshot = document.createDocumentFragment();
-        snapshot.append(...(rulerCopy ? [rulerCopy, pageCopy] : [pageCopy]));
-        snapshot
-          .querySelectorAll("[id], [contenteditable], [tabindex], [role]")
-          .forEach((element) => {
-            element.removeAttribute("id");
-            element.removeAttribute("role");
-            element.removeAttribute("tabindex");
-            if (element.hasAttribute("contenteditable"))
-              element.setAttribute("contenteditable", "false");
-          });
-        const existingRuler = copy.querySelector(":scope > .document-structure-ruler");
-        if (rulerCopy) {
-          if (existingRuler) syncRulerMirror(existingRuler, rulerCopy);
-          else copy.prepend(rulerCopy);
-        }
-        const existingPage = copy.querySelector(":scope > .patent-page-zoom-frame");
-        if (existingPage) existingPage.replaceWith(pageCopy);
-        else copy.append(pageCopy);
-      });
-      paint();
+    const pendingMirrorRecords: MutationRecord[] = [];
+    const scheduleMirror = (records: MutationRecord[]) => {
+      const reference = frames[0];
+      for (const record of records) {
+        if (reference?.pageMirror.accepts(record) || reference?.rulerMirror?.accepts(record))
+          pendingMirrorRecords.push(record);
+      }
+      if (pendingMirrorRecords.length && !paintScheduled)
+        paintScheduled = requestAnimationFrame(refreshMirrors);
     };
+    const mutations = new MutationObserver(scheduleMirror);
+    function refreshMirrors() {
+      if (paintScheduled) cancelAnimationFrame(paintScheduled);
+      paintScheduled = 0;
+      // An already scheduled resize can precede the mutation callback in the same frame.
+      const records = pendingMirrorRecords.splice(0);
+      for (const record of mutations.takeRecords()) records.push(record);
+      if (records.length) {
+        for (const { pageMirror, rulerMirror } of frames) {
+          pageMirror.sync(records);
+          rulerMirror?.sync(records);
+        }
+      }
+      paint();
+    }
     const measure = () => {
       scheduled = 0;
       if (root.closest("[hidden]")) return;
@@ -313,7 +310,7 @@ export function DualColumnSurface({
             ? position * zoom
             : initialReadingAnchor * zoom - (side + 1 / 3) * height;
       measured = true;
-      mirror();
+      refreshMirrors();
       if (
         previousDimensions !==
         layout.style.getPropertyValue("--column-group-width") + layout.dataset.columnRailSpace
@@ -339,17 +336,19 @@ export function DualColumnSurface({
       attributes: true,
       attributeFilter: ["data-layout", "data-expanded"],
     });
-    const mutations = new MutationObserver((records) => {
-      if (records.every((record) => record.target === page || record.target === ruler)) return;
-      if (!paintScheduled) paintScheduled = requestAnimationFrame(mirror);
-    });
     mutations.observe(page, {
       subtree: true,
       childList: true,
       characterData: true,
       attributes: true,
     });
-    if (ruler) mutations.observe(ruler, { subtree: true, childList: true, attributes: true });
+    if (ruler)
+      mutations.observe(ruler, {
+        subtree: true,
+        childList: true,
+        characterData: true,
+        attributes: true,
+      });
 
     const columnAt = (x: number, y: number) => {
       const rect = layout.getBoundingClientRect();

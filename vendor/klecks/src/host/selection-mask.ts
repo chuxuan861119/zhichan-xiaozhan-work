@@ -92,6 +92,30 @@ export function selectionMask(width: number, height: number, selection: THistory
     return renderShape(width,height,selection);
 }
 
+export function fillSelectionMask(
+    width: number,
+    height: number,
+    selection: THistoryEntryDataComposed['selection'],
+    region?: DesignSelectionCoverage,
+): HTMLCanvasElement | null {
+    if (!region) return selectionMask(width, height, selection);
+    const mask = selectionMask(width, height, {value:[],coverage:region})!;
+    if (!selection.value) return mask;
+    let active: HTMLCanvasElement | null = null;
+    try {
+        active = selectionMask(width, height, selection);
+        const context = mask.getContext('2d')!;
+        context.globalCompositeOperation = 'destination-in';
+        context.drawImage(active!, 0, 0);
+        return mask;
+    } catch (error) {
+        mask.width = mask.height = 0;
+        throw error;
+    } finally {
+        if (active) active.width = active.height = 0;
+    }
+}
+
 function renderShape(width: number, height: number, selection: THistoryEntryDataComposed['selection']): HTMLCanvasElement {
     const mask = document.createElement('canvas');
     mask.width = width; mask.height = height;

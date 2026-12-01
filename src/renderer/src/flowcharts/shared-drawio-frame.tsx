@@ -8,12 +8,66 @@ type Runtime = {
   loaded: boolean;
   owner: Attachment | null;
   clients: number;
+  idleTimer?: ReturnType<typeof setTimeout>;
+  releaseWhenHidden: () => void;
 };
 const runtimes = new WeakMap<Document, Runtime>();
 
+function releaseRuntime(doc: Document, runtime: Runtime) {
+  if (runtime.clients || runtimes.get(doc) !== runtime) return;
+  clearTimeout(runtime.idleTimer);
+  doc.removeEventListener("visibilitychange", runtime.releaseWhenHidden);
+  runtime.owner = null;
+  runtime.frame.remove();
+  runtime.parking.remove();
+  runtimes.delete(doc);
+}
+
+/** Start only after explicit pointer/keyboard intent, never on application startup. */
+export function installDrawioIntentPrewarm(doc: Document): () => void {
+  let staging: HTMLDivElement | null = null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const warm = (event: Event) => {
+    if (runtimes.has(doc) || staging || !(event.target instanceof Element)) return;
+    const button = event.target.closest("button,[role=menuitem]");
+    const label = button?.getAttribute("aria-label") ?? button?.textContent?.trim();
+    if (label !== "插入流程图" && label !== "电路图" && label !== "插入电路图") return;
+    staging = doc.createElement("div");
+    staging.hidden = true;
+    doc.body.append(staging);
+    const runtime = runtimeFor(doc, staging);
+    timer = setTimeout(() => {
+      if (runtimes.get(doc) === runtime && runtime.clients === 0 && !runtime.idleTimer) {
+        releaseRuntime(doc, runtime);
+      }
+      staging?.remove();
+      staging = null;
+    }, 30000);
+  };
+  doc.addEventListener("pointerover", warm, true);
+  doc.addEventListener("pointerdown", warm, true);
+  doc.addEventListener("focusin", warm, true);
+  return () => {
+    doc.removeEventListener("pointerover", warm, true);
+    doc.removeEventListener("pointerdown", warm, true);
+    doc.removeEventListener("focusin", warm, true);
+    // Let an already attached workspace retain ownership of the editor.
+    if (timer) clearTimeout(timer);
+    const runtime = runtimes.get(doc);
+    if (runtime && runtime.clients === 0 && staging) {
+      releaseRuntime(doc, runtime);
+    }
+    staging?.remove();
+  };
+}
+
 function runtimeFor(doc: Document, firstSlot: HTMLDivElement): Runtime {
   const existing = runtimes.get(doc);
-  if (existing) return existing;
+  if (existing) {
+    clearTimeout(existing.idleTimer);
+    delete existing.idleTimer;
+    return existing;
+  }
   const parking = doc.createElement("div");
   const view = doc.defaultView ?? window;
   Object.assign(parking.style, {
@@ -29,7 +83,17 @@ function runtimeFor(doc: Document, firstSlot: HTMLDivElement): Runtime {
   frame.src = "patent-diagram://editor/adapter.html";
   frame.setAttribute("sandbox", "allow-scripts allow-same-origin");
   frame.className = "flowchart-workspace__frame";
-  const runtime: Runtime = { frame, parking, loaded: false, owner: null, clients: 0 };
+  const runtime: Runtime = {
+    frame,
+    parking,
+    loaded: false,
+    owner: null,
+    clients: 0,
+    releaseWhenHidden: () => {
+      if (doc.hidden) releaseRuntime(doc, runtime);
+    },
+  };
+  doc.addEventListener("visibilitychange", runtime.releaseWhenHidden);
   frame.addEventListener("load", () => {
     runtime.loaded = true;
     runtime.owner?.ready();
@@ -79,9 +143,10 @@ export function SharedDrawioFrame({
     return () => {
       runtime.clients--;
       if (!runtime.clients) {
-        runtime.frame.remove();
-        runtime.parking.remove();
-        runtimes.delete(doc);
+        // Reuse a loaded engine briefly; failed or incomplete loads must retry fresh.
+        if (runtime.loaded)
+          runtime.idleTimer = setTimeout(() => releaseRuntime(doc, runtime), 60000);
+        else releaseRuntime(doc, runtime);
       }
       runtimeRef.current = null;
     };

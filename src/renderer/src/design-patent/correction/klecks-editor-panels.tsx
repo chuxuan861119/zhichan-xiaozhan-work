@@ -70,10 +70,12 @@ import {
 } from "./klecks-layer-mask-controls";
 import { KlecksSizeDialog } from "./klecks-size-dialog";
 import { KlecksToneDialog } from "./klecks-tone-dialog";
+import { FILL_BLEND_OPTIONS, KlecksFillDialog } from "./klecks-fill-dialog";
 import { KlecksWhitespaceDialog } from "./klecks-whitespace-dialog";
 
 type Props = {
   autoTrimDefaults?: AutoTrimOptions | undefined;
+  standalone?: boolean;
   frame: KlecksFrameClient | null;
   state: KlecksEditorState | null;
   documents: {
@@ -87,6 +89,7 @@ type Props = {
     busy: boolean;
     active: boolean;
     import(): void;
+    drop?(files: readonly File[], destination: "tabs" | "canvas"): void;
     export(): void;
     exportAll(): void;
     close(id: string): void;
@@ -427,7 +430,14 @@ function NumberField({
     </label>
   );
 }
+function imageDropDestination(target: EventTarget): "tabs" | "canvas" | null {
+  if (!(target instanceof Element)) return null;
+  if (target.closest(".klecks-panels__tabs, .klecks-panels__all-images")) return "tabs";
+  return target.closest(".klecks-panels__canvas") ? "canvas" : null;
+}
+
 export function KlecksEditorPanels({
+  standalone = false,
   autoTrimDefaults = DEFAULT_AUTO_TRIM,
   frame,
   state,
@@ -582,6 +592,9 @@ export function KlecksEditorPanels({
   const editingPending = !!state?.pending && !state?.navigationActive;
   const unavailable = !target || !frame || !!state?.locked || !!loadingId || busy,
     disabled = unavailable || editingPending;
+  const selectionDisabled = unavailable || (editingPending && !controls?.transform);
+  const toolSwitchDisabled =
+    !target || !frame || !!state?.locked || !!loadingId || (editingPending && !controls?.transform);
   useEffect(() => {
     if (renameRequest.current && renameRequest.current === active?.id && !multiple && !disabled) {
       renameRequest.current = null;
@@ -775,6 +788,19 @@ export function KlecksEditorPanels({
     <section
       className="klecks-panels"
       aria-label="图片编辑工作区"
+      onDragOver={(event) => {
+        if (!temporaryFiles?.drop || !event.dataTransfer.types.includes("Files")) return;
+        event.preventDefault();
+        event.stopPropagation();
+        event.dataTransfer.dropEffect = imageDropDestination(event.target) ? "copy" : "none";
+      }}
+      onDrop={(event) => {
+        if (!temporaryFiles?.drop || !event.dataTransfer.files.length) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const destination = imageDropDestination(event.target);
+        if (destination) temporaryFiles.drop(Array.from(event.dataTransfer.files), destination);
+      }}
       data-layers={layersOpen}
       onClickCapture={guardNavigationInteraction}
       onPointerDownCapture={guardNavigationInteraction}
@@ -813,7 +839,7 @@ export function KlecksEditorPanels({
       }}
     >
       <header className="klecks-panels__header">
-        <span className="klecks-panels__workbench-label">外观工作台</span>
+        {standalone ? null : <span className="klecks-panels__workbench-label">外观工作台</span>}
         <div className="klecks-panels__menu-slot" data-expanded={compactMenuOpen}>
           <button
             type="button"
@@ -846,24 +872,28 @@ export function KlecksEditorPanels({
                     }}
                   >
                     <FolderPlus size={15} />
-                    <span>打开临时图片…</span>
+                    <span>{standalone ? "打开图片…" : "打开临时图片…"}</span>
+                  </button>
+                ) : null}
+                {!standalone ? (
+                  <button
+                    type="button"
+                    aria-label="补充图片"
+                    disabled={editingPending || busy}
+                    onClick={(event) => {
+                      event.currentTarget.closest("details")?.removeAttribute("open");
+                      onAddImages();
+                    }}
+                  >
+                    <FolderPlus size={15} />
+                    <span>补充专利附图</span>
                   </button>
                 ) : null}
                 <button
                   type="button"
-                  aria-label="补充图片"
-                  disabled={editingPending || busy}
-                  onClick={(event) => {
-                    event.currentTarget.closest("details")?.removeAttribute("open");
-                    onAddImages();
-                  }}
-                >
-                  <FolderPlus size={15} />
-                  <span>补充专利附图</span>
-                </button>
-                <button
-                  type="button"
-                  aria-label={temporaryFiles?.active ? "导出临时图片" : "保存编辑"}
+                  aria-label={
+                    standalone ? "导出图片" : temporaryFiles?.active ? "导出临时图片" : "保存编辑"
+                  }
                   disabled={disabled || !!temporaryFiles?.busy}
                   onClick={(event) => {
                     event.currentTarget.closest("details")?.removeAttribute("open");
@@ -871,10 +901,16 @@ export function KlecksEditorPanels({
                   }}
                 >
                   <Save size={15} />
-                  <span>{temporaryFiles?.active ? "导出临时图片…" : "保存编辑"}</span>
+                  <span>
+                    {standalone
+                      ? "导出图片…"
+                      : temporaryFiles?.active
+                        ? "导出临时图片…"
+                        : "保存编辑"}
+                  </span>
                   <kbd>{/Mac/i.test(navigator.platform) ? "⌘" : "Ctrl"}+S</kbd>
                 </button>
-                {temporaryFiles && !temporaryFiles.active ? (
+                {!standalone && temporaryFiles && !temporaryFiles.active ? (
                   <button
                     type="button"
                     disabled={disabled || temporaryFiles.busy}
@@ -897,7 +933,7 @@ export function KlecksEditorPanels({
                     }}
                   >
                     <Save size={15} />
-                    <span>导出所有临时图片…</span>
+                    <span>{standalone ? "批量导出图片…" : "导出所有临时图片…"}</span>
                   </button>
                 ) : null}
               </fieldset>
@@ -944,14 +980,14 @@ export function KlecksEditorPanels({
                 ))}
                 <button
                   type="button"
-                  aria-label="油漆桶"
+                  aria-label="填充"
                   disabled={disabled}
                   onClick={(e) => {
                     e.currentTarget.closest("details")?.removeAttribute("open");
                     action("fillDialog");
                   }}
                 >
-                  油漆桶<kbd>G</kbd>
+                  填充…<kbd>Shift+F5</kbd>
                 </button>
                 <fieldset className="klecks-panels__mirror-group">
                   <legend>变换 · {mirrorScope}</legend>
@@ -1156,8 +1192,9 @@ export function KlecksEditorPanels({
             </details>
           </div>
         </div>
-        {workflowNavigation ?? <strong>小栈修图</strong>}
+        {workflowNavigation ?? (standalone ? null : <strong>小栈修图</strong>)}
         <KlecksDocumentTabs
+          standalone={standalone}
           documents={documents}
           activeId={state?.activeId ?? null}
           loadingId={loadingId}
@@ -1753,7 +1790,7 @@ export function KlecksEditorPanels({
               max={255}
               integer
               live
-              disabled={disabled || !!state.hasSelection}
+              disabled={disabled}
               onValidityChange={(valid) =>
                 tool({ action: "bucketInputValidity", field: "tolerance", valid }, false)
               }
@@ -1765,7 +1802,7 @@ export function KlecksEditorPanels({
               <input
                 type="checkbox"
                 checked={controls.bucket.contiguous}
-                disabled={disabled || !!state.hasSelection}
+                disabled={disabled}
                 onChange={(e) =>
                   tool(
                     { action: "bucketOptions", options: { contiguous: e.currentTarget.checked } },
@@ -1779,7 +1816,7 @@ export function KlecksEditorPanels({
               <input
                 type="checkbox"
                 checked={controls.bucket.antiAlias}
-                disabled={disabled || !!state.hasSelection}
+                disabled={disabled}
                 onChange={(e) =>
                   tool(
                     { action: "bucketOptions", options: { antiAlias: e.currentTarget.checked } },
@@ -1793,7 +1830,7 @@ export function KlecksEditorPanels({
               <input
                 type="checkbox"
                 checked={controls.bucket.sampleAllLayers}
-                disabled={disabled || !!state.hasSelection}
+                disabled={disabled}
                 onChange={(e) =>
                   tool(
                     {
@@ -1839,17 +1876,7 @@ export function KlecksEditorPanels({
                   )
                 }
               >
-                {(
-                  [
-                    ["normal", "正常"],
-                    ["multiply", "正片叠底"],
-                    ["screen", "滤色"],
-                    ["overlay", "叠加"],
-                    ["darken", "变暗"],
-                    ["lighten", "变亮"],
-                    ["difference", "差值"],
-                  ] as const
-                ).map(([value, label]) => (
+                {FILL_BLEND_OPTIONS.map(([value, label]) => (
                   <option key={value} value={value}>
                     {label}
                   </option>
@@ -1858,7 +1885,7 @@ export function KlecksEditorPanels({
             </label>
             <small>
               {state.hasSelection
-                ? "点击选区内部，填满整个选区"
+                ? "点击选区内部，在选区内填充相近颜色"
                 : "点击相近颜色区域填充；Alt 临时取色"}
             </small>
           </>
@@ -1904,6 +1931,20 @@ export function KlecksEditorPanels({
                 }
               />
               自动选择图层
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={state?.preferences?.showTransformControls ?? true}
+                disabled={disabled}
+                onChange={(event) =>
+                  tool(
+                    { action: "showTransformControls", enabled: event.currentTarget.checked },
+                    false,
+                  )
+                }
+              />
+              显示变换控件
             </label>
             <button
               type="button"
@@ -2047,7 +2088,7 @@ export function KlecksEditorPanels({
                 onDismiss={onFocusCanvas}
                 value={marquee}
                 active={state?.tool === "rectangle" || state?.tool === "ellipse"}
-                disabled={!target || !frame || !!state?.locked || editingPending || !!loadingId}
+                disabled={toolSwitchDisabled}
                 onSelect={(value) => {
                   setMarquee(value);
                   tool({ action: "tool", tool: value });
@@ -2065,7 +2106,7 @@ export function KlecksEditorPanels({
                 onDismiss={onFocusCanvas}
                 value={lasso}
                 active={state?.tool === "polygon" || state?.tool === "lasso"}
-                disabled={!target || !frame || !!state?.locked || editingPending || !!loadingId}
+                disabled={toolSwitchDisabled}
                 onSelect={(value) => {
                   setLasso(value);
                   tool({ action: "tool", tool: value });
@@ -2083,7 +2124,7 @@ export function KlecksEditorPanels({
                 onDismiss={onFocusCanvas}
                 value="magicWand"
                 active={state?.tool === "magicWand" || rangeOpen}
-                disabled={!target || !frame || !!state?.locked || editingPending || !!loadingId}
+                disabled={toolSwitchDisabled}
                 onSelect={(value) =>
                   tool(
                     value === "colorRange"
@@ -2099,12 +2140,12 @@ export function KlecksEditorPanels({
                 title={label}
                 aria-label={label}
                 aria-pressed={state?.tool === name}
-                disabled={!target || !frame || !!state?.locked || editingPending || !!loadingId}
+                disabled={toolSwitchDisabled}
                 onClick={(event) =>
                   tool(
-                    event.detail >= 2 && name === "hand"
+                    event.detail >= 2 && name === "hand" && !transform
                       ? { action: "fit" }
-                      : event.detail >= 2 && name === "zoom"
+                      : event.detail >= 2 && name === "zoom" && !transform
                         ? { action: "zoom", zoom: 1 }
                         : { action: "tool", tool: name },
                   )
@@ -2160,9 +2201,13 @@ export function KlecksEditorPanels({
             <div className="klecks-panels__empty">
               <FolderPlus size={32} />
               <strong>尚未导入图片</strong>
-              <p>专利附图由第一步分配。临时图片仅在此编辑，不会保存到专利。</p>
+              <p>
+                {standalone
+                  ? "打开本地图片，或将图片拖到这里。"
+                  : "专利附图由第一步分配。临时图片仅在此编辑，不会保存到专利。"}
+              </p>
               <button type="button" onClick={temporaryFiles?.import ?? onAddImages}>
-                {temporaryFiles ? "打开临时图片" : "去导入图片"}
+                {standalone ? "打开图片" : temporaryFiles ? "打开临时图片" : "去导入图片"}
               </button>
             </div>
           ) : null}
@@ -2180,6 +2225,7 @@ export function KlecksEditorPanels({
                 pending: !!state?.pending,
                 activeTool: "move",
                 maskTarget: !!active?.mask?.active,
+                hasPixelSelection: !!state?.hasSelection,
               });
               if (command?.action === "tool") {
                 event.preventDefault();
@@ -2208,6 +2254,7 @@ export function KlecksEditorPanels({
                   "extendLayerBelow",
                   "deleteLayers",
                   "clear",
+                  "fillDialog",
                   "invertMask",
                   "targetMask",
                   "targetImage",
@@ -2592,7 +2639,7 @@ export function KlecksEditorPanels({
                     className="klecks-panels__layer-name"
                     aria-label={`选择图层 ${layer.name}`}
                     aria-pressed={selectedIds.includes(layer.id)}
-                    disabled={disabled}
+                    disabled={selectionDisabled}
                     onClick={(event) => {
                       const ordered = state?.layers ?? [],
                         toggle = /Mac/i.test(navigator.platform) ? event.metaKey : event.ctrlKey;
@@ -2926,10 +2973,16 @@ export function KlecksEditorPanels({
                     ? "Enter 完成 · Esc 取消"
                     : temporaryFiles?.active
                       ? documents.find((item) => item.viewId === state?.activeId)?.dirty
-                        ? "临时图片 · 修改尚未导出"
+                        ? standalone
+                          ? "修改尚未导出"
+                          : "临时图片 · 修改尚未导出"
                         : state?.dirty
-                          ? "临时图片 · 已导出当前版本"
-                          : "临时图片 · 本次会话保留"
+                          ? standalone
+                            ? "已导出当前版本"
+                            : "临时图片 · 已导出当前版本"
+                          : standalone
+                            ? "图片已打开"
+                            : "临时图片 · 本次会话保留"
                       : state?.dirty
                         ? "有未保存编辑"
                         : state?.activeId
@@ -3259,6 +3312,14 @@ export function KlecksEditorPanels({
           }}
         />
       ) : null}
+      {state?.fill?.dialog && frame && (
+        <KlecksFillDialog
+          state={state.fill}
+          initialOptions={state.preferences?.fill}
+          frame={frame}
+          send={(command) => tool(command, false)}
+        />
+      )}
       {state?.tone && frame && (
         <KlecksToneDialog
           state={state.tone}

@@ -15,6 +15,7 @@ import {
 import type { CanonicalPatent } from "../../../shared/patent/model";
 import { MotionPresence } from "../app/motion-presence";
 import { StandardDialog } from "../shared/standard-dialog";
+import { useOptimizedTouch } from "../shared/use-tablet-portrait";
 import "./patent-folder-dialog.css";
 
 export function PatentFolderDialog({
@@ -32,6 +33,7 @@ export function PatentFolderDialog({
   onCancel(): void;
   exportNotice?: string | null;
 }) {
+  const touchControls = useOptimizedTouch();
   const entries = useMemo(() => patentFolderEntries(patent), [patent]);
   const [selected, setSelected] = useState<string[]>([]);
   const [format, setFormat] = useState<FolderFormat | undefined>();
@@ -186,6 +188,11 @@ export function PatentFolderDialog({
             ) : (
               <span className="patent-folder__hint">多选以默认格式导出 ZIP</span>
             )}
+            {touchControls && single ? (
+              <button type="button" disabled={busy} onClick={() => onOpen(single)}>
+                打开所选
+              </button>
+            ) : null}
             <button type="button" onClick={onCancel} disabled={busy}>
               关闭
             </button>
@@ -305,6 +312,17 @@ export function PatentFolderDialog({
                 data-selected={selected.includes(entry.key)}
                 key={entry.key}
               >
+                {touchControls ? (
+                  <label className="patent-folder__row-select">
+                    <input
+                      type="checkbox"
+                      aria-label={`选择${entry.name}`}
+                      checked={selected.includes(entry.key)}
+                      disabled={busy}
+                      onChange={() => select(index, true, false)}
+                    />
+                  </label>
+                ) : null}
                 <button
                   type="button"
                   role="option"

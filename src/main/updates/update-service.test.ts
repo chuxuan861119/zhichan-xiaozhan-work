@@ -22,6 +22,22 @@ const release = (version = "1.2.0", platform = "darwin", arch = "arm64") => ({
   classificationVersion: "2026.01",
 });
 const feed = (releases = [release()]) => ({ schemaVersion: 1, channel: "stable", releases });
+it("keeps an open reminder and repeats a postponed reminder in the same session", async () => {
+  const { service } = await fixture();
+  const time = vi.spyOn(Date, "now");
+  try {
+    expect((await service.check("automatic")).notification).toBe(true);
+    expect((await service.check("automatic")).notification).toBe(true);
+    const postponedAt = Date.now();
+    await service.dismiss("1.2.0", "later");
+    expect((await service.check("automatic")).notification).toBe(false);
+    time.mockReturnValue(postponedAt + 24 * 60 * 60 * 1000);
+    expect((await service.check("automatic")).notification).toBe(true);
+  } finally {
+    time.mockRestore();
+    await service.close();
+  }
+});
 it("uses only the configured preview channel and labels current releases honestly", async () => {
   const root = await mkdtemp(join(tmpdir(), "preview-updates-"));
   let channel = "preview";

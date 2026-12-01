@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef } from "react";
 import type { PatentBookKind } from "../../../shared/patent/model";
 import type { EditorCommandBus } from "../app/command-bus";
 import { hasVisibleElement, isVisibleControl } from "../shared/focusable-elements";
+import { hasOptimizedTouch, isTabletInteraction } from "../shared/tablet-input";
 
 const TEXT_BOOK_KINDS = new Set<PatentBookKind>(["claims", "description", "abstract"]);
 
@@ -70,6 +71,7 @@ export function shouldRouteReferenceMarkUndo({
 }
 
 export function mayRestorePatentFocus(activeElement: Element | null): boolean {
+  if (isTabletInteraction()) return false;
   if (hasVisibleElement(OPEN_TRANSIENT_SURFACE_SELECTOR)) return false;
   if (!activeElement || activeElement === document.body) return true;
   if (activeElement instanceof HTMLElement && !isVisibleControl(activeElement)) return true;
@@ -148,7 +150,17 @@ export function usePatentEditorFocus({
     if (!enabled || !activeEditorId) return;
     let frame = 0;
     let request: RestoreRequest = {};
-    let marginPointer: { pointerId: number; x: number; y: number; dragged: boolean } | null = null;
+    let marginPointer: {
+      pointerId: number;
+      x: number;
+      y: number;
+      dragged: boolean;
+      touch: boolean;
+    } | null = null;
+    const editorElement = (editorId: string) => {
+      const editor = commandBus.getEditor(editorId);
+      return editor && !editor.isDestroyed ? editor.view.dom : undefined;
+    };
     const restore = (nextRequest: RestoreRequest) => {
       cancelAnimationFrame(frame);
       request = nextRequest;
@@ -158,6 +170,12 @@ export function usePatentEditorFocus({
           document.activeElement instanceof Element &&
           document.activeElement.closest(".find-replace-panel");
         const targetEditorId = activeEditorIdRef.current;
+        if (isTabletInteraction()) {
+          const root = editorElement(targetEditorId);
+          if (root && (document.activeElement !== root || request.activeEditorChanged))
+            root.inputMode = "none";
+          return;
+        }
         const focusedPatentEditorId =
           document.activeElement instanceof Element
             ? document.activeElement
@@ -187,6 +205,22 @@ export function usePatentEditorFocus({
       restore({});
     };
     const notePointerDown = (event: PointerEvent) => {
+      if (isTabletInteraction()) {
+        const root = editorElement(activeEditorIdRef.current);
+        if (
+          root &&
+          !(
+            event.pointerType === "touch" &&
+            event.target instanceof Node &&
+            root.contains(event.target)
+          )
+        ) {
+          const typing = event.target instanceof Node && root.contains(event.target);
+          const startingInput = typing && root.inputMode !== "text";
+          root.inputMode = typing ? "text" : "none";
+          if ((!typing || startingInput) && document.activeElement === root) root.blur();
+        }
+      }
       const preservesEditorSelection =
         event.target instanceof Element &&
         event.target.closest(EDITOR_FOCUS_PRESERVING_SURFACE_SELECTOR);
@@ -212,15 +246,17 @@ export function usePatentEditorFocus({
         marginPointer = null;
         return;
       }
-      event.preventDefault();
+      const touch = hasOptimizedTouch() && event.pointerType === "touch";
+      if (!touch) event.preventDefault();
       marginPointer = {
         pointerId: event.pointerId,
         x: event.clientX,
         y: event.clientY,
         dragged: false,
+        touch,
       };
       const anchor = { x: event.clientX, y: event.clientY };
-      commandBus.setSelectionFromCoordinates(targetEditorId, anchor, anchor);
+      if (!touch) commandBus.setSelectionFromCoordinates(targetEditorId, anchor, anchor);
     };
     const notePointerMove = (event: PointerEvent) => {
       if (!marginPointer || marginPointer.pointerId !== event.pointerId) return;
@@ -229,6 +265,7 @@ export function usePatentEditorFocus({
         Math.abs(event.clientY - marginPointer.y) >= POINTER_DRAG_THRESHOLD_PX
       ) {
         marginPointer.dragged = true;
+        if (marginPointer.touch) return;
         const targetEditorId = activeEditorIdRef.current;
         if (targetEditorId) {
           commandBus.setSelectionFromCoordinates(
@@ -248,6 +285,15 @@ export function usePatentEditorFocus({
       if (preservingSurfaceInteraction) return;
       const targetEditorId = activeEditorIdRef.current;
       if (marginInteraction && targetEditorId) {
+        if (marginInteraction.touch) {
+          if (!marginInteraction.dragged) {
+            const root = editorElement(targetEditorId);
+            if (root) root.inputMode = "text";
+            const point = { x: event.clientX, y: event.clientY };
+            commandBus.setSelectionFromCoordinates(targetEditorId, point, point);
+          }
+          return;
+        }
         if (!marginInteraction.dragged) return;
         const anchor = { x: marginInteraction.x, y: marginInteraction.y };
         const head = { x: event.clientX, y: event.clientY };

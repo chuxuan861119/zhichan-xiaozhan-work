@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { WorkspacePane } from "../patents/patent-workspace-layout";
 import { hasVisibleElement } from "../shared/focusable-elements";
-import { isTabletInteraction, isTextEntry } from "../shared/tablet-input";
+import { hasOptimizedTouch, isTextEntry } from "../shared/tablet-input";
 
 export function useDocumentTouchZoom(
   zoom: (factor: number, multiplicative?: boolean, pane?: WorkspacePane) => void,
@@ -45,7 +45,7 @@ export function useDocumentTouchZoom(
         return;
       }
       if (
-        !isTabletInteraction() ||
+        !hasOptimizedTouch() ||
         finishing ||
         event.touches.length !== 2 ||
         hasVisibleElement('[role="dialog"][aria-modal="true"]')

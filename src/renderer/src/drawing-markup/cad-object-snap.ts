@@ -1,4 +1,6 @@
 import type { DrawingPoint } from "../../../shared/drawing-markup/model";
+import { cadBoundsIndex } from "./cad-bounds-index";
+import { cadSnapSource } from "./cad-snap-source";
 import type { CadScene } from "./cadcraft-client";
 
 export type CadSnapType =
@@ -28,7 +30,24 @@ type Segment = {
 };
 type Circle = { handle: string; center: DrawingPoint; radius: number };
 type Geometry = { features: CadSnapResult[]; segments: Segment[]; circles: Circle[] };
-const snapshots = new WeakMap<CadScene, Geometry>();
+function indexedGeometry(data: Geometry) {
+  return {
+    features: cadBoundsIndex(data.features, ({ point: p }) => [p.x, p.y, p.x, p.y]),
+    segments: cadBoundsIndex(data.segments, (s) => [
+      Math.min(s.a.x, s.a.x + s.dx),
+      Math.min(s.a.y, s.a.y + s.dy),
+      Math.max(s.a.x, s.a.x + s.dx),
+      Math.max(s.a.y, s.a.y + s.dy),
+    ]),
+    circles: cadBoundsIndex(data.circles, (c) => [
+      c.center.x - c.radius,
+      c.center.y - c.radius,
+      c.center.x + c.radius,
+      c.center.y + c.radius,
+    ]),
+  };
+}
+const snapshots = new WeakMap<CadScene, WeakMap<object, ReturnType<typeof indexedGeometry>>>();
 const priority: Record<CadSnapType, number> = {
   endpoint: 0,
   intersection: 1,
@@ -76,12 +95,9 @@ export function cadGripSnapType(type: string, index: number): CadSnapType {
       return "node";
   }
 }
-function geometry(scene: CadScene): Geometry {
-  const cached = snapshots.get(scene);
-  if (cached) return cached;
-  const entities = new Map((scene.entities ?? []).map((entity) => [entity.handle, entity]));
+function geometry(scene: CadScene, entities: Map<string, CadScene["entities"][number]>): Geometry {
   const result: Geometry = { features: [], segments: [], circles: [] };
-  for (const entity of entities.values()) {
+  for (const entity of scene.entities) {
     if (entity.visible === false) continue;
     entity.grips?.forEach(([x, y], index) => {
       if (entity.gear && index > 0) return; // Parameter handles are not source geometry.
@@ -145,7 +161,6 @@ function geometry(scene: CadScene): Geometry {
         });
     }
   });
-  snapshots.set(scene, result);
   return result;
 }
 function onSegment(segment: Segment, t: number): DrawingPoint {
@@ -196,8 +211,30 @@ export function resolveCadSnap(
   enabled?: ReadonlySet<CadSnapType>,
 ): CadSnapResult | null {
   if (!Number.isFinite(aperture) || aperture <= 0) return null;
-  const data = geometry(scene),
-    limit = aperture * aperture;
+  const source = cadSnapSource(scene);
+  let snapshot = snapshots.get(scene);
+  if (!snapshot) {
+    snapshot = new WeakMap();
+    snapshots.set(scene, snapshot);
+  }
+  const data: Geometry = { features: [], segments: [], circles: [] };
+  const append = (
+    item: object,
+    entities: CadScene["entities"],
+    primitives: CadScene["primitives"],
+  ) => {
+    let index = snapshot!.get(item);
+    if (!index) {
+      index = indexedGeometry(geometry({ ...scene, entities, primitives }, source.byHandle));
+      snapshot!.set(item, index);
+    }
+    for (const feature of index.features(point, aperture)) data.features.push(feature);
+    for (const segment of index.segments(point, aperture)) data.segments.push(segment);
+    for (const circle of index.circles(point, aperture)) data.circles.push(circle);
+  };
+  for (const entity of source.entities(point, aperture)) append(entity, [entity], []);
+  for (const primitive of source.primitives(point, aperture)) append(primitive, [], [primitive]);
+  const limit = aperture * aperture;
   const state = { best: null as CadSnapResult | null, distance: limit };
   const consider = (candidate: DrawingPoint, type: CadSnapType) => {
     if (enabled && !enabled.has(type)) return;

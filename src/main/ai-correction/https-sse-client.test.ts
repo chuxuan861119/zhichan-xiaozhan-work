@@ -12,16 +12,44 @@ function body(parts: readonly (string | Buffer)[]): AsyncIterable<Buffer> {
   };
 }
 
-function request(overrides: Partial<{ timeoutMs: number; signal: AbortSignal }> = {}) {
+function request(
+  overrides: Partial<{ timeoutMs: number; signal: AbortSignal; requireProgress: boolean }> = {},
+) {
   return {
     authorization: "Bearer test-key",
     timeoutMs: overrides.timeoutMs ?? 600_000,
+    requireProgress: overrides.requireProgress ?? false,
     signal: overrides.signal ?? new AbortController().signal,
     body: { model: "deepseek-v4-pro", stream: true },
   };
 }
 
 describe("HTTPS SSE client", () => {
+  test("stops a response that sends only keepalives instead of model output", async () => {
+    vi.useFakeTimers();
+    try {
+      const post = createHttpsSseClient({
+        resolveEndpoint: async () => resolved,
+        transport: async () => ({
+          statusCode: 200,
+          contentType: "text/event-stream",
+          body: {
+            async *[Symbol.asyncIterator]() {
+              yield Buffer.from(": keepalive\n\n");
+              await new Promise(() => {});
+            },
+          },
+        }),
+      });
+      const pending = expect(
+        post(endpoint, request({ requireProgress: true }), () => {}),
+      ).rejects.toThrow(/未收到.*输出/);
+      await vi.advanceTimersByTimeAsync(90_001);
+      await pending;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   test("includes DNS resolution in the deadline and reports the actual timeout", async () => {
     vi.useFakeTimers();
     try {

@@ -87,6 +87,8 @@ export const DrawioHostMessageSchema = z.discriminatedUnion("type", [
     type: z.literal("configure"),
     locale: z.enum(["zh_CN", "en"]).default("zh_CN"),
     policy: OfflineEditorPolicySchema,
+    deviceForm: z.enum(["tablet", "desktop"]).optional(),
+    touchOptimized: z.boolean().optional(),
   }).strict(),
   EnvelopeSchema.extend({ type: z.literal("load"), source: SourceSchema }).strict(),
   EnvelopeSchema.extend({ type: z.literal("activate-session"), source: SourceSchema }).strict(),

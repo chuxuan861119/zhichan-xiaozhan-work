@@ -1,5 +1,25 @@
 import { freemem, totalmem } from "node:os";
 
+function systemEditorMemory() {
+  if (process.platform === "darwin" && typeof process.getSystemMemoryInfo === "function") {
+    const { total, free, fileBacked } = process.getSystemMemoryInfo();
+    // Chromium counts free pages and reclaimable file cache on macOS. Its values are in KiB.
+    const available = free + fileBacked;
+    if (
+      Number.isSafeInteger(total) &&
+      total > 0 &&
+      Number.isSafeInteger(free) &&
+      free >= 0 &&
+      Number.isSafeInteger(fileBacked) &&
+      fileBacked >= 0 &&
+      available <= total
+    ) {
+      return { totalBytes: total * 1024, freeBytes: available * 1024 };
+    }
+  }
+  return { totalBytes: totalmem(), freeBytes: freemem() };
+}
+
 export class EditorResourceAdmissionError extends Error {
   readonly code = "EDITOR_RESOURCE_LIMIT";
   constructor() {
@@ -10,7 +30,7 @@ export class EditorResourceAdmissionError extends Error {
 export class EditorOperationPool {
   private reserved = 0;
   constructor(
-    private readonly memory = () => ({ totalBytes: totalmem(), freeBytes: freemem() }),
+    private readonly memory = systemEditorMemory,
     private readonly policy = { limitBytes: 4 * 1024 ** 3, spareBytes: 512 * 1024 ** 2 },
   ) {
     if (

@@ -4,6 +4,7 @@ import "./klecks-temporary-images.css";
 
 export function KlecksDocumentTabs({
   documents,
+  standalone = false,
   activeId,
   loadingId,
   dirty,
@@ -18,6 +19,7 @@ export function KlecksDocumentTabs({
     temporary?: boolean;
     dirty?: boolean;
   }[];
+  standalone?: boolean;
   activeId: string | null;
   loadingId?: string | null | undefined;
   dirty: boolean;
@@ -73,7 +75,9 @@ export function KlecksDocumentTabs({
               title={document.temporary ? document.name : document.label}
             >
               <span>{document.temporary ? document.name : document.label}</span>
-              {document.temporary ? <small className="klecks-temporary-badge">临时</small> : null}
+              {document.temporary && !standalone ? (
+                <small className="klecks-temporary-badge">临时</small>
+              ) : null}
               {loadingId === document.viewId ? <small>加载中…</small> : null}
               {(document.temporary ? document.dirty : document.viewId === activeId && dirty) ? (
                 <i role="img" aria-label={document.temporary ? "未导出修改" : "未保存"} />
@@ -84,7 +88,7 @@ export function KlecksDocumentTabs({
                 type="button"
                 className="klecks-temporary-close"
                 disabled={disabled}
-                aria-label={`关闭临时图片 ${document.name}`}
+                aria-label={`关闭${standalone ? "" : "临时"}图片 ${document.name}`}
                 onClick={() => onClose(document.viewId)}
               >
                 <X size={13} />
@@ -107,7 +111,11 @@ export function KlecksDocumentTabs({
             </option>
             {documents.map((document) => (
               <option key={document.viewId} value={document.viewId}>
-                {document.temporary ? `${document.name} · 临时` : document.label}
+                {document.temporary
+                  ? standalone
+                    ? document.name
+                    : `${document.name} · 临时`
+                  : document.label}
               </option>
             ))}
           </select>

@@ -482,6 +482,7 @@ export const TextPolishWorkspaceRequestSchema = z
     ]),
     conversationId: z.uuid().nullable(),
     draft: TextPolishInputDraftSchema.optional(),
+    includeHistory: z.boolean().optional(),
     targetModel: TextPolishConversationModelSchema.optional(),
     expectedConversationRevision: z.number().int().nonnegative().optional(),
     title: z.string().trim().min(1).max(80).optional(),

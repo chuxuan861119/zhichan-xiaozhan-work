@@ -17,6 +17,7 @@ import { confirmAppAction } from "../shared/app-dialog";
 import { DialogCloseIcon } from "../shared/dialog-close-icon";
 import { SpatialPresence } from "../shared/spatial-presence";
 import { SpatialView } from "../shared/spatial-view";
+import { useOptimizedTouch } from "../shared/use-tablet-portrait";
 
 type ShortcutSettingsDialogProps = {
   open: boolean;
@@ -28,7 +29,15 @@ type ShortcutSettingsDialogProps = {
   onSave(value: ShortcutSettings): Promise<boolean>;
 };
 
-const CUSTOM_GROUPS = ["全局", "权利要求书", "说明书", "说明书附图", "同屏双显"] as const;
+const CUSTOM_GROUPS = [
+  "全局",
+  "权利要求书",
+  "说明书",
+  "说明书附图",
+  "附图标记",
+  "CAD标号",
+  "同屏双显",
+] as const;
 type ShortcutSettingsTab = "custom" | "fixed";
 
 function copySettings(value: ShortcutSettings): ShortcutSettings {
@@ -44,6 +53,7 @@ export function ShortcutSettingsDialog({
   onClose,
   onSave,
 }: ShortcutSettingsDialogProps) {
+  const touchControls = useOptimizedTouch();
   const [draft, setDraft] = useState<ShortcutSettings>(() => copySettings(value));
   const [recordingActionId, setRecordingActionId] = useState<ConfigurableShortcutActionId | null>(
     null,
@@ -279,7 +289,9 @@ export function ShortcutSettingsDialog({
               <SpatialPresence>
                 {activeTab === "custom" ? (
                   <p className="shortcut-settings-dialog__guidance">
-                    点击快捷键框后直接按键，按 Backspace 或 Delete 可清除。修改后立即保存。
+                    {touchControls
+                      ? "快捷键配合外接键盘使用。点击按键框后按组合键；触屏可取消录入或清除已设按键。修改后立即保存。"
+                      : "点击快捷键框后直接按键，按 Backspace 或 Delete 可清除。修改后立即保存。"}
                   </p>
                 ) : null}
               </SpatialPresence>
@@ -314,7 +326,11 @@ export function ShortcutSettingsDialog({
                 role="tabpanel"
                 aria-labelledby="shortcut-settings-custom-tab"
               >
-                {CUSTOM_GROUPS.map((group) => (
+                {CUSTOM_GROUPS.filter(
+                  (group) =>
+                    actionsForGroup(group).length > 0 ||
+                    (group === "同屏双显" && onOpenCustomDualView),
+                ).map((group) => (
                   <section
                     className="shortcut-settings-dialog__group"
                     key={group}
@@ -354,6 +370,29 @@ export function ShortcutSettingsDialog({
                                 ? "请按快捷键"
                                 : platformShortcut(draft[action.id] ?? "未设置")}
                             </button>
+                            {touchControls ? (
+                              <div className="tablet-shortcut-actions">
+                                {recording ? (
+                                  <button
+                                    type="button"
+                                    disabled={saving}
+                                    onClick={() => cancelRecording(action.id)}
+                                  >
+                                    取消录入
+                                  </button>
+                                ) : null}
+                                {draft[action.id] ? (
+                                  <button
+                                    type="button"
+                                    disabled={saving}
+                                    aria-label={`清除${action.label}快捷键`}
+                                    onClick={() => clearAction(action.id)}
+                                  >
+                                    清除
+                                  </button>
+                                ) : null}
+                              </div>
+                            ) : null}
                             {
                               <SpatialPresence>
                                 {error ? <p role="alert">{error}</p> : null}

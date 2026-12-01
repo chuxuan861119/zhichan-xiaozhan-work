@@ -15,6 +15,9 @@ import "./tablet-portrait.css";
 const sameState = (a: TabletWindowState | null, b: TabletWindowState) =>
   a?.available === b.available &&
   a.focusMode === b.focusMode &&
+  a.deviceForm === b.deviceForm &&
+  a.displayDiagonalInches === b.displayDiagonalInches &&
+  a.keyboardVisible === b.keyboardVisible &&
   a.windowed === b.windowed &&
   a.contentHeightPx === b.contentHeightPx &&
   a.portrait === b.portrait &&
@@ -36,21 +39,50 @@ export function TabletControls({
   const alive = useRef(true);
   const requestVersion = useRef(0);
   const pending = useRef(false);
+  const reading = useRef<number | null>(null);
+  const refreshQueued = useRef(false);
   const latest = useRef(state);
   latest.current = state;
   const publish = useCallback((next: TabletWindowState) => {
-    if (alive.current) setState((previous) => (sameState(previous, next) ? previous : next));
+    if (alive.current)
+      setState((previous) => {
+        // A display can briefly disappear while a fold or display migration settles.
+        const confirmed =
+          next.deviceForm === "desktop" &&
+          next.displayDiagonalInches === undefined &&
+          previous?.deviceForm === "desktop"
+            ? { ...next, displayDiagonalInches: previous.displayDiagonalInches }
+            : next;
+        return sameState(previous, confirmed) ? previous : confirmed;
+      });
   }, []);
-  const refresh = useCallback(async () => {
-    if (pending.current) return;
-    const version = ++requestVersion.current;
-    try {
-      const result = await window.patentApi.application.readTabletWindow?.();
-      if (result?.ok && version === requestVersion.current) publish(result.value);
-    } catch {
-      /* Keep the last confirmed layout when the native window is unavailable. */
-    }
-  }, [publish]);
+  const refresh = useCallback(
+    async function readWindow() {
+      if (pending.current) return;
+      if (reading.current !== null) {
+        refreshQueued.current = true;
+        return;
+      }
+      const version = ++requestVersion.current;
+      reading.current = version;
+      try {
+        const result = await window.patentApi.application.readTabletWindow?.();
+        if (result?.ok && version === requestVersion.current && !refreshQueued.current)
+          publish(result.value);
+      } catch {
+        /* Keep the last confirmed layout when the native window is unavailable. */
+      } finally {
+        if (reading.current === version) {
+          reading.current = null;
+          if (refreshQueued.current) {
+            refreshQueued.current = false;
+            void readWindow();
+          }
+        }
+      }
+    },
+    [publish],
+  );
   const changeFocus = useCallback(
     async (enabled: boolean) => {
       if (pending.current) return;
@@ -99,8 +131,12 @@ export function TabletControls({
     window.visualViewport?.addEventListener("resize", schedule);
     window.addEventListener("focusin", inputChanged);
     window.addEventListener("focusout", inputChanged);
+    const unsubscribe = window.patentApi.application.onWindowLayoutStateChanged?.(schedule);
+    document.addEventListener("visibilitychange", schedule);
     return () => {
       alive.current = false;
+      reading.current = null;
+      refreshQueued.current = false;
       requestVersion.current += 1;
       if (timer !== undefined) clearTimeout(timer);
       if (inputTimer !== undefined) clearTimeout(inputTimer);
@@ -109,6 +145,8 @@ export function TabletControls({
       window.visualViewport?.removeEventListener("resize", schedule);
       window.removeEventListener("focusin", inputChanged);
       window.removeEventListener("focusout", inputChanged);
+      unsubscribe?.();
+      document.removeEventListener("visibilitychange", schedule);
       if (latest.current?.focusMode)
         void window.patentApi.application.setTabletFocusMode?.(false).catch(() => undefined);
     };
@@ -116,13 +154,27 @@ export function TabletControls({
 
   useEffect(() => installTabletTouchInput(), []);
 
+  const desktop = state?.deviceForm === "desktop";
+  const tabletLayout = Boolean(
+    state?.available && (!desktop || (state.displayDiagonalInches ?? Infinity) < 13),
+  );
+  // A vendor runtime may not emit an Electron display event for a same-size fold.
+  // Recheck only for a visible PC window, with at most one native read in flight.
+  useEffect(() => {
+    if (!desktop) return;
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible" && reading.current === null) void refresh();
+    }, 2500);
+    return () => clearInterval(timer);
+  }, [desktop, refresh]);
+
   const focused = Boolean(state?.focusMode);
   const toolsCollapsed = focused || toolsOverride;
   useEffect(() => {
     if ((!editorMode || state?.windowed) && state?.focusMode) void changeFocus(false);
   }, [editorMode, state?.windowed, state?.focusMode, changeFocus]);
   useEffect(() => {
-    if (!state?.available || !focused) return;
+    if (!state?.available || desktop || !focused) return;
     const handleEscape = (event: KeyboardEvent) => {
       if (
         event.key !== "Escape" ||
@@ -136,13 +188,14 @@ export function TabletControls({
     };
     window.addEventListener("keydown", handleEscape);
     return () => window.removeEventListener("keydown", handleEscape);
-  }, [focused, state?.available, changeFocus]);
+  }, [desktop, focused, state?.available, changeFocus]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: view changes mount new menu/toolbar siblings that must inherit inert state.
   useLayoutEffect(() => {
     if (!state?.available) return;
     const root = document.documentElement;
-    root.dataset.deviceForm = "tablet";
+    if (desktop) root.dataset.touchOptimized = "true";
+    if (tabletLayout) root.dataset.deviceForm = "tablet";
     root.dataset.tabletWindowed = String(state.windowed);
     root.dataset.tabletOrientation =
       (state.portrait ?? window.innerWidth <= 760) ? "portrait" : "landscape";
@@ -150,10 +203,11 @@ export function TabletControls({
     root.dataset.tabletTools = toolsCollapsed ? "collapsed" : "expanded";
     root.dataset.tabletFocus = String(focused);
     root.dataset.tabletKeyboard = String(
-      window.innerHeight -
-        (state.contentHeightPx + state.topInsetPx + state.bottomInsetPx) /
-          (window.devicePixelRatio || 1) >
-        80,
+      state.keyboardVisible ??
+        window.innerHeight -
+          (state.contentHeightPx + state.topInsetPx + state.bottomInsetPx) /
+            (window.devicePixelRatio || 1) >
+          80,
     );
     const ratio = window.devicePixelRatio || 1;
     if (state.contentHeightPx > 0)
@@ -167,10 +221,11 @@ export function TabletControls({
       ),
     ];
     for (const target of targets)
-      target.inert = target.matches(".tool-bar") ? toolsCollapsed : focused;
+      target.inert = tabletLayout && (target.matches(".tool-bar") ? toolsCollapsed : focused);
     return () => {
       for (const target of targets) target.inert = false;
       delete root.dataset.deviceForm;
+      delete root.dataset.touchOptimized;
       delete root.dataset.tabletWindowed;
       delete root.dataset.tabletOrientation;
       delete root.dataset.tabletNav;
@@ -181,13 +236,23 @@ export function TabletControls({
       root.style.removeProperty("--harmony-content-inset-bottom");
       root.style.removeProperty("--harmony-content-height");
     };
-  }, [state, compact, navOverride, toolsCollapsed, focused, editorMode, toolbarAvailable]);
+  }, [
+    state,
+    desktop,
+    tabletLayout,
+    compact,
+    navOverride,
+    toolsCollapsed,
+    focused,
+    editorMode,
+    toolbarAvailable,
+  ]);
 
-  if (!state?.available) return null;
+  if (!state || !tabletLayout) return null;
   return (
     <fieldset
       className="tablet-controls"
-      aria-label="平板显示控制"
+      aria-label={desktop ? "简约界面显示控制" : "平板显示控制"}
       onPointerDown={(event) => {
         if (event.button === 0) event.preventDefault();
       }}
@@ -214,7 +279,7 @@ export function TabletControls({
           <PanelTop size={20} aria-hidden="true" />
         </button>
       )}
-      {(editorMode || state.focusMode) && (
+      {!desktop && (editorMode || state.focusMode) && (
         <button
           type="button"
           disabled={busy || (state.windowed && !focused)}

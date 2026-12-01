@@ -14,6 +14,7 @@
   const maxSourceBytes = 20 * 1024 * 1024;
   let context = null;
   let ready = false;
+  let configured = false;
   let documentLoaded = false;
   let activating = null;
   let deferredMode = null;
@@ -51,7 +52,7 @@
   const validCommand = (message) => {
     if (!validEnvelope(message) || typeof message.type !== "string") return false;
     if (message.type === "motion-preference") return exact(message, ["sessionId", "projectId", "projectRevision", "requestId", "type", "reducedMotion"]) && typeof message.reducedMotion === "boolean";
-    if (message.type === "configure") return exact(message, ["sessionId", "projectId", "projectRevision", "requestId", "type", "locale", "policy"]) && ["zh_CN", "en"].includes(message.locale) && message.policy && exact(message.policy, ["cloud", "templates", "help", "updates", "plugins", "grid", "shadow"]) && Object.values(message.policy).every((value) => value === false);
+    if (message.type === "configure") return exact(message, ["sessionId", "projectId", "projectRevision", "requestId", "type", "locale", "policy", ...(message.deviceForm === undefined ? [] : ["deviceForm"]), ...(message.touchOptimized === undefined ? [] : ["touchOptimized"])]) && (message.touchOptimized === undefined || typeof message.touchOptimized === "boolean") && (message.deviceForm === undefined || ["tablet","desktop"].includes(message.deviceForm)) && ["zh_CN", "en"].includes(message.locale) && message.policy && exact(message.policy, ["cloud", "templates", "help", "updates", "plugins", "grid", "shadow"]) && Object.values(message.policy).every((value) => value === false);
     if (message.type === "load") return exact(message, ["sessionId", "projectId", "projectRevision", "requestId", "type", "source"]) && typeof message.source === "string" && bytes(message.source) <= maxSourceBytes;
     if (message.type === "activate-session") return exact(message, ["sessionId", "projectId", "projectRevision", "requestId", "type", "source"]) && typeof message.source === "string" && bytes(message.source) <= maxSourceBytes;
     if (message.type === "request-save") return exact(message, ["sessionId", "projectId", "projectRevision", "requestId", "type", ...(message.finishEditing === undefined ? [] : ["finishEditing"]), ...(message.preserveEditing === undefined ? [] : ["preserveEditing"])]) && (message.finishEditing === undefined || typeof message.finishEditing === "boolean") && (message.preserveEditing === undefined || typeof message.preserveEditing === "boolean");
@@ -72,6 +73,11 @@
     if (!ready) { pendingRaw.push(message); return; }
     editor.contentWindow?.postMessage(JSON.stringify(message), editorOrigin);
   };
+  const applyDeviceProfile = (message) => raw({
+    action: "patent-set-device-form",
+    deviceForm: message.deviceForm === "tablet" ? "tablet" : "desktop",
+    touchOptimized: message.touchOptimized === true,
+  });
   const pumpExport = () => {
     if (!ready || activeExport || exportQueue.length === 0) return;
     activeExport = exportQueue.shift();
@@ -98,6 +104,11 @@
       }
       if (!validCommand(message) || bytes(message) > maxMessageBytes) return;
       parentOrigin ||= event.origin;
+      // Density is shared by parked sessions. Do not reconfigure the editor or change its active session.
+      if (configured && message.type === "configure") {
+        applyDeviceProfile(message);
+        return;
+      }
       if (!sameContext(message) && (message.type !== "activate-session" || activeExport || exportQueue.length)) { window.parent.postMessage({ sessionId: message.sessionId, projectId: message.projectId, projectRevision: message.projectRevision, requestId: message.requestId, type: "error", code: "CONTEXT_MISMATCH", message: "流程图会话已失效。" }, parentOrigin); return; }
       context = { sessionId: message.sessionId, projectId: message.projectId, projectRevision: message.projectRevision, requestId: message.requestId };
       if (message.type === "activate-session") {
@@ -108,6 +119,8 @@
       } else if (message.type === "motion-preference") {
         reducedMotion = message.reducedMotion; applyMotionPreference();
       } else if (message.type === "configure") {
+        configured = true;
+        applyDeviceProfile(message);
         raw({ action: "configure", config: { grid: false, plugins: [], templates: [], help: false, updates: false, cloud: false } });
       } else if (message.type === "load" && typeof message.source === "string" && bytes(message.source) <= maxSourceBytes) {
         documentLoaded = false;

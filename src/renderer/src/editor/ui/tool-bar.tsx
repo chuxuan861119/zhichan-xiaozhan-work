@@ -19,6 +19,7 @@ import {
   ListChecks,
   ListOrdered,
   MoreHorizontal,
+  PaintRoller,
   Printer,
   Redo2,
   Save,
@@ -361,6 +362,11 @@ export function ToolBar({
   // 文字工具是否占位显示：正常文本书册显示可用，附图类文档显示为置灰。
   const textToolsVisible = showTextEditingTools || textEditingToolsDisabled;
   const textToolsLocked = textEditingToolsDisabled || !editorAvailable;
+  const painterUnavailable =
+    textToolsLocked || !(formatState.canUseFormatPainter || formatState.formatPainterMode);
+  const painterHint = formatState.formatPainterMode
+    ? "选中目标文字应用格式，按 Esc 退出"
+    : "先选中来源文字。单击刷一次，双击或按住 Shift 点击可连续刷";
   const listsLocked =
     textToolsLocked || !capabilities.lists || formatState.listToolsAvailable === false;
   const listsUnavailableReason = textToolsLocked
@@ -735,6 +741,23 @@ export function ToolBar({
         hidden={!textToolsVisible}
       />
       <div className="tool-group optional-tools" hidden={!textToolsVisible}>
+        <button
+          type="button"
+          className={`tool-button${formatState.formatPainterMode ? " is-active" : ""}`}
+          aria-label="格式刷"
+          aria-pressed={Boolean(formatState.formatPainterMode)}
+          aria-disabled={painterUnavailable}
+          data-format-painter-control
+          title={painterHint}
+          onClick={(event) => {
+            if (!painterUnavailable)
+              onCommand(
+                event.detail >= 2 || event.shiftKey ? "format-painter-repeat" : "format-painter",
+              );
+          }}
+        >
+          <PaintRoller size={18} />
+        </button>
         <NumberBracketButton
           add
           enabled={!textToolsLocked && !!formatState.hasBracketTextSelection}
@@ -951,6 +974,20 @@ export function ToolBar({
                 label === "段落对齐" ? ["左对齐", "居中", "右对齐", "两端对齐"] : [label],
               )}
             >
+              <button
+                type="button"
+                role="menuitem"
+                aria-label="格式刷"
+                aria-disabled={painterUnavailable}
+                data-format-painter-control
+                title={painterHint}
+                onClick={(event) => {
+                  if (!painterUnavailable)
+                    runOverflowCommand(event.shiftKey ? "format-painter-repeat" : "format-painter");
+                }}
+              >
+                <PaintRoller size={17} /> 格式刷
+              </button>
               <NumberBracketButton
                 aria-label="数字加括号"
                 add

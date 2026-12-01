@@ -25,6 +25,7 @@ import {
   BackupConfigureRequestSchema,
   BackupConfigureResultSchema,
   BackupEntryListResultSchema,
+  BackupEntryResultSchema,
   BackupOperationStatusResultSchema,
   BackupRestoreResultResultSchema,
   BackupRunResultResultSchema,
@@ -446,6 +447,17 @@ const api: PatentApi = {
         VoidResultSchema,
         version,
       ),
+    download: (version) =>
+      invokeWithInput(IPC_CHANNELS.updatesDownload, StableVersionSchema, VoidResultSchema, version),
+    cancelDownload: (version) =>
+      invokeWithInput(
+        IPC_CHANNELS.updatesCancelDownload,
+        StableVersionSchema,
+        VoidResultSchema,
+        version,
+      ),
+    install: (version) =>
+      invokeWithInput(IPC_CHANNELS.updatesInstall, StableVersionSchema, VoidResultSchema, version),
     onChanged: (listener) => {
       updateListeners.add(listener);
       return () => {
@@ -1689,6 +1701,14 @@ const api: PatentApi = {
         settings,
       ),
     list: () => invokeWithoutInput(IPC_CHANNELS.backupList, BackupEntryListResultSchema),
+    overview: () => invokeWithoutInput(IPC_CHANNELS.backupOverview, BackupEntryListResultSchema),
+    inspectEntry: (fileName) =>
+      invokeWithInput(
+        IPC_CHANNELS.backupInspectEntry,
+        z.string().min(1).max(255),
+        BackupEntryResultSchema,
+        fileName,
+      ),
     restore: (fileName) =>
       invokeWithInput(
         IPC_CHANNELS.backupRestore,
@@ -1733,13 +1753,18 @@ const api: PatentApi = {
         VoidResultSchema,
         settings,
       ),
-    list: (documentType, documentId) => {
-      const input: Record<string, string> = {};
+    list: (documentType, documentId, overview) => {
+      const input: Record<string, string | boolean> = {};
       if (documentType) input.documentType = documentType;
       if (documentId) input.documentId = documentId;
+      if (overview) input.overview = true;
       return invokeWithInput(
         IPC_CHANNELS.snapshotList,
-        z.object({ documentType: z.string().optional(), documentId: z.string().optional() }),
+        z.object({
+          documentType: z.string().optional(),
+          documentId: z.string().optional(),
+          overview: z.boolean().optional(),
+        }),
         SnapshotEntryListResultSchema,
         Object.keys(input).length > 0 ? input : {},
       );

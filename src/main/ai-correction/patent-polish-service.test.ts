@@ -432,6 +432,147 @@ function conversationFixture(
 }
 
 describe("patent polish conversation state machine", () => {
+  test("saves the user turn before calling AI without using synchronous history writes", async () => {
+    const { mkdtempSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const { TextPolishHistoryStore } = await import("./text-polish-history-store.js");
+    const store = new TextPolishHistoryStore(mkdtempSync(join(tmpdir(), "polish-async-write-")));
+    const { service, provider, startRequest } = conversationFixture(store);
+    const syncSave = vi.spyOn(store, "save");
+    provider.converseTextPolish.mockImplementationOnce(async () => {
+      const id = store.active(startRequest.patentId);
+      expect(id).toBeTruthy();
+      expect(store.snapshot(startRequest.patentId, id ?? "")?.messages).toEqual([
+        expect.objectContaining({ role: "user", text: startRequest.instruction }),
+      ]);
+      return { kind: "answer", message: "完成" };
+    });
+    const started = await service.startConversation("owner", startRequest);
+    await vi.waitFor(() =>
+      expect(store.snapshot(startRequest.patentId, started.conversationId)?.messages).toHaveLength(
+        2,
+      ),
+    );
+    expect(syncSave).not.toHaveBeenCalled();
+    const scan = vi.spyOn(store, "list");
+    await service.workspace("owner", {
+      patentId: startRequest.patentId,
+      sessionId: startRequest.sessionId,
+      conversationId: started.conversationId,
+      action: "open",
+      includeHistory: false,
+    });
+    expect(scan).not.toHaveBeenCalled();
+  });
+  test("closing waits for a completed reply to reach disk before publishing it", async () => {
+    const { mkdtempSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const { TextPolishHistoryStore } = await import("./text-polish-history-store.js");
+    const root = mkdtempSync(join(tmpdir(), "polish-close-pending-write-"));
+    const store = new TextPolishHistoryStore(root);
+    const { service, startRequest, events } = conversationFixture(store);
+    let releaseWrite!: () => void;
+    const held = new Promise<void>((resolve) => {
+      releaseWrite = resolve;
+    });
+    let writeStarted = false;
+    const save = store.saveAsync.bind(store);
+    vi.spyOn(store, "saveAsync").mockImplementation(async (snapshot) => {
+      if (snapshot.messages.some((message) => message.role === "assistant")) {
+        writeStarted = true;
+        await held;
+      }
+      await save(snapshot);
+    });
+    const started = await service.startConversation("owner", startRequest);
+    await vi.waitFor(() => expect(writeStarted).toBe(true));
+    const close = service.releaseSession(startRequest.sessionId);
+    try {
+      expect(
+        events.some(
+          (event) => (event.message as { role?: string } | undefined)?.role === "assistant",
+        ),
+      ).toBe(false);
+      expect(store.snapshot(startRequest.patentId, started.conversationId)?.messages).toHaveLength(
+        1,
+      );
+    } finally {
+      releaseWrite();
+      await close;
+    }
+    expect(
+      new TextPolishHistoryStore(root).snapshot(startRequest.patentId, started.conversationId)
+        ?.messages,
+    ).toHaveLength(2);
+  });
+  test("closing while the first question saves never starts a background model request", async () => {
+    const { mkdtempSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const { TextPolishHistoryStore } = await import("./text-polish-history-store.js");
+    const store = new TextPolishHistoryStore(
+      mkdtempSync(join(tmpdir(), "polish-close-pending-start-")),
+    );
+    const { service, startRequest, provider } = conversationFixture(store);
+    let releaseWrite!: () => void;
+    const held = new Promise<void>((resolve) => {
+      releaseWrite = resolve;
+    });
+    const save = store.saveAsync.bind(store);
+    const write = vi.spyOn(store, "saveAsync").mockImplementationOnce(async (snapshot) => {
+      await held;
+      await save(snapshot);
+    });
+    const start = service.startConversation("owner", startRequest);
+    await vi.waitFor(() => expect(write).toHaveBeenCalledTimes(1));
+    const close = service.releaseSession(startRequest.sessionId);
+    releaseWrite();
+    const [started] = await Promise.all([start, close]);
+    expect(provider.converseTextPolish).not.toHaveBeenCalled();
+    const restored = store.snapshot(startRequest.patentId, started.conversationId);
+    expect(restored?.messages).toHaveLength(1);
+    expect(restored?.lastTurnOutcome?.status).toBe("cancelled");
+  });
+  test("stopping a preparing turn while its write is pending prevents the AI request", async () => {
+    const { mkdtempSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const { TextPolishHistoryStore } = await import("./text-polish-history-store.js");
+    const store = new TextPolishHistoryStore(mkdtempSync(join(tmpdir(), "polish-stop-pending-")));
+    const { service, startRequest, provider } = conversationFixture(store);
+    let submitted!: Parameters<typeof store.saveAsync>[0];
+    let unblock!: () => void;
+    const held = new Promise<void>((resolve) => {
+      unblock = resolve;
+    });
+    const save = store.saveAsync.bind(store);
+    vi.spyOn(store, "saveAsync").mockImplementationOnce(async (snapshot) => {
+      submitted = snapshot;
+      await held;
+      await save(snapshot);
+    });
+    const start = service.startConversation("owner", startRequest);
+    await vi.waitFor(() => expect(submitted?.activeTurn).toBeTruthy());
+    try {
+      expect(
+        service.cancelConversation("owner", {
+          identity: submitted,
+          turnId: submitted.activeTurn?.turnId ?? "",
+        }),
+      ).toBe(true);
+    } finally {
+      unblock();
+      await start;
+    }
+    await vi.waitFor(async () =>
+      expect((await service.snapshotConversation("owner", submitted)).lastTurnOutcome?.status).toBe(
+        "cancelled",
+      ),
+    );
+    expect(provider.converseTextPolish).not.toHaveBeenCalled();
+  });
   test("sends and retries independent reference material without merging it into instructions", async () => {
     const { service, provider, startRequest } = conversationFixture();
     const first = await service.startConversation("owner", startRequest);
@@ -1019,7 +1160,9 @@ describe("patent polish conversation state machine", () => {
         },
       ],
     }));
+    const clock = vi.spyOn(performance, "now").mockReturnValue(0);
     provider.converseTextPolish.mockImplementationOnce(async () => {
+      clock.mockReturnValue(45_000);
       settings.profiles = settings.profiles.map((profile) => ({
         ...profile,
         baseUrl: "https://new-provider.example/v1",
@@ -1040,6 +1183,8 @@ describe("patent polish conversation state machine", () => {
     );
     expect(provider.converseTextPolish).toHaveBeenCalledTimes(3);
     expect(provider.summarizeTextPolishConversation).toHaveBeenCalled();
+    clock.mockRestore();
+    expect(provider.converseTextPolish.mock.calls[2]?.[0].timeoutMs).toBe(555_000);
     for (const [request] of [
       ...provider.converseTextPolish.mock.calls,
       ...provider.summarizeTextPolishConversation.mock.calls,
@@ -1454,7 +1599,7 @@ describe("patent polish conversation state machine", () => {
     const { TextPolishHistoryStore } = await import("./text-polish-history-store.js");
     const store = new TextPolishHistoryStore(mkdtempSync(join(tmpdir(), "polish-save-failure-")));
     const { service, startRequest } = conversationFixture(store);
-    vi.spyOn(store, "save").mockImplementationOnce(() => {
+    vi.spyOn(store, "saveAsync").mockImplementationOnce(async () => {
       throw new Error("磁盘已满");
     });
     await expect(service.startConversation("owner", startRequest)).rejects.toThrow("磁盘已满");
@@ -1486,7 +1631,7 @@ describe("patent polish conversation state machine", () => {
       kind: "retry" as const,
       turnId: started.turnId,
     };
-    vi.spyOn(store, "save").mockImplementationOnce(() => {
+    vi.spyOn(store, "saveAsync").mockImplementationOnce(async () => {
       throw new Error("磁盘已满");
     });
     await expect(service.sendConversation("owner", request)).rejects.toThrow("磁盘已满");
@@ -1620,11 +1765,11 @@ describe("patent polish conversation state machine", () => {
     const { join } = await import("node:path");
     const { TextPolishHistoryStore } = await import("./text-polish-history-store.js");
     const store = new TextPolishHistoryStore(mkdtempSync(join(tmpdir(), "polish-reply-failure-")));
-    const save = store.save.bind(store);
-    vi.spyOn(store, "save").mockImplementation((snapshot) => {
+    const save = store.saveAsync.bind(store);
+    vi.spyOn(store, "saveAsync").mockImplementation(async (snapshot) => {
       if (snapshot.messages.some((message) => message.role === "assistant"))
         throw new Error("磁盘已满");
-      save(snapshot);
+      await save(snapshot);
     });
     const { service, startRequest, events } = conversationFixture(store);
     await service.startConversation("owner", startRequest);

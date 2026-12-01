@@ -20,10 +20,12 @@ import { SpatialPresence } from "../shared/spatial-presence";
 import { SpatialView } from "../shared/spatial-view";
 import { StandardDialog } from "../shared/standard-dialog";
 import { useModalDialog } from "../shared/use-modal-dialog";
+import { useOptimizedTouch } from "../shared/use-tablet-portrait";
 import { useSettingsDraft } from "./settings-drafts";
 
 type DataSafetyDialogProps = {
   open: boolean;
+  active?: boolean;
   onClose: () => void;
   embedded?: boolean;
   section?: "backup" | "snapshot";
@@ -31,10 +33,12 @@ type DataSafetyDialogProps = {
 
 export function DataSafetyDialog({
   open,
+  active = true,
   onClose,
   embedded = false,
   section = "backup",
 }: DataSafetyDialogProps) {
+  const harmonyFilePicker = useOptimizedTouch();
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const [backupSettings, setBackupSettings] = useState<BackupSettings>(DEFAULT_BACKUP_SETTINGS);
@@ -167,10 +171,19 @@ export function DataSafetyDialog({
   }, [savedBackup, section]);
 
   useEffect(() => {
-    if (!open || section !== "backup") return;
-    const timerId = setInterval(() => void refreshBackupStatus(), 2_000);
-    return () => clearInterval(timerId);
-  }, [open, refreshBackupStatus, section]);
+    if (!open || !active || section !== "backup") return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const refresh = async () => {
+      if (document.visibilityState !== "hidden") await refreshBackupStatus();
+      if (!cancelled) timer = setTimeout(refresh, 2_000);
+    };
+    timer = setTimeout(refresh, 2_000);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [open, active, refreshBackupStatus, section]);
 
   async function saveBackupSettings() {
     if (!settingsLoaded || backupSaving) return false;
@@ -456,6 +469,12 @@ export function DataSafetyDialog({
                         </button>
                       </span>
                     </label>
+                    {harmonyFilePicker ? (
+                      <p className="data-safety-dialog__note">
+                        请进入可授权的子目录，新建并选择专用备份文件夹。设备根目录不能授权。
+                        备份保存在所选文件夹，软件内部快照保存在专利库。保存设置时会检查目录是否可写，失败原因会显示在此页面。
+                      </p>
+                    ) : null}
                     <label className="data-safety-dialog__field" style={fieldStyle}>
                       <span style={fieldLabelStyle}>备份间隔</span>
                       <select

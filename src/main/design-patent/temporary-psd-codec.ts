@@ -123,7 +123,6 @@ export async function decodeTemporaryPsd(bytes: Uint8Array): Promise<TemporaryLa
   for (const [index, source] of sourceLayers.entries()) {
     if (
       source.children ||
-      source.mask ||
       source.realMask ||
       source.text ||
       source.effects ||
@@ -178,6 +177,25 @@ export async function decodeTemporaryPsd(bytes: Uint8Array): Promise<TemporaryLa
       hostLocks: locks,
     };
     const layer: TemporaryLayerProject["metadata"]["layers"][number] = { id, properties };
+    const mask = source.mask;
+    if (mask) {
+      const x = mask.left ?? 0,
+        y = mask.top ?? 0,
+        width = (mask.right ?? 0) - x,
+        height = (mask.bottom ?? 0) - y,
+        outside = mask.defaultColor ?? 0;
+      if (outside !== 0 && outside !== 255) throw new Error("PSD蒙版底色无效。");
+      pixelData(mask.imageData, width, height);
+      layer.mask = {
+        x,
+        y,
+        width,
+        height,
+        outside,
+        enabled: !mask.disabled,
+        linked: !!mask.positionRelativeToLayer,
+      };
+    }
     if (image && w && h && (x < 0 || y < 0 || x + w > profile.width || y + h > profile.height)) {
       layer.backing = { x, y, width: w, height: h };
       project.backings.push({ id, bytes: Uint8Array.from(await asPng(image)) });
@@ -192,6 +210,7 @@ export async function decodeTemporaryPsd(bytes: Uint8Array): Promise<TemporaryLa
       left: 0,
       top: 0,
       imageData: { width: profile.width, height: profile.height, data: full },
+      ...(mask ? { mask } : {}),
     });
   }
   project.psd = Uint8Array.from(
@@ -202,7 +221,12 @@ export async function decodeTemporaryPsd(bytes: Uint8Array): Promise<TemporaryLa
       children: canonical,
     }),
   );
-  validateEditorPsdLayout(project.psd, project.metadata.size, canonical.length);
+  validateEditorPsdLayout(
+    project.psd,
+    project.metadata.size,
+    canonical.length,
+    project.metadata.layers.map((layer) => layer.mask),
+  );
   return TemporaryLayerProjectSchema.parse({
     ...project,
     composite: Uint8Array.from(await asPng(composite)),

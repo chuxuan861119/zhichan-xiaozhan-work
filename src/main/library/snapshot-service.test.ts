@@ -73,6 +73,28 @@ test("background preparation waits for stable data and cached validation still c
   );
   expect(database.changeToken()).toBe(token);
   expect(worker).toHaveBeenCalledOnce();
+  let started!: () => void;
+  let release!: () => void;
+  const entered = new Promise<void>((resolve) => {
+    started = resolve;
+  });
+  const blocked = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  validateAsset.mockImplementationOnce(async () => {
+    started();
+    await blocked;
+  });
+  const controller = new AbortController();
+  const pruning = snapshots.prunePatent(opened.patentId, controller.signal);
+  await entered;
+  controller.abort();
+  try {
+    await expect(pruning).rejects.toMatchObject({ name: "AbortError" });
+    expect(database.changeToken()).toBe(token);
+  } finally {
+    release();
+  }
 });
 
 test("prepares a closing snapshot without changing history and reuses its payload", async () => {
@@ -97,6 +119,29 @@ test("prepares a closing snapshot without changing history and reuses its payloa
   expect((await snapshots.open(opened.patentId)).patent).toEqual(
     service.loadSavedPatent(opened.patentId),
   );
+});
+
+test("closing one patent does not invalidate another patent's unchanged prepared payload", async () => {
+  const { service, database } = await openFixture();
+  const worker = vi.fn(SnapshotService.createSnapshotPayload);
+  const snapshots = new SnapshotService({
+    database,
+    worker,
+    readAssetPreview: async () => new Uint8Array(),
+  });
+  const cases: OpenedPatent[] = [];
+  for (const name of ["第一项", "第二项"]) {
+    const opened = await service.create({
+      name,
+      patentType: "invention",
+      templates: DEFAULT_PATENT_TEMPLATE_SETTINGS,
+    });
+    cases.push(await editBook(service, opened, "claims", name));
+  }
+  for (const item of cases) await snapshots.prepareClose(item.patentId);
+  expect(worker).toHaveBeenCalledTimes(2);
+  for (const item of cases) await snapshots.create(item.patentId, "application-close");
+  expect(worker).toHaveBeenCalledTimes(2);
 });
 
 test("never commits a prepared payload after another edit and invalidates verified snapshots after database changes", async () => {
@@ -1110,6 +1155,7 @@ test("prunes edit logs through an actual readable retained recovery anchor", asy
     opened = await editBook(service, opened, "claims", `第${revision}版权利要求`);
     await snapshots.create(opened.patentId, "manual-create");
   }
+  await snapshots.prunePatent(opened.patentId);
 
   expect(
     database.read((raw) =>

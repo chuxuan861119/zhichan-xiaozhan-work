@@ -1,5 +1,5 @@
 import { DEFAULT_SNAPSHOT_SETTINGS, type SnapshotSettings } from "../../shared/snapshot/model.js";
-import type { SnapshotService } from "./snapshot-service.js";
+import { type SnapshotService, untilSnapshotAbort } from "./snapshot-service.js";
 
 const MAINTENANCE_INTERVAL_MS = 24 * 60 * 60 * 1_000;
 
@@ -10,6 +10,7 @@ export type SnapshotTimerOptions = {
     Partial<Pick<SnapshotService, "prepareClose">>;
   listOpenPatentIds: () => readonly string[];
   readSettings: () => Promise<{ snapshot: SnapshotSettings }>;
+  startupMaintenanceDelayMs?: number;
 };
 
 export class SnapshotTimer {
@@ -20,6 +21,9 @@ export class SnapshotTimer {
   #automaticTimer: TimerHandle | undefined;
   #maintenanceTimer: TimerHandle | undefined;
   #prepareTimer: TimerHandle | undefined;
+  #startupMaintenanceTimer: TimerHandle | undefined;
+  #optionalWork = new AbortController();
+  readonly #startupMaintenanceDelayMs: number;
   #runsInFlight = new Set<Promise<void>>();
   #stopped = true;
   #suspended = false;
@@ -38,6 +42,7 @@ export class SnapshotTimer {
     this.#snapshots = options.snapshots;
     this.#listOpenPatentIds = options.listOpenPatentIds;
     this.#readSettings = options.readSettings;
+    this.#startupMaintenanceDelayMs = options.startupMaintenanceDelayMs ?? 0;
   }
 
   start(): void {
@@ -51,9 +56,15 @@ export class SnapshotTimer {
   #startScheduling(): void {
     if (!this.#stopped) return;
     this.#stopped = false;
+    this.#optionalWork = new AbortController();
     this.#schedulePreparation();
     this.#scheduleMaintenanceClock();
-    this.#trackRun(this.#runMaintenance());
+    if (this.#startupMaintenanceDelayMs > 0) {
+      this.#startupMaintenanceTimer = setTimeout(() => {
+        this.#startupMaintenanceTimer = undefined;
+        if (!this.#stopped) this.#trackRun(this.#runMaintenance());
+      }, this.#startupMaintenanceDelayMs);
+    } else this.#trackRun(this.#runMaintenance());
     void this.#restartAutomaticClock();
   }
 
@@ -65,6 +76,9 @@ export class SnapshotTimer {
   #stopScheduling(): void {
     if (this.#stopped) return;
     this.#stopped = true;
+    this.#optionalWork.abort();
+    if (this.#startupMaintenanceTimer !== undefined) clearTimeout(this.#startupMaintenanceTimer);
+    this.#startupMaintenanceTimer = undefined;
     ++this.#automaticGeneration;
     this.#cancelAutomaticTimer();
     if (this.#prepareTimer !== undefined) clearTimeout(this.#prepareTimer);
@@ -84,12 +98,17 @@ export class SnapshotTimer {
     if (this.#stopped || !this.#snapshots.prepareClose) return;
     this.#prepareTimer = setTimeout(() => {
       this.#prepareTimer = undefined;
+      const signal = this.#optionalWork.signal;
       const run = (async () => {
         for (const patentId of this.#uniqueOpenPatentIds()) {
           if (this.#stopped) break;
           // Optional work cannot block normal saving; create() retries from live data.
           try {
-            await this.#snapshots.prepareClose?.(patentId);
+            const prepare = this.#snapshots.prepareClose;
+            if (prepare)
+              await untilSnapshotAbort(signal, () =>
+                prepare.call(this.#snapshots, patentId, true, signal),
+              );
           } catch {
             /* retry next idle pass */
           }
@@ -211,11 +230,14 @@ export class SnapshotTimer {
   async #runMaintenance(): Promise<void> {
     if (this.#maintenanceInFlight) return;
     this.#maintenanceInFlight = true;
+    const signal = this.#optionalWork.signal;
     try {
-      await this.#automaticWorkInFlight;
-      const result = await this.#snapshots.pruneAll();
+      await untilSnapshotAbort(signal, async () => this.#automaticWorkInFlight);
+      signal.throwIfAborted();
+      const result = await this.#snapshots.pruneAll(signal);
       this.#maintenanceError = result.cleanupError;
     } catch (error) {
+      if (signal.aborted) return;
       this.#maintenanceError = errorMessage(error, "快照维护失败");
     } finally {
       this.#maintenanceInFlight = false;
@@ -237,6 +259,7 @@ export class SnapshotTimer {
   async #createAutomaticSnapshots(): Promise<void> {
     this.#automaticError = null;
     for (const patentId of this.#uniqueOpenPatentIds()) {
+      if (this.#stopped) break;
       try {
         await this.#snapshots.create(patentId, "automatic");
       } catch (error) {

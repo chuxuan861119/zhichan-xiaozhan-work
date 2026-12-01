@@ -39,6 +39,9 @@ import { showAppAlert } from "../../shared/app-dialog";
 import { FeedbackDialog } from "../../shared/feedback-dialog";
 import { isVisibleControl } from "../../shared/focusable-elements";
 import { SpatialPresence } from "../../shared/spatial-presence";
+import { isTabletLayout } from "../../shared/tablet-input";
+import { useTabletMenuViewport } from "../../shared/use-tablet-menu-viewport";
+import { useTabletPortrait } from "../../shared/use-tablet-portrait";
 import { UserGuideDialog } from "../../shared/user-guide-dialog";
 import { openSoftwareUpdates } from "../../updates/use-software-updates";
 import type { EditorCommand } from "../commands";
@@ -169,7 +172,7 @@ function MenuSubmenuTrigger({
   label: string;
   expanded: boolean;
   onClick(): void;
-  onPointerEnter(): void;
+  onPointerEnter(event: ReactPointerEvent<HTMLButtonElement>): void;
   onPointerLeave(): void;
 }) {
   return (
@@ -360,6 +363,7 @@ export function MenuBar({
   const importDrawingImagesShortcut = useConfiguredShortcut("import-drawing-images");
   const dependentClaimShortcut = useConfiguredShortcut("insert-dependent-claim");
   const [aboutOpen, setAboutOpen] = useState(false);
+  const tabletPortrait = useTabletPortrait();
   const [legalDocument, setLegalDocument] = useState<LegalDocument | null>(null);
   const [legislationOpen, setLegislationOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
@@ -369,6 +373,11 @@ export function MenuBar({
   const websiteMenuRef = useRef<HTMLDivElement>(null);
   const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
   const [openFormatSubmenu, setFormatSubmenu] = useState<FormatSubmenu>(null);
+  useTabletMenuViewport(
+    menuBarRef,
+    websiteMenuRef,
+    openMenu ? `${openMenu}:${openFormatSubmenu ?? ""}` : "",
+  );
   const submenuHoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const cancelSubmenuHover = useCallback(() => {
     if (submenuHoverTimer.current !== null) clearTimeout(submenuHoverTimer.current);
@@ -381,8 +390,10 @@ export function MenuBar({
     },
     [cancelSubmenuHover],
   );
-  const hoverSubmenu = (submenu: FormatSubmenu) => {
+  const hoverSubmenu = (submenu: FormatSubmenu, event: ReactPointerEvent<HTMLElement>) => {
     cancelSubmenuHover();
+    // Touch/pen leave also fires after scrolling or lifting a finger; only a mouse hovers.
+    if (event.pointerType && event.pointerType !== "mouse") return;
     if (submenu !== null && (!openFormatSubmenu || submenu === openFormatSubmenu)) {
       setOpenFormatSubmenu(submenu);
       return;
@@ -561,8 +572,46 @@ export function MenuBar({
   const nativeEdit = (command: "cut" | "copy" | "paste" | "selectAll") =>
     run(() => document.execCommand(command));
 
-  const renderWebsitesMenu = (menu: ReactNode) =>
-    libraryMode ? createPortal(menu, document.body) : menu;
+  // Keep the portal outside retained parent content so dismissal makes it inert immediately.
+  const websitesMenu = (
+    <SpatialPresence>
+      {openMenu === "help" && openFormatSubmenu === "websites" ? (
+        <div
+          ref={websiteMenuRef}
+          className={`file-menu format-submenu official-websites-menu${libraryMode ? " library-official-websites-menu" : ""}`}
+          style={
+            libraryMode
+              ? ({
+                  "--library-websites-left": `${Math.min(menuBarRef.current?.querySelector(".help-menu")?.getBoundingClientRect().right ?? 294, window.innerWidth - 296) + 10}px`,
+                } as CSSProperties)
+              : undefined
+          }
+          onPointerEnter={cancelSubmenuHover}
+          onPointerLeave={(event) => hoverSubmenu(null, event)}
+          role="menu"
+          aria-label="常用官方网站"
+        >
+          {["国内业务", "检索与资料", "行业与国际"].map((group, index) => (
+            <fieldset key={group} aria-label={group}>
+              {index > 0 ? <MenuSeparator /> : null}
+              <MenuLabel>{group}</MenuLabel>
+              {OFFICIAL_WEBSITES.filter((site) => site.group === group).map((site) => (
+                <MenuItem
+                  key={site.id}
+                  label={site.label}
+                  onClick={() =>
+                    run(() => {
+                      void openWebsite(site.id);
+                    })
+                  }
+                />
+              ))}
+            </fieldset>
+          ))}
+        </div>
+      ) : null}
+    </SpatialPresence>
+  );
   const helpDialogs = (
     <>
       <LegalPolicyDialog document={legalDocument} onClose={() => setLegalDocument(null)} />
@@ -611,6 +660,7 @@ export function MenuBar({
       className={libraryMode ? "menu-bar library-application-menu" : "menu-bar"}
       aria-label={libraryMode ? "专利库辅助功能" : "主菜单"}
       onPointerDown={preserveEditorFocus}
+      onPointerDownCapture={cancelSubmenuHover}
     >
       {!libraryMode && !tutorialMode ? (
         <>
@@ -858,18 +908,18 @@ export function MenuBar({
                     className="file-menu format-menu"
                     role="menu"
                     aria-label="格式"
-                    onPointerLeave={() => hoverSubmenu(null)}
+                    onPointerLeave={(event) => hoverSubmenu(null, event)}
                   >
                     <div
                       className="format-menu__branch"
                       data-expanded={openFormatSubmenu === "text"}
-                      onPointerLeave={() => hoverSubmenu(null)}
+                      onPointerLeave={(event) => hoverSubmenu(null, event)}
                     >
                       <MenuSubmenuTrigger
                         label="文字"
                         expanded={openFormatSubmenu === "text"}
                         onClick={() => setOpenFormatSubmenu("text")}
-                        onPointerEnter={() => hoverSubmenu("text")}
+                        onPointerEnter={(event) => hoverSubmenu("text", event)}
                         onPointerLeave={cancelSubmenuHover}
                       />
 
@@ -959,13 +1009,13 @@ export function MenuBar({
                     <div
                       className="format-menu__branch"
                       data-expanded={openFormatSubmenu === "paragraph"}
-                      onPointerLeave={() => hoverSubmenu(null)}
+                      onPointerLeave={(event) => hoverSubmenu(null, event)}
                     >
                       <MenuSubmenuTrigger
                         label="段落"
                         expanded={openFormatSubmenu === "paragraph"}
                         onClick={() => setOpenFormatSubmenu("paragraph")}
-                        onPointerEnter={() => hoverSubmenu("paragraph")}
+                        onPointerEnter={(event) => hoverSubmenu("paragraph", event)}
                         onPointerLeave={cancelSubmenuHover}
                       />
                       {
@@ -1046,13 +1096,13 @@ export function MenuBar({
                     <div
                       className="format-menu__branch"
                       data-expanded={openFormatSubmenu === "page"}
-                      onPointerLeave={() => hoverSubmenu(null)}
+                      onPointerLeave={(event) => hoverSubmenu(null, event)}
                     >
                       <MenuSubmenuTrigger
                         label="页面"
                         expanded={openFormatSubmenu === "page"}
                         onClick={() => setOpenFormatSubmenu("page")}
-                        onPointerEnter={() => hoverSubmenu("page")}
+                        onPointerEnter={(event) => hoverSubmenu("page", event)}
                         onPointerLeave={cancelSubmenuHover}
                       />
                       {
@@ -1113,76 +1163,85 @@ export function MenuBar({
                       />
                     ))}
                     <MenuSeparator />
-                    <MenuLabel>同屏双显</MenuLabel>
-                    <MenuItem
-                      label={splitViewActive ? "退出同屏双显" : "同屏双显"}
-                      unavailableReason={splitReason}
-                      onClick={() => run(() => onToggleSplitView?.())}
-                    />
-                    {(
-                      [
-                        ["claims-description", "权利要求书／说明书", false],
-                        ["claims-drawings", "权利要求书／说明书附图", true],
-                        ["drawings-description", "说明书附图／说明书", true],
-                      ] as const
-                    ).map(([pair, label, requiresDrawings]) => (
-                      <MenuItem
-                        key={pair}
-                        label={label}
-                        unavailableReason={
-                          splitReason ??
-                          (!onSelectSplitPair
-                            ? "当前页面不支持双显。"
-                            : requiresDrawings &&
-                                !availableBookKinds.includes("description-drawings")
-                              ? "当前专利未启用说明书附图。"
-                              : undefined)
-                        }
-                        onClick={() => run(() => onSelectSplitPair?.(pair))}
-                      />
-                    ))}
-                    <MenuItem
-                      label="自定义双显搭配…"
-                      unavailableReason={
-                        splitReason ??
-                        (!onOpenCustomDualView ? "当前页面不支持自定义双显。" : undefined)
-                      }
-                      onClick={() => run(() => onOpenCustomDualView?.())}
-                    />
-                    {customDualViewPresets?.map((preset, index) => (
-                      <MenuItem
-                        key={customDualViewShortcutId(index)}
-                        label={customDualViewFullLabel(preset)}
-                        unavailableReason={
-                          splitReason ??
-                          (!onSelectCustomDualViewPreset
-                            ? "当前页面不支持自定义双显。"
-                            : !availableBookKinds.includes("description-drawings") &&
-                                (preset.leftBookKind === "description-drawings" ||
-                                  preset.rightBookKind === "description-drawings")
-                              ? "当前专利未启用说明书附图。"
-                              : undefined)
-                        }
-                        onClick={() => run(() => onSelectCustomDualViewPreset?.(index))}
-                      />
-                    ))}
-                    <MenuSeparator />
-                    <MenuItem
-                      label={columnsActive ? "退出双列显示" : "双列显示"}
-                      active={columnsActive}
-                      unavailableReason={
-                        columnsActive && onToggleColumns
-                          ? undefined
-                          : !specialWorkspaceActive &&
-                              onToggleColumns &&
-                              (activeBookKind === "claims" || activeBookKind === "description") &&
-                              !auxiliaryDocumentActive
-                            ? undefined
-                            : "双列显示仅支持权利要求书和说明书。"
-                      }
-                      onClick={() => run(() => onToggleColumns?.())}
-                    />
-                    <MenuSeparator />
+                    {!tabletPortrait && (
+                      <>
+                        <MenuLabel>同屏双显</MenuLabel>
+                        <MenuItem
+                          label={splitViewActive ? "退出同屏双显" : "同屏双显"}
+                          unavailableReason={splitReason}
+                          onClick={() => run(() => onToggleSplitView?.())}
+                        />
+                        {(
+                          [
+                            ["claims-description", "权利要求书／说明书", false],
+                            ["claims-drawings", "权利要求书／说明书附图", true],
+                            ["drawings-description", "说明书附图／说明书", true],
+                          ] as const
+                        ).map(([pair, label, requiresDrawings]) => (
+                          <MenuItem
+                            key={pair}
+                            label={label}
+                            unavailableReason={
+                              splitReason ??
+                              (!onSelectSplitPair
+                                ? "当前页面不支持双显。"
+                                : requiresDrawings &&
+                                    !availableBookKinds.includes("description-drawings")
+                                  ? "当前专利未启用说明书附图。"
+                                  : undefined)
+                            }
+                            onClick={() => run(() => onSelectSplitPair?.(pair))}
+                          />
+                        ))}
+                        <MenuItem
+                          label="自定义双显搭配…"
+                          unavailableReason={
+                            splitReason ??
+                            (!onOpenCustomDualView ? "当前页面不支持自定义双显。" : undefined)
+                          }
+                          onClick={() => run(() => onOpenCustomDualView?.())}
+                        />
+                        {customDualViewPresets?.map((preset, index) => (
+                          <MenuItem
+                            key={customDualViewShortcutId(index)}
+                            label={customDualViewFullLabel(preset)}
+                            unavailableReason={
+                              splitReason ??
+                              (!onSelectCustomDualViewPreset
+                                ? "当前页面不支持自定义双显。"
+                                : !availableBookKinds.includes("description-drawings") &&
+                                    (preset.leftBookKind === "description-drawings" ||
+                                      preset.rightBookKind === "description-drawings")
+                                  ? "当前专利未启用说明书附图。"
+                                  : undefined)
+                            }
+                            onClick={() => run(() => onSelectCustomDualViewPreset?.(index))}
+                          />
+                        ))}
+                        <MenuSeparator />
+                      </>
+                    )}
+                    {!isTabletLayout() && (
+                      <>
+                        <MenuItem
+                          label={columnsActive ? "退出双列显示" : "双列显示"}
+                          active={columnsActive}
+                          unavailableReason={
+                            columnsActive && onToggleColumns
+                              ? undefined
+                              : !specialWorkspaceActive &&
+                                  onToggleColumns &&
+                                  (activeBookKind === "claims" ||
+                                    activeBookKind === "description") &&
+                                  !auxiliaryDocumentActive
+                                ? undefined
+                                : "双列显示仅支持权利要求书和说明书。"
+                          }
+                          onClick={() => run(() => onToggleColumns?.())}
+                        />
+                        <MenuSeparator />
+                      </>
+                    )}
                     <MenuItem label="放大" onClick={() => run(onZoomIn)} />
                     <MenuItem label="缩小" onClick={() => run(onZoomOut)} />
                     <MenuItem label="恢复为 100%" onClick={() => run(onZoomReset)} />
@@ -1296,55 +1355,16 @@ export function MenuBar({
                     />
                     <div
                       className="official-websites-group"
-                      onPointerLeave={() => hoverSubmenu(null)}
+                      onPointerLeave={(event) => hoverSubmenu(null, event)}
                     >
                       <MenuSubmenuTrigger
                         label="常用官方网站"
                         expanded={openFormatSubmenu === "websites"}
                         onClick={() => setOpenFormatSubmenu("websites")}
-                        onPointerEnter={() => hoverSubmenu("websites")}
+                        onPointerEnter={(event) => hoverSubmenu("websites", event)}
                         onPointerLeave={cancelSubmenuHover}
                       />
-                      {renderWebsitesMenu(
-                        <SpatialPresence>
-                          {openFormatSubmenu === "websites" ? (
-                            <div
-                              ref={websiteMenuRef}
-                              className={`file-menu format-submenu official-websites-menu${libraryMode ? " library-official-websites-menu" : ""}`}
-                              style={
-                                libraryMode
-                                  ? ({
-                                      "--library-websites-left": `${Math.min(menuBarRef.current?.querySelector(".help-menu")?.getBoundingClientRect().right ?? 294, window.innerWidth - 296) + 10}px`,
-                                    } as CSSProperties)
-                                  : undefined
-                              }
-                              onPointerEnter={cancelSubmenuHover}
-                              role="menu"
-                              aria-label="常用官方网站"
-                            >
-                              {["国内业务", "检索与资料", "行业与国际"].map((group, index) => (
-                                <fieldset key={group} aria-label={group}>
-                                  {index > 0 ? <MenuSeparator /> : null}
-                                  <MenuLabel>{group}</MenuLabel>
-                                  {OFFICIAL_WEBSITES.filter((site) => site.group === group).map(
-                                    (site) => (
-                                      <MenuItem
-                                        key={site.id}
-                                        label={site.label}
-                                        onClick={() =>
-                                          run(() => {
-                                            void openWebsite(site.id);
-                                          })
-                                        }
-                                      />
-                                    ),
-                                  )}
-                                </fieldset>
-                              ))}
-                            </div>
-                          ) : null}
-                        </SpatialPresence>,
-                      )}
+                      {!libraryMode ? websitesMenu : null}
                     </div>
                     <MenuSeparator />
                     <MenuItem label="检查更新" onClick={() => run(() => openSoftwareUpdates())} />
@@ -1454,6 +1474,7 @@ export function MenuBar({
           })}
         </>
       ) : null}
+      {libraryMode ? createPortal(websitesMenu, document.body) : null}
       {libraryMode ? createPortal(helpDialogs, document.body) : helpDialogs}
     </nav>
   );

@@ -184,6 +184,7 @@ export async function stageKlecksFrameApplication(
     sessionId: input.sessionId,
     assetId: image.assetId,
     operations: [],
+    analysisOnly: true,
   });
   if (!analyzed.ok) throw analyzed.error;
   requireCurrent();

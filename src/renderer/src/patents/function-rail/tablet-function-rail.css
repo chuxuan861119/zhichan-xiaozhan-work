@@ -1,5 +1,5 @@
 /* Shared by every book and transient tool. Keep desktop geometry and rail state intact. */
-:root[data-device-form="tablet"] {
+:root:is([data-device-form="tablet"], [data-touch-optimized="true"]) {
   .patent-editor-workspace,
   .editor-workspace {
     touch-action: pan-x pan-y;
@@ -9,6 +9,8 @@
     touch-action: pan-y;
     overscroll-behavior: contain;
   }
+}
+:root[data-device-form="tablet"] {
   .patent-page-with-rail,
   .patent-function-rail-edge-host {
     --patent-function-rail-width: 196px;

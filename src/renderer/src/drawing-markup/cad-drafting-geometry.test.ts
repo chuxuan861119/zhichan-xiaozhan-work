@@ -7,10 +7,38 @@ import {
   perpendicularFoot,
   tangentArcEnds,
   tangentPoints,
+  trackingContacts,
 } from "./cad-drafting-geometry";
 import type { CadScene } from "./cadcraft-client";
 
 const circle = { id: "C", handle: "C", center: { x: 0, y: 0 }, radius: 5 };
+test("tracking contacts use finite edges and exact circle or arc geometry", () => {
+  const path: [{ x: number; y: number }, { x: number; y: number }] = [
+    { x: -10, y: 0 },
+    { x: 10, y: 0 },
+  ];
+  const edge = { id: "L", handle: "L", a: { x: 2, y: -1 }, b: { x: 2, y: 1 } };
+  expect(trackingContacts(path, edge)).toEqual([{ x: 2, y: 0 }]);
+  expect(trackingContacts(path, { ...edge, a: { x: 2, y: 0.1 } })).toEqual([]);
+  expect(trackingContacts(path, { ...edge, a: { x: -2, y: 1 }, b: { x: 2, y: 1 } })).toEqual([]);
+  expect(trackingContacts([path[0], path[0]], circle)).toEqual([]);
+  expect(trackingContacts(path, circle)).toEqual([
+    { x: -5, y: 0 },
+    { x: 5, y: 0 },
+  ]);
+  expect(trackingContacts(path, { ...circle, start: -Math.PI / 2, sweep: Math.PI })).toEqual([
+    { x: 5, y: 0 },
+  ]);
+  expect(
+    trackingContacts(
+      [
+        { x: -10, y: 5 },
+        { x: 10, y: 5 },
+      ],
+      circle,
+    ),
+  ).toEqual([{ x: 0, y: 5 }]);
+});
 test("arc tangency retains small local drawings translated far from the origin", () => {
   const transform = (x: number, y: number) => ({
     x: 1e6 + (x * Math.cos(0.37) - y * Math.sin(0.37)) * 0.001,

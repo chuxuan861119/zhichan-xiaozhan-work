@@ -21,6 +21,39 @@ function moveCaretToParagraph(editor: Editor, paragraphIndex: number) {
   editor.commands.setTextSelection(position);
 }
 
+test.each([
+  { indent: 0, reuseEmpty: false },
+  { indent: 0, reuseEmpty: true },
+  { indent: 3, reuseEmpty: false },
+])("inserted dependent claims retain first-line indentation: %j", ({ indent, reuseEmpty }) => {
+  const editor = claimEditor(["1. 一种装置，其特征在于：包括壳体。"]);
+  try {
+    editor.commands.updateAttributes("paragraph", { paragraphIndentMm: indent, lineHeight: 2 });
+    if (reuseEmpty) {
+      editor.commands.insertContentAt(editor.state.doc.content.size, {
+        type: "paragraph",
+        attrs: { paragraphIndentMm: 0, lineHeight: 2 },
+      });
+    }
+    if (reuseEmpty) editor.commands.setTextSelection(editor.state.doc.child(0).nodeSize + 1);
+    else moveCaretToParagraph(editor, 0);
+    const before = editor.getJSON();
+    expect(insertDependentClaimAtSelection(editor).ok).toBe(true);
+    const after = editor.getJSON();
+    expect(after.content?.[1]?.attrs?.paragraphIndentMm).toBe(
+      indent > 0 ? indent : PATENT_FIRST_LINE_INDENT_MM,
+    );
+    expect(after.content?.[1]?.attrs?.lineHeight).toBe(2);
+    expect(after.content?.[0]).toEqual(before.content?.[0]);
+    expect(editor.commands.undo()).toBe(true);
+    expect(editor.getJSON()).toEqual(before);
+    expect(editor.commands.redo()).toBe(true);
+    expect(editor.getJSON()).toEqual(after);
+  } finally {
+    editor.destroy();
+  }
+});
+
 function paragraphTexts(editor: Editor): string[] {
   const content = editor.getJSON().content ?? [];
   return content.map((node) =>

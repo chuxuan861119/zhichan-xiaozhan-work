@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { TabletControls } from "./tablet-controls";
+import type { TabletWindowState } from "../../../shared/ipc/contract";
 
 vi.mock("./app-dialog", () => ({ showAppAlert: vi.fn() }));
 const initial = {
@@ -16,16 +17,56 @@ afterEach(() => {
 });
 function setup() {
   vi.stubGlobal("documentFontPlatform", "openharmony");
-  const read = vi.fn(async () => ({ ok: true, value: initial }));
+  const read = vi.fn(async (): Promise<{ ok: true; value: TabletWindowState }> => ({
+    ok: true,
+    value: initial,
+  }));
   const focus = vi.fn(async (enabled: boolean) => ({
     ok: true,
     value: { ...initial, focusMode: enabled, topInsetPx: enabled ? 0 : 105 },
   }));
+  let displayChanged: (() => void) | undefined;
   vi.stubGlobal("patentApi", {
-    application: { readTabletWindow: read, setTabletFocusMode: focus },
+    application: {
+      readTabletWindow: read,
+      setTabletFocusMode: focus,
+      onWindowLayoutStateChanged: (listener: () => void) => {
+        displayChanged = listener;
+        return () => { displayChanged = undefined; };
+      },
+    },
   });
-  return { read, focus };
+  return { read, focus, displayChanged: () => displayChanged?.() };
 }
+
+test("PC display changes switch layout at 13 inches without turning touch off", async () => {
+  const { read, focus, displayChanged } = setup();
+  const desktop = { ...initial, deviceForm: "desktop" as const };
+  read.mockResolvedValue({ ok: true, value: { ...desktop, displayDiagonalInches: 13 } });
+  const view = render(<TabletControls editorMode />);
+  const root = document.documentElement;
+  await waitFor(() => expect(root.dataset.touchOptimized).toBe("true"));
+  expect(root.dataset.deviceForm).toBeUndefined();
+
+  read.mockResolvedValue({ ok: true, value: { ...desktop, displayDiagonalInches: 12.9 } });
+  displayChanged();
+  await screen.findByRole("button", { name: "收起工具栏" });
+  expect(root.dataset.deviceForm).toBe("tablet");
+  expect(screen.queryByRole("button", { name: "进入专注模式" })).toBeNull();
+
+  read.mockResolvedValue({ ok: true, value: { ...desktop, keyboardVisible: true } });
+  fireEvent(window, new Event("resize"));
+  await waitFor(() => expect(root.dataset.tabletKeyboard).toBe("true"));
+  expect(root.dataset.deviceForm).toBe("tablet");
+
+  read.mockResolvedValue({ ok: true, value: { ...desktop, displayDiagonalInches: 18 } });
+  displayChanged();
+  await waitFor(() => expect(root.dataset.deviceForm).toBeUndefined());
+  expect(root.dataset.touchOptimized).toBe("true");
+  expect(focus).not.toHaveBeenCalled();
+  view.unmount();
+  expect(root.dataset.touchOptimized).toBeUndefined();
+});
 test("input focus refreshes settled native geometry without polling and cancels on unmount", async () => {
   const { read } = setup();
   vi.useFakeTimers();

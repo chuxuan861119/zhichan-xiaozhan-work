@@ -6492,6 +6492,41 @@ test("closing inspection during save preparation ignores the late callback", asy
   await waitFor(() => expect(screen.queryByRole("complementary", { name: "本地检查" })).toBeNull());
   expect(appDialogs.showAppAlert).not.toHaveBeenCalled();
 });
+test("stopping the first inspection during save returns to the start action", async () => {
+  const user = userEvent.setup();
+  installPatentTrashTestApi({});
+  render(<App />);
+  await openPatentFromLibrary(user);
+  await user.click(screen.getByRole("button", { name: "展开功能栏" }));
+  await user.click(
+    within(screen.getByRole("toolbar", { name: "常用工具" })).getByRole("button", {
+      name: "本地检查",
+    }),
+  );
+  const saved = deferred<Awaited<ReturnType<PatentApi["patents"]["flush"]>>>();
+  const flush = vi.spyOn(window.patentApi.patents, "flush").mockImplementation(() => saved.promise);
+  const panel = screen.getByRole("complementary", { name: "本地检查" });
+  await user.click(within(panel).getByRole("button", { name: "全文检查" }));
+  await waitFor(() => expect(flush).toHaveBeenCalled());
+  try {
+    expect(within(panel).getByRole("status").textContent).toContain("等待保存");
+    await user.click(within(panel).getByRole("button", { name: "停止检查" }));
+    expect(within(panel).getByRole("button", { name: "全文检查" })).toBeDefined();
+  } finally {
+    const request = flush.mock.calls[0]![0];
+    await act(async () =>
+      saved.resolve({
+        ok: true,
+        value: {
+          patentId: request.patentId,
+          revision: request.expectedRevision,
+          flushedAt: new Date().toISOString(),
+        },
+      }),
+    );
+  }
+  expect(within(panel).getByRole("button", { name: "全文检查" })).toBeDefined();
+});
 test("keeps CAD and flowchart sessions isolated across patents with only one live flowchart iframe", async () => {
   const user = userEvent.setup();
   installPatentTrashTestApi({

@@ -233,24 +233,7 @@ export function KlecksCorrectionWorkspace({
   };
   const previewHost = frame?.canvasOverlayHost ?? container?.closest(".klecks-panels__canvas");
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: This wrapper delegates file drops; the import button is the keyboard-accessible alternative.
-    <div
-      style={{ display: "contents" }}
-      onDragOver={(event) => {
-        if (event.dataTransfer.types.includes("Files")) {
-          event.preventDefault();
-          event.stopPropagation();
-          event.dataTransfer.dropEffect = "copy";
-        }
-      }}
-      onDrop={(event) => {
-        if (event.dataTransfer.files.length) {
-          event.preventDefault();
-          event.stopPropagation();
-          temporary.importFiles(Array.from(event.dataTransfer.files));
-        }
-      }}
-    >
+    <div style={{ display: "contents" }}>
       {temporary.dialogs}
       {preferencesError ? <p role="status">{preferencesError}</p> : null}
       {error ? (
@@ -327,13 +310,32 @@ export function KlecksCorrectionWorkspace({
         frame={frame}
         state={state}
         documents={documents}
-        canvas={<div ref={bindContainer} style={{ width: "100%", height: "100%", minHeight: 0 }} />}
+        canvas={
+          <>
+            <div ref={bindContainer} style={{ width: "100%", height: "100%", minHeight: 0 }} />
+            {active &&
+            previewHost &&
+            session.patent.designPatent?.imageMode !== "multi-image" &&
+            !(state?.activeId && controller?.isTemporary(state.activeId))
+              ? createPortal(
+                  <div className="six-view-canvas-overlay">
+                    <SixViewPreview
+                      activeViewId={state?.activeId ?? null}
+                      onActivate={(id) => activateView(id, true)}
+                    />
+                  </div>,
+                  previewHost,
+                )
+              : null}
+          </>
+        }
         onActivate={activateView}
         onAddImages={onAddImages}
         temporaryFiles={{
           busy: temporary.busy,
           active: !!state?.activeId && !!controller?.isTemporary(state.activeId),
           import: temporary.chooseImport,
+          drop: temporary.dropFiles,
           export: () => {
             if (state?.activeId) void temporary.exportOne(state.activeId);
           },
@@ -376,20 +378,6 @@ export function KlecksCorrectionWorkspace({
           (snapshot?.requestedId ? (snapshot.errors[snapshot.requestedId] ?? null) : null)
         }
       />
-      {active &&
-      previewHost &&
-      session.patent.designPatent?.imageMode !== "multi-image" &&
-      !(state?.activeId && controller?.isTemporary(state.activeId))
-        ? createPortal(
-            <div className="six-view-canvas-overlay">
-              <SixViewPreview
-                activeViewId={state?.activeId ?? null}
-                onActivate={(id) => activateView(id, true)}
-              />
-            </div>,
-            previewHost,
-          )
-        : null}
     </div>
   );
 }

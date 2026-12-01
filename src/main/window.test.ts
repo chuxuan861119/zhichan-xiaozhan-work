@@ -608,6 +608,7 @@ test("reads the native content size and maximizes only the main window", async (
   const window = {
     isDestroyed: vi.fn(() => false),
     isMaximized: vi.fn(() => maximized),
+    isMinimized: () => false,
     getBounds: vi.fn(() => ({ x: 0, y: 0, width: 1366, height: 768 })),
     getContentSize: vi.fn(() => [1366, 768] as [number, number]),
     maximize: vi.fn(() => {
@@ -643,6 +644,7 @@ test("publishes the latest maximized and resized layout, then stops after close"
   let contentSize: [number, number] = [1440, 900];
   const window = {
     isDestroyed: vi.fn(() => false),
+    isMinimized: () => false,
     isMaximized: vi.fn(() => maximized),
     getBounds: vi.fn(() => ({ x: 0, y: 0, width: contentSize[0], height: contentSize[1] })),
     getContentSize: vi.fn(() => contentSize),
@@ -676,6 +678,45 @@ test("publishes the latest maximized and resized layout, then stops after close"
   expect(window.webContents.send).toHaveBeenCalledTimes(1);
   vi.useRealTimers();
 });
+
+test.each([true, false])(
+  "does not publish minimized geometry and refreshes on restore (maximized: %s)",
+  async (wasMaximized) => {
+    vi.useFakeTimers();
+    try {
+      const listeners = new Map<string, () => void>();
+      let minimized = false;
+      const window = {
+        isDestroyed: () => false,
+        isMinimized: () => minimized,
+        isMaximized: () => !minimized && wasMaximized,
+        getBounds: () => ({ x: 0, y: 0, width: 1920, height: 1080 }),
+        getContentSize: () => (minimized ? [0, 0] : [1920, 1080]),
+        on: (event: string, listener: () => void) => listeners.set(event, listener),
+        webContents: { send: vi.fn() },
+      };
+      installWindowLayoutBridge(window as never);
+      listeners.get("resize")?.();
+      minimized = true;
+      listeners.get("minimize")?.();
+      listeners.get("unmaximize")?.();
+      listeners.get("resize")?.();
+      await vi.advanceTimersByTimeAsync(50);
+      expect(window.webContents.send).not.toHaveBeenCalled();
+
+      minimized = false;
+      listeners.get("restore")?.();
+      await vi.advanceTimersByTimeAsync(50);
+      expect(window.webContents.send).toHaveBeenCalledExactlyOnceWith(
+        "application:window-layout-changed",
+        { isMaximized: wasMaximized, contentWidth: 1920, contentHeight: 1080 },
+      );
+      listeners.get("closed")?.();
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);
 
 test("normal quit rejects foreign senders and defers the native save handshake until after acknowledgement", async () => {
   vi.useFakeTimers();

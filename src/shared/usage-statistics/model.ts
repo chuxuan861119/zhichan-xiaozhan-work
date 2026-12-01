@@ -7,6 +7,7 @@ export const USAGE_PUBLICATION_DELAY_DAYS = USAGE_RETRY_DAYS + 1;
 export const BUCKETS = ["lt_1m", "m1_5", "m5_15", "m15_30", "m30_60", "ge_60m"] as const;
 export type DurationBucket = (typeof BUCKETS)[number];
 export const DAY_MS = 86_400_000;
+export const MAX_DAILY_RELEASES = 8;
 const SHANGHAI_OFFSET = 8 * 3_600_000;
 export const DaySchema = z.iso.date();
 export const VersionGroupSchema = z.string().regex(/^(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})$/);
@@ -145,6 +146,7 @@ export const AttemptSchema = z
 export const UsageStateSchema = z
   .object({
     enabled: z.boolean(),
+    protocol: z.literal(6).optional(),
     noticeVersion: z.string().max(80),
     accepted: z.boolean(),
     available: z.boolean(),
@@ -158,7 +160,7 @@ export const UsageStateSchema = z
     ]),
     message: z.string().max(500),
     lastAttempt: AttemptSchema.nullable(),
-    pendingReports: z.number().int().min(0).max(USAGE_RETRY_DAYS).optional(),
+    pendingReports: z.number().int().min(0).max(USAGE_RETRY_DAYS * MAX_DAILY_RELEASES).optional(),
     disclosure: DisclosureSchema,
   })
   .strict();

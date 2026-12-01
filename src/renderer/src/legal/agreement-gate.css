@@ -199,6 +199,14 @@
   color: #1d6cc5;
   cursor: pointer;
 }
+.consent-statistics-default.consent-statistics > p {
+  margin-inline-start: 0;
+}
+
+.consent-statistics-default > button {
+  margin-top: 5px;
+}
+
 .consent-statistics > p {
   font-size: 11px;
   margin: 5px 0 0 23px;

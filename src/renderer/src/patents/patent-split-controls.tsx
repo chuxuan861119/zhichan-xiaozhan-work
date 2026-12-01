@@ -7,6 +7,8 @@ import {
   customDualViewShortLabel,
 } from "../../../shared/settings/custom-dual-view";
 import { SpatialPresence } from "../shared/spatial-presence";
+import { isTabletLayout } from "../shared/tablet-input";
+import { useTabletPortrait } from "../shared/use-tablet-portrait";
 import type { PatentWorkspacePair } from "./patent-workspace-layout";
 
 type PatentSplitControlsProps = Readonly<{
@@ -46,6 +48,10 @@ export function PatentSplitControls({
 }: PatentSplitControlsProps) {
   const rootRef = useRef<HTMLFieldSetElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const portrait = useTabletPortrait();
+  useEffect(() => {
+    if (portrait) setMenuOpen(false);
+  }, [portrait]);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -57,11 +63,12 @@ export function PatentSplitControls({
     return () => document.removeEventListener("pointerdown", closeOutside);
   }, [menuOpen]);
 
+  if (portrait) return null;
   return (
     <fieldset ref={rootRef} className="patent-split-controls" aria-label="同屏双显控制">
       <span className="patent-split-controls__separator" aria-hidden="true" />
       <div className="patent-split-controls__buttons">
-        {onToggleColumns ? (
+        {onToggleColumns && !isTabletLayout() ? (
           <button
             type="button"
             className="patent-split-controls__toggle"

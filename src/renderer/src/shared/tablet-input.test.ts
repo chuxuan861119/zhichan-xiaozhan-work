@@ -1,5 +1,5 @@
 import { fireEvent } from "@testing-library/react";
-import { installTabletTouchInput } from "./tablet-input";
+import { installTabletTouchInput, isTabletInteraction } from "./tablet-input";
 
 function touch(target: Element, type: string, id = 1, y = 100) {
   const event = new Event(type, { bubbles: true, cancelable: true });
@@ -17,6 +17,28 @@ describe("tablet touch input intent", () => {
     dispose();
     document.body.replaceChildren();
     delete document.documentElement.dataset.deviceForm;
+    delete document.documentElement.dataset.touchOptimized;
+  });
+  test("a full-size Harmony PC keeps touch intent separate from mouse and keyboard", () => {
+    delete document.documentElement.dataset.deviceForm;
+    document.documentElement.dataset.touchOptimized = "true";
+    const field = document.createElement("input");
+    document.body.append(field);
+    touch(field, "pointerdown");
+    expect(isTabletInteraction()).toBe(true);
+    expect(field.inputMode).toBe("none");
+    touch(field, "pointermove", 1, 140);
+    touch(field, "pointerup", 1, 140);
+    expect(document.activeElement).not.toBe(field);
+    const mouse = new Event("pointerdown", { bubbles: true });
+    Object.assign(mouse, { pointerType: "mouse" });
+    fireEvent(field, mouse);
+    expect(isTabletInteraction()).toBe(false);
+    touch(field, "pointerdown");
+    touch(field, "pointerup");
+    expect(document.activeElement).toBe(field);
+    fireEvent.keyDown(field, { key: "a" });
+    expect(isTabletInteraction()).toBe(false);
   });
   test.each(["input", "textarea", "div"])(
     "%s enables input only after a tap, never during a scroll",

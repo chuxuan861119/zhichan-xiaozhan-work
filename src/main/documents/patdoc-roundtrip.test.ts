@@ -12,6 +12,7 @@ import {
 } from "../../shared/document/model.js";
 import { tableRegressionDocument } from "../../shared/document/table-regression-fixture.js";
 import { drawingProjectFixture } from "../../shared/drawing-markup/test-fixture.js";
+import { createBlankPatent } from "../../shared/patent/defaults.js";
 import {
   CANONICAL_PATENT_FORMAT_VERSION,
   type CanonicalPatent,
@@ -20,8 +21,9 @@ import {
   type PatentBookKind,
 } from "../../shared/patent/model.js";
 import type { StoredAsset } from "../assets/asset-store.js";
+import { FileService } from "./file-service.js";
 import { ManifestSchema, type PatdocPayload, type PatentPatdocPayload } from "./patdoc-format.js";
-import { probePatdocFormatVersion, readPatdoc } from "./patdoc-reader.js";
+import { inspectPatdoc, probePatdocFormatVersion, readPatdoc } from "./patdoc-reader.js";
 import { writePatdoc } from "./patdoc-writer.js";
 
 test("PATDOC preserves merged table widths, annotations, header semantics and independent paragraph formatting", async () => {
@@ -203,6 +205,131 @@ describe("patdoc package round-trip", () => {
     await rm(directory, { recursive: true, force: true });
   });
 
+  test("allows larger verified design backups without changing manual PATDOC or reader limits", async () => {
+    const patent = createBlankPatent({ patentType: "design", name: "容量测试" });
+    const fixture = (await patentPayload()).assets[0];
+    if (!fixture) throw new Error("missing fixture asset");
+    const loadAsset = vi.fn(async () => {
+      throw new Error("stop on first lazy resource");
+    });
+    const descriptors = (count: number) =>
+      Array.from({ length: count }, (_, i) => ({
+        ...fixture.descriptor,
+        assetId: uuid(800 + i),
+        byteLength: 45 * 1024 * 1024,
+      }));
+    const payload = { patent: { ...patent, assets: descriptors(6) }, assets: [] };
+    const output = (name: string) => join(directory, name);
+    await expect(
+      writePatdoc(output("manual.patdoc"), payload, { loadAsset }),
+    ).rejects.toMatchObject({ code: "PATDOC_CAPACITY_LIMIT" });
+    expect(loadAsset).not.toHaveBeenCalled();
+    await expect(
+      new FileService().writeBackupArchive(output("auto.patdoc"), payload, { loadAsset }),
+    ).rejects.toThrow("stop on first lazy resource");
+    expect(loadAsset).toHaveBeenCalledOnce();
+    loadAsset.mockClear();
+    await expect(
+      new FileService().writeBackupArchive(
+        output("over.patdoc"),
+        {
+          ...payload,
+          patent: { ...patent, assets: descriptors(12) },
+        },
+        { loadAsset },
+      ),
+    ).rejects.toMatchObject({ code: "PATDOC_CAPACITY_LIMIT" });
+    expect(loadAsset).not.toHaveBeenCalled();
+  });
+
+  test("backs up assets one at a time and reopens the complete original and preview bytes", async () => {
+    const payload = await patentPayload();
+    payload.patent.figures = payload.patent.figures.map((figure) => ({
+      ...figure,
+      rotationDeg: 0,
+    }));
+    const first = payload.assets[0];
+    if (!first) throw new Error("missing fixture asset");
+    const second = { ...first, descriptor: { ...first.descriptor, assetId: uuid(502) } };
+    payload.assets.push(second);
+    payload.patent.assets.push(second.descriptor);
+    payload.patent.figures.push({
+      figureId: uuid(701),
+      assetId: second.descriptor.assetId,
+      widthMm: 100,
+      rotationDeg: 0,
+    });
+    let reading = 0;
+    const loadAsset = vi.fn(async (id: string) => {
+      expect(reading++).toBe(0);
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      const asset = payload.assets.find((entry) => entry.descriptor.assetId === id);
+      if (!asset) throw new Error("missing asset");
+      reading -= 1;
+      return asset;
+    });
+    const path = join(directory, "lazy-backup.patdoc");
+    const receipt = await new FileService().writeBackupArchive(
+      path,
+      { ...payload, assets: [] },
+      { loadAsset },
+    );
+    expect(receipt.sha256).toBe(hash(await readFile(path)).toLowerCase());
+    expect(receipt.payload).toEqual({ patent: payload.patent });
+    expect(loadAsset.mock.calls).toEqual([[first.descriptor.assetId], [second.descriptor.assetId]]);
+    expect((await readPatdoc<PatentPatdocPayload>(path)).assets).toEqual(payload.assets);
+  });
+
+  test("does not give a publication receipt for a changed lazily loaded asset", async () => {
+    const payload = await patentPayload();
+    const asset = payload.assets[0];
+    if (!asset) throw new Error("missing fixture asset");
+    const original = asset.original.slice();
+    original[0] = (original[0] ?? 0) ^ 1;
+    await expect(
+      new FileService().writeBackupArchive(
+        join(directory, "invalid-lazy-backup.patdoc"),
+        { ...payload, assets: [] },
+        { loadAsset: async () => ({ ...asset, original }) },
+      ),
+    ).rejects.toThrow(/资源大小或哈希不一致/u);
+  });
+
+  test("preserves the editable flowchart source and rejects a revision changed during lazy writing", async () => {
+    const payload = await patentPayload();
+    payload.patent.figures = payload.patent.figures.map((figure) => ({
+      ...figure,
+      rotationDeg: 0,
+    }));
+    const projectId = uuid(630);
+    const source = Buffer.from('<mxfile><diagram id="page">example</diagram></mxfile>');
+    payload.patent.flowchartProjects.push({
+      projectId,
+      name: "流程图",
+      revision: 1,
+      pageCount: 1,
+      lastPageId: "page",
+      sourceSha256: hash(source),
+      createdAt: payload.patent.createdAt,
+      modifiedAt: payload.patent.modifiedAt,
+    });
+    const path = join(directory, "flowchart-backup.patdoc");
+    await new FileService().writeBackupArchive(path, payload, { loadFlowchart: () => source });
+    expect((await readPatdoc<PatentPatdocPayload>(path)).flowcharts).toEqual([
+      { projectId, source: Uint8Array.from(source) },
+    ]);
+    let loaded = false;
+    await expect(
+      new FileService().writeBackupArchive(join(directory, "changed-flowchart.patdoc"), payload, {
+        loadFlowchart: () => {
+          if (loaded) return Buffer.from("changed");
+          loaded = true;
+          return source;
+        },
+      }),
+    ).rejects.toThrow(/流程图源文件发生变化/u);
+  });
+
   test("preserves a DWG original larger than 50 MiB through export and reimport", async () => {
     const payload = await patentPayload();
     const source = payload.assets[0];
@@ -224,6 +351,9 @@ describe("patdoc package round-trip", () => {
     payload.patent.drawingProjects = [project];
     const path = join(directory, "large-dwg.patdoc");
     await writePatdoc(path, payload);
+    const checked = await inspectPatdoc(path);
+    if (!("patent" in checked)) throw new Error("expected patent archive");
+    expect(checked.patent.assets).toEqual([source.descriptor]);
     const restored = await readPatdoc<PatentPatdocPayload>(path);
     expect(restored.patent.drawingProjects).toEqual(payload.patent.drawingProjects);
     expect(restored.assets[0]?.descriptor).toEqual(source.descriptor);

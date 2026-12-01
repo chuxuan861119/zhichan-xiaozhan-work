@@ -2,6 +2,7 @@
   const adapterOrigin = "patent-diagram://editor";
   let editorUi = null;
   let sessionStore = null;
+  let tabletNavigation = null;
   const createSessionStore = function createDrawioSessionStore(ui) {
   // Keep native cells/edits by identity: undo changes contain references (including
   // deleted cells and pages), which XML export cannot represent. Only the active
@@ -246,6 +247,33 @@
     event.stopPropagation();
     emitToolbarAction("save");
   }, true);
+  let tabletNarrowLayout = null;
+  let tabletWideSidebarWidth = 232;
+  const applyTabletPortraitLayout = () => {
+    if (!editorUi) return;
+    const compact = document.documentElement.dataset.deviceForm === "tablet";
+    if (!compact && tabletNarrowLayout === null) return;
+    const narrow = compact && window.innerWidth <= 760;
+    if (tabletNarrowLayout === narrow) return;
+    if (narrow && editorUi.hsplitPosition > 0) tabletWideSidebarWidth = editorUi.hsplitPosition;
+    const wasNarrow = tabletNarrowLayout;
+    tabletNarrowLayout = narrow;
+    // Keep manual collapse and width choices until the layout breakpoint changes.
+    if (editorUi.hsplitPosition > 0 && (narrow || wasNarrow)) {
+      editorUi.hsplitPosition = narrow ? 160 : tabletWideSidebarWidth;
+      editorUi.refresh();
+    }
+  };
+  window.addEventListener("resize", applyTabletPortraitLayout);
+  const openTabletShapesPanel = () => {
+    if (document.documentElement.dataset.deviceForm !== "tablet" || !editorUi) return;
+    const floating = editorUi.sidebarWindow && editorUi.sidebarWindow.window;
+    if (floating) {
+      if (!floating.isVisible()) floating.setVisible(true);
+    } else if (!editorUi.isShapesPanelVisible()) {
+      editorUi.toggleShapesPanel(true);
+    }
+  };
   const renderEditorMode = () => {
     if (!toolbarElements) return;
     for (const [mode, button] of Object.entries(toolbarElements.modes)) {
@@ -353,6 +381,16 @@
     if (typeof EditorUi.prototype.isPageInsertTabVisible === "function") {
       EditorUi.prototype.isPageInsertTabVisible = () => false;
     }
+    const originalWindowResized = EditorUi.prototype.windowResized;
+    if (typeof originalWindowResized === "function") {
+      EditorUi.prototype.windowResized = function () {
+        // Kennedy's desktop breakpoint otherwise closes/reopens user panels on rotation.
+        if (document.documentElement.dataset.deviceForm === "tablet") this.lastWindowWidth = window.innerWidth;
+        const result = originalWindowResized.apply(this, arguments);
+        applyTabletPortraitLayout();
+        return result;
+      };
+    }
     const originalInit = EditorUi.prototype.init;
     EditorUi.prototype.init = function () {
       const result = originalInit.apply(this, arguments);
@@ -370,6 +408,8 @@
       editorUi = this;
       sessionStore = createSessionStore(this);
       installPatentToolbar(this);
+      openTabletShapesPanel();
+      applyTabletPortraitLayout();
       if (drawingTools) drawingTools.dispose();
       drawingTools = null;
       if (quickWiring) quickWiring.dispose();
@@ -384,6 +424,9 @@
         if (toolbarElements) toolbarElements.circuitTools.hidden = true;
         window.parent.postMessage(JSON.stringify({ event: "editor-mode-error", code: "LIBRARY_MODE_FAILED" }), adapterOrigin);
       }
+      if (tabletNavigation) tabletNavigation.dispose();
+      tabletNavigation = PatentTabletNavigation.install({ editorUi: this, document, window,
+        canNavigate: () => !(quickWiring && quickWiring.isActive()) && !(this.editor.graph.freehand && this.editor.graph.freehand.isDrawing()) });
       applyEditorMode("flowchart");
       const graph = this.editor && this.editor.graph;
       const reportHistory = () => {
@@ -426,7 +469,7 @@
     return true;
   };
   if (!installBridge()) window.addEventListener("load", installBridge, { once: true });
-  window.addEventListener("beforeunload", () => { hideToolbarTooltip(); window.removeEventListener("blur", hideToolbarTooltip); window.removeEventListener("resize", hideToolbarTooltip); for (const pending of pendingToolbarActions.values()) window.clearTimeout(pending.timer); pendingToolbarActions.clear(); if (drawingTools) drawingTools.dispose(); if (quickWiring) quickWiring.dispose(); if (componentPolicy) componentPolicy.dispose(); drawingTools = null; quickWiring = null; componentPolicy = null; });
+  window.addEventListener("beforeunload", () => { hideToolbarTooltip(); if (tabletNavigation) tabletNavigation.dispose(); window.removeEventListener("blur", hideToolbarTooltip); window.removeEventListener("resize", hideToolbarTooltip); window.removeEventListener("resize", applyTabletPortraitLayout); for (const pending of pendingToolbarActions.values()) window.clearTimeout(pending.timer); pendingToolbarActions.clear(); if (drawingTools) drawingTools.dispose(); if (quickWiring) quickWiring.dispose(); if (componentPolicy) componentPolicy.dispose(); drawingTools = null; quickWiring = null; componentPolicy = null; });
   const exportSelectionSource = () => {
     const graph = editorUi && editorUi.editor && editorUi.editor.graph;
     let cells = graph && graph.getSelectionCells ? graph.getSelectionCells() : [];
@@ -493,6 +536,22 @@
         // mxText.configureCanvas resets this flag from each cell's style. Export must
         // retain conversion even for ordinary editable HTML labels, without editing cells.
         Object.defineProperty(canvas, "allowConvertHtmlToSvg", { get: () => true, set: () => {} });
+        const convertHtmlToSvg = canvas.convertHtmlToSvg;
+        canvas.convertHtmlToSvg = function (label, ...args) {
+          const hasTransparentBackground = (element) => {
+            const color = element.style?.backgroundColor.replace(/rgba\([^()]*,\s*0\)/gu, "transparent");
+            return color === "transparent" || (color && /^light-dark\(transparent,\s*transparent\)$/u.test(color));
+          };
+          if (label && Array.from(label.querySelectorAll("[style]")).some(hasTransparentBackground)) {
+            // draw.io rejects any explicit background color, including transparent ones.
+            // Normalize only the export copy so editable labels and visible colors are preserved.
+            label = label.cloneNode(true);
+            for (const element of label.querySelectorAll("[style]")) {
+              if (hasTransparentBackground(element)) element.style.removeProperty("background-color");
+            }
+          }
+          return convertHtmlToSvg.call(this, label, ...args);
+        };
         return canvas;
       };
       const targets = allPages && editorUi.pages && editorUi.pages.length ? editorUi.pages.slice() : [null];
@@ -524,6 +583,18 @@
       pendingToolbarActions.delete(message.actionId);
       return;
     }
+    if(message.action === "patent-set-device-form"){
+      if(message.deviceForm === "tablet" || message.deviceForm === "desktop"){
+        const root = document.documentElement;
+        const changed = root.dataset.deviceForm !== message.deviceForm;
+        root.dataset.deviceForm = message.deviceForm;
+        if (message.touchOptimized) root.dataset.touchOptimized = "true";
+        else delete root.dataset.touchOptimized;
+        if (changed) openTabletShapesPanel();
+        applyTabletPortraitLayout();
+      }
+      return;
+    }
     if (!editorUi) return;
     if (message.action === "patent-preserve-editing") {
       sessionStore.preserveEditing();
@@ -536,6 +607,7 @@
     if (message.action === "patent-activate-session") {
       if (typeof message.sessionId !== "string") return;
       hideToolbarTooltip();
+      if (tabletNavigation) tabletNavigation.reset();
       for (const pending of pendingToolbarActions.values()) window.clearTimeout(pending.timer);
       pendingToolbarActions.clear();
       editorUi.hideCurrentMenu();
@@ -544,6 +616,8 @@
       graph.stopEditing(false);
       try {
         const restored = sessionStore.activate(message.sessionId);
+        openTabletShapesPanel();
+        applyTabletPortraitLayout();
         const manager = editorUi.editor.undoManager;
         window.parent.postMessage(JSON.stringify({
           event: "session-activated", sessionId: message.sessionId, restored,

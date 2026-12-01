@@ -13,12 +13,13 @@ export type FunctionRailPresentationInput = Readonly<{
   interactionActive: boolean;
   toolRequestCount: number;
   edgeAnchored?: boolean;
+  expandedWidth?: number;
 }>;
 
 export type FunctionRailPresentation = Readonly<{
   expanded: boolean;
   layout: "docked" | "overlay";
-  slotWidth: 36 | 280;
+  slotWidth: number;
   reason: "tool" | "interaction" | "pinned" | "hover" | "manual-collapse" | "auto";
 }>;
 
@@ -48,7 +49,7 @@ export function resolveFunctionRailPresentation(
   return {
     expanded,
     layout,
-    slotWidth: expanded && layout === "docked" ? 280 : 36,
+    slotWidth: expanded && layout === "docked" ? (input.expandedWidth ?? 280) : 36,
     reason,
   };
 }
@@ -58,9 +59,10 @@ export function nextFunctionRailSpace(
   availableWidth: number,
   renderedPageWidth: number,
   structuralReservation = 0,
+  expandedWidth = FUNCTION_RAIL_EXPANDED_WIDTH,
 ): FunctionRailSpace {
   const requiredWidth =
-    renderedPageWidth + structuralReservation + FUNCTION_RAIL_GAP + FUNCTION_RAIL_EXPANDED_WIDTH;
+    renderedPageWidth + structuralReservation + FUNCTION_RAIL_GAP + expandedWidth;
 
   if (currentSpace === "fits") {
     return availableWidth < requiredWidth ? "constrained" : "fits";

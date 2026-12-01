@@ -12,6 +12,78 @@ function dispatch(source: Window, data: object, origin = DRAWIO_FRAME_ORIGIN) {
 }
 
 describe("DrawioFrameBridge", () => {
+  test("passes tablet density explicitly without changing desktop configuration", () => {
+    const previous = document.documentElement.dataset.deviceForm;
+    const { bridge, contentWindow } = createHarness();
+    try {
+      document.documentElement.dataset.deviceForm = "tablet";
+      bridge.configure();
+      expect(contentWindow.postMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ type: "configure", deviceForm: "tablet" }),
+        DRAWIO_FRAME_ORIGIN,
+      );
+      document.documentElement.dataset.deviceForm = "desktop";
+      vi.mocked(contentWindow.postMessage).mockClear();
+      bridge.configure();
+      expect(vi.mocked(contentWindow.postMessage).mock.calls[0]?.[0]).not.toHaveProperty(
+        "deviceForm",
+      );
+    } finally {
+      if (previous === undefined) delete document.documentElement.dataset.deviceForm;
+      else document.documentElement.dataset.deviceForm = previous;
+      bridge.dispose();
+    }
+  });
+  test("an open diagram updates density without reloading its source or losing PC touch", () => {
+    const { bridge, contentWindow } = createHarness();
+    const dataset = document.documentElement.dataset;
+    dataset.touchOptimized = "true";
+    try {
+      bridge.configure();
+      const post = vi.mocked(contentWindow.postMessage);
+      expect(post.mock.calls[0]?.[0]).toMatchObject({ type: "configure", touchOptimized: true });
+      expect(post.mock.calls[0]?.[0]).not.toHaveProperty("deviceForm");
+      post.mockClear();
+      dataset.deviceForm = "tablet";
+      window.dispatchEvent(new Event("workbench-tablet-metrics"));
+      expect(post.mock.calls[0]?.[0]).toMatchObject({
+        type: "configure",
+        deviceForm: "tablet",
+        touchOptimized: true,
+      });
+      post.mockClear();
+      window.dispatchEvent(new Event("workbench-tablet-metrics"));
+      expect(post).not.toHaveBeenCalled();
+      delete dataset.deviceForm;
+      window.dispatchEvent(new Event("workbench-tablet-metrics"));
+      expect(post.mock.calls[0]?.[0]).toMatchObject({ type: "configure", touchOptimized: true });
+      expect(post.mock.calls[0]?.[0]).not.toHaveProperty("deviceForm");
+      expect(post.mock.calls.some(([message]) => message.type === "load")).toBe(false);
+    } finally {
+      bridge.dispose();
+      delete dataset.touchOptimized;
+      delete dataset.deviceForm;
+    }
+  });
+  test("keeps the default request pending for thirty seconds", async () => {
+    vi.useFakeTimers();
+    const contentWindow = { postMessage: vi.fn() } as unknown as Window;
+    const bridge = new DrawioFrameBridge({ contentWindow } as HTMLIFrameElement, envelope);
+    try {
+      const failure = vi.fn();
+      const pending = bridge.requestSave().catch(failure);
+      await vi.advanceTimersByTimeAsync(29999);
+      expect(failure).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      await pending;
+      expect(failure).toHaveBeenCalledWith(
+        expect.objectContaining({ code: "DRAWIO_BRIDGE_TIMEOUT" }),
+      );
+    } finally {
+      bridge.dispose();
+      vi.useRealTimers();
+    }
+  });
   test("sends the fixed offline editor policy to the exact local origin", () => {
     const { bridge, contentWindow } = createHarness();
 

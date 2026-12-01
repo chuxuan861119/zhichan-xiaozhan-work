@@ -8,7 +8,38 @@ await import("./patch-cadcraft-appearance.mjs");
 await import("./patch-cadcraft-hatch-hover.mjs");
 await import("./patch-cadcraft-hatch-edit.mjs");
 await import("./patch-cadcraft-harmony-codec.mjs");
+
 import { readFile, writeFile } from "node:fs/promises";
+
+// Block-owned hatch boundaries are valid DXF references too. Index their handles
+// once per export rather than scanning every block for every hatch boundary.
+const writerFile = new URL(
+  "../out-cadcraft-archive/storytold-cadcraft-00c7613/crates/io/src/dxf_write.rs",
+  import.meta.url,
+);
+const originalWriterSource = await readFile(writerFile, "utf8");
+let writerSource = originalWriterSource;
+for (const [before, after] of [
+  [
+    "    block_records: HashMap<String, String>,",
+    "    block_records: HashMap<String, String>,\n    block_entities: std::collections::HashSet<Handle>,",
+  ],
+  [
+    "    cx.block_records = user_blocks.iter()",
+    "    cx.block_entities = user_blocks.iter().flat_map(|(_, _, b)| b.entities.iter().map(|e| e.handle)).collect();\n    cx.block_records = user_blocks.iter()",
+  ],
+  [
+    "h.associative && d.entity(**s).is_some()",
+    "h.associative && (cx.block_entities.contains(*s) || d.entity(**s).is_some())",
+  ],
+]) {
+  if (writerSource.includes(after)) continue;
+  if (writerSource.split(before).length !== 2)
+    throw new Error("Cadcraft block hatch export patch no longer matches the pinned source");
+  writerSource = writerSource.replace(before, after);
+}
+if (writerSource !== originalWriterSource) await writeFile(writerFile, writerSource);
+
 const file = new URL(
   "../out-cadcraft-archive/storytold-cadcraft-00c7613/crates/engine/src/cmd/hatch.rs",
   import.meta.url,
@@ -36,8 +67,10 @@ if (!source.includes(replacement)) {
 // A frozen detail may contain many triangulated background WIPEOUTs. Their
 // invisible seams are display masks, never geometry dividing a hatch region.
 const hatchSource = await readFile(file, "utf8");
-const oldCandidates = "EntityKind::Hatch(_) | EntityKind::Text(_) | EntityKind::MText(_) | EntityKind::Dimension(_)";
-const newCandidates = "EntityKind::Hatch(_) | EntityKind::Wipeout(_) | EntityKind::Text(_) | EntityKind::MText(_) | EntityKind::Dimension(_)";
+const oldCandidates =
+  "EntityKind::Hatch(_) | EntityKind::Text(_) | EntityKind::MText(_) | EntityKind::Dimension(_)";
+const newCandidates =
+  "EntityKind::Hatch(_) | EntityKind::Wipeout(_) | EntityKind::Text(_) | EntityKind::MText(_) | EntityKind::Dimension(_)";
 if (!hatchSource.includes(newCandidates)) {
   if (hatchSource.split(oldCandidates).length !== 2)
     throw new Error("Cadcraft hatch mask patch no longer matches the pinned source");
@@ -71,7 +104,10 @@ if (!orderSource.includes(newOrder)) {
 
 // AutoCAD TRIM: resolve ambiguous Crossing picks clockwise from the first corner,
 // not by Euclidean distance to that corner (which can trim the opposite branch).
-const trimFile = new URL("../out-cadcraft-archive/storytold-cadcraft-00c7613/crates/engine/src/cmd/trimextend.rs", import.meta.url);
+const trimFile = new URL(
+  "../out-cadcraft-archive/storytold-cadcraft-00c7613/crates/engine/src/cmd/trimextend.rs",
+  import.meta.url,
+);
 let trimSource = await readFile(trimFile, "utf8");
 const rankMarker = "    // Patent Workbench: clockwise crossing priority.";
 if (!trimSource.includes(rankMarker)) {
@@ -79,7 +115,10 @@ if (!trimSource.includes(rankMarker)) {
   const oldCompare = "if best.is_none_or(|b| c.dist(a) < b.dist(a))";
   if (trimSource.split(insertion).length !== 2 || trimSource.split(oldCompare).length !== 2)
     throw new Error("Cadcraft trim patch no longer matches the pinned source");
-  trimSource = trimSource.replace(insertion, `${insertion}
+  trimSource = trimSource
+    .replace(
+      insertion,
+      `${insertion}
 ${rankMarker}
     let width = bx.max.x - bx.min.x;
     let height = bx.max.y - bx.min.y;
@@ -96,6 +135,8 @@ ${rankMarker}
         if perimeter <= tol { return p.dist(a); }
         position(p).map(|at| (at - start).rem_euclid(perimeter))
             .unwrap_or(perimeter + p.dist(a))
-    };`).replace(oldCompare, "if best.is_none_or(|b| rank(c) < rank(b))");
+    };`,
+    )
+    .replace(oldCompare, "if best.is_none_or(|b| rank(c) < rank(b))");
   await writeFile(trimFile, trimSource);
 }

@@ -893,5 +893,8 @@ export function bindKlecksPointerInput(
     controller.abort();
     run(cancel);
   };
-  return Object.assign(unbind, { refreshViewport: () => run(refreshPolygon) });
+  return Object.assign(unbind, {
+    refreshViewport: () => run(refreshPolygon),
+    isTemporaryNavigationHeld: () => space || hHeld,
+  });
 }

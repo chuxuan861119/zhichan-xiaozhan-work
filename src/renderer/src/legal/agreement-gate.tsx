@@ -57,7 +57,7 @@ export function AgreementGate({ children }: { children: ReactNode }) {
   const showDocument = useCallback((document: LegalDocument) => {
     setReading(document);
   }, []);
-  const confirm = async () => {
+  const confirm = async (disableStatistics = false) => {
     if (!api || !state || actionPending.current) return;
     actionPending.current = true;
     setBusy(true);
@@ -71,7 +71,9 @@ export function AgreementGate({ children }: { children: ReactNode }) {
         privacyVersion: state.policy.privacyVersion,
         ...(state.showStatistics
           ? { participate, statisticsNoticeVersion: state.statistics?.noticeVersion }
-          : {}),
+          : disableStatistics
+            ? { participate: false }
+            : {}),
       });
       if (!result.ok) throw new Error(result.error.message);
       if (result.value.needsConfirmation) throw new Error("协议版本发生变化，请重新读取后确认。");
@@ -214,9 +216,28 @@ export function AgreementGate({ children }: { children: ReactNode }) {
                   </button>
                 </div>
                 <p id="consent-statistics-summary">
-                  仅统计活跃情况、使用时长区间及软件版本，不收集专利文档等私人内容。
+                  {state.statistics?.protocol === 6
+                    ? "按随机安装编号统计每日活跃与开启时长、平台和版本。"
+                    : "统计活跃情况、每日累计前台时长（整秒）、时长区间及软件版本，供授权管理员查看。"}
+                  不收集专利文档或客户资料。
                   {statisticsUnavailable ? "统计服务尚未开放，目前不计时、不上报。" : ""}
                 </p>
+              </div>
+            ) : null}
+            {state?.defaultStatistics ? (
+              <div className="consent-statistics consent-statistics-default">
+                <div className="consent-statistics-line">
+                  <strong>使用统计默认开启</strong>
+                  <button type="button" disabled={busy} onClick={() => showDocument("statistics")}>
+                    查看说明
+                  </button>
+                </div>
+                <p>
+                  继续后按随机安装编号统计每日活跃与开启时长、平台和版本。您也可以关闭统计后继续。
+                </p>
+                <button type="button" disabled={busy} onClick={() => void confirm(true)}>
+                  关闭统计并继续
+                </button>
               </div>
             ) : null}
             {error ? (

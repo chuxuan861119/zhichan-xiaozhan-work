@@ -4,14 +4,16 @@ import {
   commonTangents,
   type DraftCurve,
   type DraftEdge,
-  draftingGeometry,
   perpendicularFoot,
   pointDistance,
   tangentArcEnds,
   tangentPoints,
+  trackingContacts,
 } from "./cad-drafting-geometry";
+import { cadDraftingIndex } from "./cad-drafting-index";
 import { type CadSnapType, resolveCadSnap } from "./cad-object-snap";
 import type { CadScene } from "./cadcraft-client";
+
 export type AidContext = {
   anchor?: DrawingPoint | null;
   tangent?: boolean;
@@ -122,7 +124,7 @@ export class CadDraftingAids {
     context: AidContext = {},
     settings: AidSettings = DEFAULT_AID_SETTINGS,
   ): AidResult {
-    const { edges, curves } = draftingGeometry(scene);
+    const index = cadDraftingIndex(scene);
     const radius = aperture * 1.6;
     const enabled = context.forced ? new Set([context.forced]) : settings.enabled;
     const supports = (type: CadSnapType) =>
@@ -131,18 +133,8 @@ export class CadDraftingAids {
     const basic = resolveCadSnap(point, scene, radius, baseTypes);
     // Only contacts inside the aperture can become candidates. Reject distant
     // bounds before allocating projected points or solving circle/arc geometry.
-    const nearbyEdges = edges.filter(
-      (edge) =>
-        point.x >= Math.min(edge.a.x, edge.b.x) - radius &&
-        point.x <= Math.max(edge.a.x, edge.b.x) + radius &&
-        point.y >= Math.min(edge.a.y, edge.b.y) - radius &&
-        point.y <= Math.max(edge.a.y, edge.b.y) + radius,
-    );
-    const nearbyCurves = curves.filter(
-      (curve) =>
-        Math.abs(point.x - curve.center.x) <= curve.radius + radius &&
-        Math.abs(point.y - curve.center.y) <= curve.radius + radius,
-    );
+    const nearbyEdges = index.edges(point, radius);
+    const nearbyCurves = index.curves(point, radius);
     const closestEdges = nearbyEdges
       .map((edge) => ({ edge, point: perpendicularFoot(edge, point) }))
       .filter(
@@ -196,12 +188,12 @@ export class CadDraftingAids {
           if (delay === 0) {
             dwelling.consumed = true;
             delay = undefined;
-            const index = this.references.findIndex((r) => r.key === target.key);
-            if (index >= 0) this.references.splice(index, 1);
+            const referenceIndex = this.references.findIndex((r) => r.key === target.key);
+            if (referenceIndex >= 0) this.references.splice(referenceIndex, 1);
             else {
               this.references.push({
                 ...target,
-                edges: edges.filter((e) => {
+                edges: index.edges(target.point, Math.max(1, aperture) * 1e-9).filter((e) => {
                   const foot = perpendicularFoot(e, target.point);
                   return foot && pointDistance(foot, target.point) < Math.max(1, aperture) * 1e-9;
                 }),
@@ -287,33 +279,43 @@ export class CadDraftingAids {
           });
         }
         if (context.tangent && supports("tangent"))
-          curves.forEach((curve) => {
-            const from = context.anchor!;
-            if (
-              Math.abs(pointDistance(from, curve.center) - curve.radius) <= curve.radius * 1e-9 &&
-              arcContains(curve, from)
-            ) {
-              const tangent = {
-                id: curve.id,
-                handle: curve.handle,
-                a: from,
-                b: { x: from.x - (from.y - curve.center.y), y: from.y + (from.x - curve.center.x) },
-              };
-              const end = perpendicularFoot(tangent, point, true);
-              if (end && pointDistance(from, end) > aperture)
-                add("tangent", end, `outgoing:${curve.id}`, 1, { guides: [[from, end]] });
-            }
-            tangentPoints(curve, context.anchor!).forEach((q, i) => {
-              add(
-                "tangent",
-                q,
-                `tangent:${curve.id}:${i}`,
-                1,
-                {},
-                context.forced === "tangent" && closestCurves.some((c) => c.curve === curve),
-              );
+          [
+            ...new Set([
+              ...nearbyCurves,
+              ...index.curves(context.anchor, Math.max(radius, index.epsilon)),
+            ]),
+          ]
+            .sort((a, b) => index.order.get(a)! - index.order.get(b)!)
+            .forEach((curve) => {
+              const from = context.anchor!;
+              if (
+                Math.abs(pointDistance(from, curve.center) - curve.radius) <= curve.radius * 1e-9 &&
+                arcContains(curve, from)
+              ) {
+                const tangent = {
+                  id: curve.id,
+                  handle: curve.handle,
+                  a: from,
+                  b: {
+                    x: from.x - (from.y - curve.center.y),
+                    y: from.y + (from.x - curve.center.x),
+                  },
+                };
+                const end = perpendicularFoot(tangent, point, true);
+                if (end && pointDistance(from, end) > aperture)
+                  add("tangent", end, `outgoing:${curve.id}`, 1, { guides: [[from, end]] });
+              }
+              tangentPoints(curve, context.anchor!).forEach((q, i) => {
+                add(
+                  "tangent",
+                  q,
+                  `tangent:${curve.id}:${i}`,
+                  1,
+                  {},
+                  context.forced === "tangent" && closestCurves.some((c) => c.curve === curve),
+                );
+              });
             });
-          });
       } else if (context.tangent && supports("tangent")) {
         for (const item of closestCurves)
           add(
@@ -405,6 +407,29 @@ export class CadDraftingAids {
         const paths = candidates.filter(
           (candidate) => candidate.rank >= 3 && candidate.guides.length === 1,
         );
+        // A real feature retains priority, but a path/object contact must beat
+        // unconstrained nearest-point capture. Reuse the local broad phase.
+        if (!context.forced) {
+          const targets = [...nearbyEdges, ...nearbyCurves];
+          const contacts = candidates.filter((candidate) => candidate.rank <= 1);
+          for (const path of paths) {
+            const guide = path.guides[0]!;
+            for (const target of targets)
+              trackingContacts(guide, target).forEach((q, i) => {
+                if (pointDistance(q, point) >= radius) return;
+                if (
+                  contacts.some(
+                    (candidate) =>
+                      pointDistance(candidate.point, q) <= Math.max(1, aperture) * 1e-9,
+                  )
+                )
+                  return;
+                add("tracking", q, `tracking:object:${path.key}:${target.id}:${i}`, 0.5, {
+                  guides: [[guide[0], q]],
+                });
+              });
+          }
+        }
         for (let i = 0; i < paths.length; i++) {
           const a = paths[i]!;
           const [a0, a1] = a.guides[0]!;
@@ -452,7 +477,34 @@ export class CadDraftingAids {
     if (!manual) this.manualKey = null;
     const selected = cycled ?? manual ?? (old && winner && old.rank <= winner.rank ? old : winner);
     this.selected = selected?.key ?? null;
-    if (selected) return { ...selected, references, ...(delay !== undefined ? { delay } : {}) };
+    if (selected) {
+      const guides = [...selected.guides];
+      if (!context.forced)
+        for (const candidate of candidates) {
+          if (candidate.rank < 3 || candidate.guides.length !== 1) continue;
+          const [a, b] = candidate.guides[0]!;
+          const foot = perpendicularFoot({ id: "guide", handle: "", a, b }, selected.point, true);
+          const tolerance = Math.max(
+            aperture * 1e-7,
+            Number.EPSILON *
+              Math.max(
+                1,
+                Math.abs(a.x),
+                Math.abs(a.y),
+                Math.abs(selected.point.x),
+                Math.abs(selected.point.y),
+              ) *
+              8,
+          );
+          if (
+            foot &&
+            pointDistance(foot, selected.point) <= tolerance &&
+            !guides.some(([origin]) => pointDistance(origin, a) <= tolerance)
+          )
+            guides.push([a, selected.point]);
+        }
+      return { ...selected, guides, references, ...(delay !== undefined ? { delay } : {}) };
+    }
     if (context.forced)
       return {
         point,

@@ -91,6 +91,21 @@ export const UpdateStateSchema = z
     message: z.string().max(500),
     notification: z.boolean(),
     sourceHost: z.string().max(255).nullable(),
+    installer: z
+      .object({
+        phase: z.enum([
+          "available",
+          "downloading",
+          "verifying",
+          "partial",
+          "ready",
+          "preparing",
+          "error",
+        ]),
+        received: z.number().int().nonnegative().optional(),
+        total: z.number().int().positive().optional(),
+      })
+      .optional(),
   })
   .strict();
 export type UpdateState = z.infer<typeof UpdateStateSchema>;

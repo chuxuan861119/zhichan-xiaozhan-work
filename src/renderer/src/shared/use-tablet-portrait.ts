@@ -1,9 +1,9 @@
 import { useSyncExternalStore } from "react";
-import { isTabletInteraction } from "./tablet-input";
+import { hasOptimizedTouch, isTabletLayout } from "./tablet-input";
 
 /** Native orientation excludes the IME avoid area. Width is a fallback for older runtimes. */
 export function isTabletPortrait(): boolean {
-  if (!isTabletInteraction()) return false;
+  if (!isTabletLayout()) return false;
   const orientation = document.documentElement.dataset.tabletOrientation;
   return orientation ? orientation === "portrait" : window.innerWidth <= 760;
 }
@@ -19,4 +19,12 @@ function subscribe(onChange: () => void) {
 
 export function useTabletPortrait() {
   return useSyncExternalStore(subscribe, isTabletPortrait, () => false);
+}
+
+export function useTabletLayout() {
+  return useSyncExternalStore(subscribe, isTabletLayout, () => false);
+}
+
+export function useOptimizedTouch() {
+  return useSyncExternalStore(subscribe, hasOptimizedTouch, () => false);
 }

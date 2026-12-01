@@ -70,6 +70,17 @@
 .patent-folder__row:hover {
   background: #f4f6f9;
 }
+:root[data-touch-optimized="true"]:not([data-device-form="tablet"]) .patent-folder__row {
+  grid-template-columns: 28px minmax(0, 1fr) 76px;
+}
+:root[data-touch-optimized="true"]:not([data-device-form="tablet"]) .patent-folder__columns {
+  padding-left: 97px;
+}
+:root[data-touch-optimized="true"] .patent-folder__row-select {
+  display: grid;
+  place-items: center;
+  align-self: stretch;
+}
 .patent-folder__row[data-selected="true"] {
   background: #edf4ff;
   border-color: #bdd3f5;

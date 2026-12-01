@@ -1,5 +1,17 @@
-export function isTabletInteraction(): boolean {
+let lastPointerType = "";
+
+export function isTabletLayout(): boolean {
   return document.documentElement.dataset.deviceForm === "tablet";
+}
+
+export function hasOptimizedTouch(): boolean {
+  return isTabletLayout() || document.documentElement.dataset.touchOptimized === "true";
+}
+
+export function isTabletInteraction(): boolean {
+  return document.documentElement.dataset.touchOptimized === "true"
+    ? lastPointerType === "touch"
+    : isTabletLayout();
 }
 
 export function isTextEntry(element: Element | null): element is HTMLElement {
@@ -53,8 +65,9 @@ export function installTabletTouchInput(): () => void {
     else rejected = element;
   };
   const down = (event: PointerEvent) => {
-    if (!isTabletInteraction() || event.pointerType !== "touch") return;
     rejected = null;
+    lastPointerType = event.pointerType;
+    if (!hasOptimizedTouch() || event.pointerType !== "touch") return;
     contacts.add(event.pointerId);
     if (contacts.size === 1 && isTextEntry(document.activeElement)) {
       scrolling = {
@@ -124,17 +137,23 @@ export function installTabletTouchInput(): () => void {
     )
       event.preventDefault();
   };
+  const keyboard = () => {
+    lastPointerType = "";
+  };
   window.addEventListener("pointerdown", down, true);
   window.addEventListener("pointermove", move, true);
   window.addEventListener("pointerup", up, true);
   window.addEventListener("pointercancel", up, true);
   window.addEventListener("click", click, true);
+  window.addEventListener("keydown", keyboard, true);
   return () => {
+    lastPointerType = "";
     if (pending) pending.element.inputMode = pending.mode;
     window.removeEventListener("pointerdown", down, true);
     window.removeEventListener("pointermove", move, true);
     window.removeEventListener("pointerup", up, true);
     window.removeEventListener("pointercancel", up, true);
     window.removeEventListener("click", click, true);
+    window.removeEventListener("keydown", keyboard, true);
   };
 }

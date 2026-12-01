@@ -159,6 +159,6 @@
   .window-shell.is-flowchart-active:not(.is-library-active):has(> .patent-tabs) {
   grid-template-rows: 30px 0px minmax(0, 1fr);
 }
-:root[data-device-form="tablet"] .patent-text-selection-gutter {
+:root:is([data-device-form="tablet"], [data-touch-optimized="true"]) .patent-text-selection-gutter {
   touch-action: pan-x pan-y;
 }

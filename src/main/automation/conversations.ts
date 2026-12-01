@@ -225,7 +225,7 @@ export class AutomationConversations {
       throw error;
     } finally {
       try {
-        this.service.releaseSession(sessionId, patent.patentId);
+        await this.service.releaseSession(sessionId, patent.patentId);
       } finally {
         this.contexts.delete(sessionId);
       }

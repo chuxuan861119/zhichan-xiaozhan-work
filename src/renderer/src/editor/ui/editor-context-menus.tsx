@@ -11,6 +11,7 @@ import {
   ClipboardPaste,
   Copy,
   Italic,
+  PaintRoller,
   Redo2,
   Scissors,
   Search,
@@ -132,6 +133,7 @@ export function EditorContextMenus(props: Props) {
       !dragging.current &&
       !contextRef.current &&
       visible() &&
+      !editor.view.dom.dataset.selectedTextDragging &&
       editor.isEditable &&
       !editor.view.composing &&
       commandBus.hasNonEmptyTextSelection(editorId) &&
@@ -454,6 +456,24 @@ export function EditorContextMenus(props: Props) {
         {iconButton("加粗", <Bold />, "bold", format.bold)}
         {iconButton("斜体", <Italic />, "italic", format.italic)}
         {iconButton("下划线", <Underline />, "underline", format.underline)}
+        <button
+          type="button"
+          aria-label="格式刷"
+          aria-pressed={Boolean(format.formatPainterMode)}
+          data-format-painter-control
+          title="格式刷（按住 Shift 点击可连续刷）"
+          disabled={!editor.isEditable || (!format.canUseFormatPainter && !format.formatPainterMode)}
+          onClick={(event) =>
+            execute(() =>
+              commandBus.execute(
+                editorId,
+                event.shiftKey ? "format-painter-repeat" : "format-painter",
+              ),
+            )
+          }
+        >
+          <PaintRoller />
+        </button>
       </div>
       <div className="editor-mini-row">
         <ColorPicker
@@ -596,7 +616,7 @@ export function EditorContextMenus(props: Props) {
       return;
     const items = Array.from(
       event.currentTarget.querySelectorAll<HTMLButtonElement>(
-        ".editor-object-tools button:not(:disabled), [role='menuitem']:not(:disabled)",
+        ".editor-object-tools button:not(:disabled), [data-format-painter-control]:not(:disabled), [role='menuitem']:not(:disabled)",
       ),
     ).filter((element) => !element.closest("[inert]"));
     const index = items.indexOf(document.activeElement as HTMLButtonElement);

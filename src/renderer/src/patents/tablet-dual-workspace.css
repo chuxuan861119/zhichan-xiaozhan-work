@@ -1,0 +1,95 @@
+.tablet-dual-pane-expand,
+.tablet-dual-reset {
+  display: none;
+}
+:root[data-device-form="tablet"] .dual-document-workspace {
+  position: relative;
+}
+:root[data-device-form="tablet"] .dual-document-pane__header {
+  height: 28px;
+}
+:root[data-device-form="tablet"] .dual-document-pane__header .tablet-dual-pane-expand {
+  display: block;
+  position: absolute;
+  right: 36px;
+  top: 0;
+  width: 32px;
+  height: 28px;
+  padding: 0;
+  font-size: 11px;
+}
+:root[data-device-form="tablet"] .dual-document-pane__header .dual-document-pane__close {
+  top: 0;
+  right: 4px;
+  width: 28px;
+  height: 28px;
+}
+:root[data-device-form="tablet"] .dual-document-pane__title-group {
+  left: 34px;
+  right: 74px;
+  max-width: none;
+  transform: none;
+  justify-content: center;
+}
+:root[data-device-form="tablet"] .dual-document-pane__title-group .dual-document-pane__title {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  overflow: hidden;
+  padding-inline: 2px;
+  font-size: 11px;
+}
+.tablet-dual-patent-name {
+  min-width: 0;
+  overflow: hidden;
+  mask-image: linear-gradient(to right, #000 calc(100% - 8px), transparent);
+}
+.tablet-dual-book-label {
+  flex: none;
+}
+:root[data-device-form="tablet"] .dual-document-pane__header .dual-document-pane__swap {
+  height: 28px;
+  width: 30px;
+}
+:root[data-device-form="tablet"] .tablet-dual-reset {
+  display: block;
+  position: absolute;
+  z-index: 14;
+  right: 4px;
+  bottom: 4px;
+  height: 28px;
+  padding-inline: 8px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 11px;
+}
+:root[data-device-form="tablet"] .dual-document-divider::before {
+  content: "";
+  position: absolute;
+  inset: 0 -5px;
+}
+:root[data-device-form="tablet"] .dual-document-divider::after {
+  width: 5px;
+  height: 32px;
+  top: calc(50% - 16px);
+  border-radius: 5px;
+}
+:root[data-device-form="tablet"] .dual-document-pane .patent-editor-workspace {
+  padding: 4px;
+}
+:root[data-device-form="tablet"] .dual-document-pane .patent-page-with-rail {
+  --document-structure-ruler-gap: 4px;
+  --patent-function-rail-collapsed-width: 24px;
+  --patent-function-rail-gap: 4px;
+  --patent-function-rail-reserved-width: 28px;
+}
+:root[data-device-form="tablet"]
+  .dual-document-pane
+  .patent-global-function-rail__collapsed-toggle {
+  padding-inline: 3px;
+  font-size: 11px;
+  height: 96px;
+  min-height: 96px;
+}

@@ -56,31 +56,34 @@ export function editCadTransaction(
             ]),
           ]
         : edited.scene.entities.map((e) => e.handle);
-      edited.metadata = context.clip
-        ? pasteCadMetadata(
-            context.project,
-            context.clip.project,
-            context.clip.handles,
-            edited.result!.handles as string[],
-            (params as { delta: [number, number] }).delta,
-            context.before,
-            after,
-            () => crypto.randomUUID(),
-            context.inside,
-          )
-        : applyCadMutation(
-            context.project,
-            {
-              command,
-              params: params as Record<string, unknown>,
-              result: edited.result,
-              before: context.before,
+      edited.metadata =
+        context.clip && !(params as { asBlock?: boolean }).asBlock
+          ? pasteCadMetadata(
+              context.project,
+              context.clip.project,
+              context.clip.handles,
+              edited.result!.handles as string[],
+              (params as { delta: [number, number] }).delta,
+              context.before,
               after,
-              inside: context.inside,
-              primitives: edited.scene.primitives,
-            },
-            () => crypto.randomUUID(),
-          );
+              () => crypto.randomUUID(),
+              context.inside,
+            )
+          : applyCadMutation(
+              context.project,
+              {
+                command,
+                params: (params as { asBlock?: boolean }).asBlock
+                  ? { ...params, handles: [] }
+                  : (params as Record<string, unknown>),
+                result: edited.result,
+                before: context.before,
+                after,
+                inside: context.inside,
+                primitives: edited.scene.primitives,
+              },
+              () => crypto.randomUUID(),
+            );
       assertCadDetailBounds(edited.metadata, edited.scene);
     }
     accepted = true;

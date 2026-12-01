@@ -1,10 +1,13 @@
 import { createHash } from "node:crypto";
 import { createWriteStream } from "node:fs";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import yazl from "yazl";
 import { validateCanonicalDocument } from "../../shared/document/validation.js";
 import { FLOWCHART_MAX_SOURCE_XML_BYTES } from "../../shared/flowcharts/limits.js";
 import { JsonObjectSchema } from "../../shared/ipc/primitives.js";
 import { CanonicalPatentSchema, PATENT_BOOK_ORDER } from "../../shared/patent/model.js";
+import type { StoredAsset } from "../assets/asset-store.js";
 import {
   assetEntryByteLimit,
   bookEntryName,
@@ -15,6 +18,7 @@ import {
   flowchartEntryName,
   MAX_ARCHIVE_ENTRIES,
   MAX_ARCHIVE_UNCOMPRESSED_BYTES,
+  MAX_STANDARD_PATENT_ARCHIVE_BYTES,
   MAX_ASSET_ENTRY_BYTES,
   MAX_JSON_BYTES,
   MAX_MANIFEST_BYTES,
@@ -30,26 +34,36 @@ import {
 import { portablePatdocPayload } from "./patdoc-transfer-scope.js";
 
 const ZIP_EPOCH = new Date("1980-01-01T00:00:00.000Z");
+type AssetDescriptor = StoredAsset["descriptor"];
+type ArchiveOptions = {
+  verifiedBackup?: boolean;
+  loadAsset?(assetId: string): Promise<StoredAsset>;
+  loadFlowchart?(projectId: string): Uint8Array | Promise<Uint8Array>;
+};
 
 function validateArchiveCapacity(
   manifestBytes: Uint8Array,
   jsonEntries: readonly Uint8Array[],
-  assets: PatdocPayload["assets"],
-  sources: readonly Uint8Array[],
+  assets: readonly AssetDescriptor[],
+  sourceSizes: readonly number[],
   maximumBytes: number,
 ): void {
-  const binaryEntries = [...assets.flatMap((asset) => [asset.original, asset.preview]), ...sources];
+  const binarySizes = [
+    ...assets.flatMap((asset) => [asset.byteLength, asset.previewByteLength]),
+    ...sourceSizes,
+  ];
   if (
     manifestBytes.byteLength > MAX_MANIFEST_BYTES ||
     jsonEntries.some((bytes) => bytes.byteLength > MAX_JSON_BYTES) ||
     assets.some(
       (asset) =>
-        asset.original.byteLength > assetEntryByteLimit(originalEntryName(asset.descriptor)) ||
-        asset.preview.byteLength > MAX_ASSET_ENTRY_BYTES,
+        asset.byteLength > assetEntryByteLimit(originalEntryName(asset)) ||
+        asset.previewByteLength > MAX_ASSET_ENTRY_BYTES,
     ) ||
-    1 + jsonEntries.length + binaryEntries.length > MAX_ARCHIVE_ENTRIES ||
+    1 + jsonEntries.length + binarySizes.length > MAX_ARCHIVE_ENTRIES ||
     manifestBytes.byteLength +
-      [...jsonEntries, ...binaryEntries].reduce((sum, bytes) => sum + bytes.byteLength, 0) >
+      jsonEntries.reduce((sum, bytes) => sum + bytes.byteLength, 0) +
+      binarySizes.reduce((sum, bytes) => sum + bytes, 0) >
       maximumBytes
   ) {
     throw new PatdocError(
@@ -93,25 +107,35 @@ function validateAssets(
     throw new PatdocError("RESOURCE_MISMATCH", "资源列表与文档描述不一致。");
   }
   for (const descriptor of descriptors) {
-    const stored = storedById.get(descriptor.assetId);
-    if (!stored || JSON.stringify(stored.descriptor) !== JSON.stringify(descriptor)) {
-      throw new PatdocError("RESOURCE_MISMATCH", "资源描述与文档不一致。");
-    }
-    if (
-      stored.original.byteLength !== descriptor.byteLength ||
-      stored.preview.byteLength !== descriptor.previewByteLength ||
-      sha256(stored.original) !== descriptor.sha256 ||
-      sha256(stored.preview) !== descriptor.previewSha256
-    ) {
-      throw new PatdocError("RESOURCE_MISMATCH", "资源大小或哈希不一致。");
-    }
+    validateAsset(storedById.get(descriptor.assetId), descriptor);
   }
 }
 
-function validatePayload(payload: PatentPatdocPayload): PatentPatdocPayload {
+function validateAsset(
+  stored: StoredAsset | undefined,
+  descriptor: AssetDescriptor,
+): asserts stored is StoredAsset {
+  if (!stored || JSON.stringify(stored.descriptor) !== JSON.stringify(descriptor)) {
+    throw new PatdocError("RESOURCE_MISMATCH", "资源描述与文档不一致。");
+  }
+  if (
+    stored.original.byteLength !== descriptor.byteLength ||
+    stored.preview.byteLength !== descriptor.previewByteLength ||
+    sha256(stored.original) !== descriptor.sha256 ||
+    sha256(stored.preview) !== descriptor.previewSha256
+  ) {
+    throw new PatdocError("RESOURCE_MISMATCH", "资源大小或哈希不一致。");
+  }
+}
+
+function validatePayload(
+  payload: PatentPatdocPayload,
+  options?: ArchiveOptions,
+): PatentPatdocPayload {
   const patent = CanonicalPatentSchema.parse(payload.patent);
-  validateAssets(payload.assets, patent.assets);
+  if (!options?.loadAsset) validateAssets(payload.assets, patent.assets);
   const flowcharts = payload.flowcharts ?? [];
+  if (options?.loadFlowchart) return { patent, assets: payload.assets };
   const sourceByProjectId = new Map(
     flowcharts.map((flowchart) => [flowchart.projectId, flowchart]),
   );
@@ -137,6 +161,88 @@ function validatePayload(payload: PatentPatdocPayload): PatentPatdocPayload {
     flowcharts,
     ...(payload.snapshots === undefined ? {} : { snapshots: payload.snapshots }),
   };
+}
+
+const zipOptions = { mtime: ZIP_EPOCH, mode: 0o100600 };
+
+function addLazy(
+  zip: yazl.ZipFile,
+  path: string,
+  size: number,
+  load: () => Promise<Uint8Array>,
+): void {
+  zip.addReadStreamLazy(path, { ...zipOptions, size }, (done) => {
+    void load()
+      .then((bytes) => done(null, Readable.from([bytes])))
+      .catch((error: unknown) => {
+        (zip.outputStream as Readable).destroy(
+          error instanceof Error ? error : new Error(String(error)),
+        );
+      });
+  });
+}
+
+function addAssets(
+  zip: yazl.ZipFile,
+  descriptors: readonly AssetDescriptor[],
+  assets: readonly StoredAsset[],
+  load?: ArchiveOptions["loadAsset"],
+): void {
+  if (!load) {
+    for (const asset of assets) {
+      zip.addBuffer(Buffer.from(asset.original), originalEntryName(asset.descriptor), zipOptions);
+      zip.addBuffer(
+        Buffer.from(asset.preview),
+        previewEntryName(asset.descriptor.assetId),
+        zipOptions,
+      );
+    }
+    return;
+  }
+  for (const descriptor of descriptors) {
+    // ZIP writes entries serially. Only the active asset is materialized,
+    // and its original/preview are read and checked together exactly once.
+    let preview: Uint8Array | undefined;
+    addLazy(zip, originalEntryName(descriptor), descriptor.byteLength, async () => {
+      const asset = await load(descriptor.assetId);
+      validateAsset(asset, descriptor);
+      preview = asset.preview;
+      return asset.original;
+    });
+    addLazy(zip, previewEntryName(descriptor.assetId), descriptor.previewByteLength, async () => {
+      if (!preview) throw new Error("缺少已核验的资源预览。");
+      const bytes = preview;
+      preview = undefined;
+      return bytes;
+    });
+  }
+}
+
+function archiveAssets(descriptors: readonly AssetDescriptor[]) {
+  return descriptors.map((asset) => ({
+    assetId: asset.assetId,
+    original: originalEntryName(asset),
+    preview: previewEntryName(asset.assetId),
+    originalSha256: asset.sha256,
+    originalByteLength: asset.byteLength,
+    previewSha256: asset.previewSha256,
+    previewByteLength: asset.previewByteLength,
+  }));
+}
+
+async function writeZip(path: string, add: (zip: yazl.ZipFile) => void): Promise<void> {
+  const zip = new yazl.ZipFile();
+  add(zip);
+  const output = createWriteStream(path, { flags: "wx" });
+  const stream = zip.outputStream as Readable;
+  zip.on("error", (error) => stream.destroy(error));
+  const writing = pipeline(stream, output);
+  try {
+    zip.end();
+  } catch (error) {
+    stream.destroy(error instanceof Error ? error : new Error(String(error)));
+  }
+  await writing;
 }
 
 function patentMetadata(patent: PatentPatdocPayload["patent"]): unknown {
@@ -175,6 +281,7 @@ function patentMetadata(patent: PatentPatdocPayload["patent"]): unknown {
 export async function writePatdoc(
   path: string,
   input: PatdocPayload | PatentPatdocPayload,
+  archiveOptions?: ArchiveOptions,
 ): Promise<void> {
   if (!isPatentPatdocPayload(input)) {
     const documentResult = validateCanonicalDocument(input.document);
@@ -184,11 +291,12 @@ export async function writePatdoc(
       throw new PatdocError("RESOURCE_MISMATCH", "分块图纸只能保存于专利图纸工作稿。");
     const settings = JsonObjectSchema.parse(input.settings);
     const editorState = JsonObjectSchema.parse(input.editorState);
-    validateAssets(input.assets, document.assets);
+    if (!archiveOptions?.loadAsset) validateAssets(input.assets, document.assets);
     const assets = [...input.assets].sort((left, right) =>
       left.descriptor.assetId.localeCompare(right.descriptor.assetId),
     );
     const documentBytes = jsonBytes(document);
+    const descriptors = [...document.assets].sort((a, b) => a.assetId.localeCompare(b.assetId));
     const settingsBytes = jsonBytes(settings);
     const editorStateBytes = jsonBytes(editorState);
     const manifest: DocumentPatdocManifest = {
@@ -198,56 +306,55 @@ export async function writePatdoc(
       document: fileReference(documentEntryName(), documentBytes),
       settings: fileReference(documentSettingsEntryName(), settingsBytes),
       editorState: fileReference(documentEditorStateEntryName(), editorStateBytes),
-      assets: assets.map((asset) => ({
-        assetId: asset.descriptor.assetId,
-        original: originalEntryName(asset.descriptor),
-        preview: previewEntryName(asset.descriptor.assetId),
-        originalSha256: sha256(asset.original),
-        originalByteLength: asset.original.byteLength,
-        previewSha256: sha256(asset.preview),
-        previewByteLength: asset.preview.byteLength,
-      })),
+      assets: archiveAssets(descriptors),
     };
     const manifestBytes = jsonBytes(manifest);
     validateArchiveCapacity(
       manifestBytes,
       [documentBytes, settingsBytes, editorStateBytes],
-      assets,
+      descriptors,
       [],
       256 * 1024 * 1024,
     );
-    await new Promise<void>((resolve, reject) => {
-      const zip = new yazl.ZipFile();
-      const output = createWriteStream(path, { flags: "wx" });
-      const fail = (error: Error) => reject(error);
-      output.on("close", resolve);
-      output.on("error", fail);
-      zip.outputStream.on("error", fail);
-      zip.outputStream.pipe(output);
-      const options = { mtime: ZIP_EPOCH, mode: 0o100600 };
-      zip.addBuffer(manifestBytes, "manifest.json", options);
-      zip.addBuffer(documentBytes, documentEntryName(), options);
-      zip.addBuffer(settingsBytes, documentSettingsEntryName(), options);
-      zip.addBuffer(editorStateBytes, documentEditorStateEntryName(), options);
-      for (const asset of assets) {
-        zip.addBuffer(Buffer.from(asset.original), originalEntryName(asset.descriptor), options);
-        zip.addBuffer(
-          Buffer.from(asset.preview),
-          previewEntryName(asset.descriptor.assetId),
-          options,
-        );
-      }
-      zip.end();
+    await writeZip(path, (zip) => {
+      zip.addBuffer(manifestBytes, "manifest.json", zipOptions);
+      zip.addBuffer(documentBytes, documentEntryName(), zipOptions);
+      zip.addBuffer(settingsBytes, documentSettingsEntryName(), zipOptions);
+      zip.addBuffer(editorStateBytes, documentEditorStateEntryName(), zipOptions);
+      addAssets(zip, descriptors, assets, archiveOptions?.loadAsset);
     });
     return;
   }
-  const payload = validatePayload(portablePatdocPayload(input));
+  const payload = validatePayload(portablePatdocPayload(input), archiveOptions);
   const assets = [...payload.assets].sort((left, right) =>
     left.descriptor.assetId.localeCompare(right.descriptor.assetId),
   );
   const flowcharts = [...(payload.flowcharts ?? [])].sort((left, right) =>
     left.projectId.localeCompare(right.projectId),
   );
+  const descriptors = [...payload.patent.assets].sort((a, b) => a.assetId.localeCompare(b.assetId));
+  const loadFlowchart = archiveOptions?.loadFlowchart;
+  const flowchartReferences: PatdocManifest["flowcharts"] = [];
+  if (loadFlowchart) {
+    for (const project of [...payload.patent.flowchartProjects].sort((a, b) =>
+      a.projectId.localeCompare(b.projectId),
+    )) {
+      const source = await loadFlowchart(project.projectId);
+      const reference = fileReference(flowchartEntryName(project.projectId), source);
+      if (
+        reference.byteLength > FLOWCHART_MAX_SOURCE_XML_BYTES ||
+        reference.sha256 !== project.sourceSha256
+      )
+        throw new PatdocError("RESOURCE_MISMATCH", "流程图源文件哈希与专利描述不一致。");
+      flowchartReferences.push({ projectId: project.projectId, ...reference });
+    }
+  } else {
+    for (const flowchart of flowcharts)
+      flowchartReferences.push({
+        projectId: flowchart.projectId,
+        ...fileReference(flowchartEntryName(flowchart.projectId), flowchart.source),
+      });
+  }
   const patentBytes = jsonBytes(patentMetadata(payload.patent));
   const bookFiles = PATENT_BOOK_ORDER.map((kind) => {
     const book = payload.patent.books.find((candidate) => candidate.kind === kind);
@@ -266,19 +373,8 @@ export async function writePatdoc(
       kind,
       ...fileReference(path, bytes),
     })),
-    assets: assets.map((asset) => ({
-      assetId: asset.descriptor.assetId,
-      original: originalEntryName(asset.descriptor),
-      preview: previewEntryName(asset.descriptor.assetId),
-      originalSha256: sha256(asset.original),
-      originalByteLength: asset.original.byteLength,
-      previewSha256: sha256(asset.preview),
-      previewByteLength: asset.preview.byteLength,
-    })),
-    flowcharts: flowcharts.map((flowchart) => ({
-      projectId: flowchart.projectId,
-      ...fileReference(flowchartEntryName(flowchart.projectId), flowchart.source),
-    })),
+    assets: archiveAssets(descriptors),
+    flowcharts: flowchartReferences,
   };
 
   const manifestBytes = jsonBytes(manifest);
@@ -286,40 +382,33 @@ export async function writePatdoc(
   validateArchiveCapacity(
     manifestBytes,
     jsonEntries,
-    assets,
-    flowcharts.map((source) => source.source),
-    payload.patent.assets.some((a) => a.kind === "drawing-tiles")
+    descriptors,
+    flowchartReferences.map((source) => source.byteLength),
+    (archiveOptions?.verifiedBackup && payload.patent.patentType === "design") ||
+      payload.patent.assets.some((a) => a.kind === "drawing-tiles")
       ? MAX_ARCHIVE_UNCOMPRESSED_BYTES
-      : 256 * 1024 * 1024,
+      : MAX_STANDARD_PATENT_ARCHIVE_BYTES,
   );
-  await new Promise<void>((resolve, reject) => {
-    const zip = new yazl.ZipFile();
-    const output = createWriteStream(path, { flags: "wx" });
-    const fail = (error: Error) => reject(error);
-    output.on("close", resolve);
-    output.on("error", fail);
-    zip.outputStream.on("error", fail);
-    zip.outputStream.pipe(output);
-    const options = { mtime: ZIP_EPOCH, mode: 0o100600 };
-    zip.addBuffer(manifestBytes, "manifest.json", options);
-    zip.addBuffer(patentBytes, patentEntryName(), options);
-    for (const book of bookFiles) zip.addBuffer(book.bytes, book.path, options);
-    for (const asset of assets) {
-      zip.addBuffer(Buffer.from(asset.original), originalEntryName(asset.descriptor), options);
-      zip.addBuffer(
-        Buffer.from(asset.preview),
-        previewEntryName(asset.descriptor.assetId),
-        options,
-      );
+  await writeZip(path, (zip) => {
+    zip.addBuffer(manifestBytes, "manifest.json", zipOptions);
+    zip.addBuffer(patentBytes, patentEntryName(), zipOptions);
+    for (const book of bookFiles) zip.addBuffer(book.bytes, book.path, zipOptions);
+    addAssets(zip, descriptors, assets, archiveOptions?.loadAsset);
+    if (loadFlowchart) {
+      for (const ref of flowchartReferences)
+        addLazy(zip, ref.path, ref.byteLength, async () => {
+          const bytes = await loadFlowchart(ref.projectId);
+          if (bytes.byteLength !== ref.byteLength || sha256(bytes) !== ref.sha256)
+            throw new PatdocError("RESOURCE_MISMATCH", "归档期间流程图源文件发生变化。");
+          return bytes;
+        });
+    } else {
+      for (const flowchart of flowcharts)
+        zip.addBuffer(
+          Buffer.from(flowchart.source),
+          flowchartEntryName(flowchart.projectId),
+          zipOptions,
+        );
     }
-    for (const flowchart of flowcharts) {
-      zip.addBuffer(
-        Buffer.from(flowchart.source),
-        flowchartEntryName(flowchart.projectId),
-        options,
-      );
-    }
-
-    zip.end();
   });
 }

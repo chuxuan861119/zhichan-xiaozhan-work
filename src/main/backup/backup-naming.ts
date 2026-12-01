@@ -70,6 +70,28 @@ export function managedBackupIdentity(
     Number(match[3]) === info.revision
   );
 }
+
+// Filename identity is only a filter. Destructive operations also verify the
+// archive and compare its full ID, type and revision with the name.
+export function managedBackupGroup(name: string): string | undefined {
+  const leaf = basename(name);
+  const legacy = legacyPattern.exec(leaf);
+  const match = legacy ?? modernPattern.exec(leaf);
+  const id = match?.[2];
+  return match && id ? `${match[1]}:${legacy ? fingerprint(id) : id}` : undefined;
+}
+
+export function backupDocumentGroup(
+  info: Pick<BackupNameInfo, "documentType" | "documentId">,
+): string {
+  return `${info.documentType === "patent" ? "PAT" : "DOC"}:${fingerprint(info.documentId)}`;
+}
+
+export function managedBackupRevision(name: string): number | undefined {
+  const leaf = basename(name);
+  const revision = Number((legacyPattern.exec(leaf) ?? modernPattern.exec(leaf))?.[3]);
+  return Number.isSafeInteger(revision) && revision >= 0 ? revision : undefined;
+}
 export function backupNameToken(name: string): string | undefined {
   return modernPattern.exec(basename(name))?.[4];
 }

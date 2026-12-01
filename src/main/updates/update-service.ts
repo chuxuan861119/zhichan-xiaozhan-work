@@ -9,6 +9,7 @@ import {
   UpdateFeedSchema,
   type UpdateState,
 } from "../../shared/updates/model.js";
+import { installerUrl, UpdateInstaller } from "./update-installer.js";
 
 export type UpdateConfig = {
   feedUrl: string;
@@ -21,8 +22,13 @@ const HistorySchema = z
     skippedVersion: StableVersionSchema.nullable().default(null),
     postponedVersion: StableVersionSchema.nullable().default(null),
     remindAfter: z.number().finite().nonnegative().default(0),
+    highestVersion: StableVersionSchema.nullable().default(null),
   })
   .strict();
+export type UpdateInstallRequest = {
+  verify(): Promise<string>;
+  cancel(): void;
+};
 type Options = {
   currentVersion: string;
   platform: string;
@@ -31,6 +37,8 @@ type Options = {
   config: UpdateConfig;
   readEnabled(): Promise<boolean>;
   openExternal(url: string): Promise<void>;
+  installerDirectory?: string;
+  requestInstall?(request: UpdateInstallRequest): void;
   unconfiguredMessage?: string;
   automaticAllowed: boolean;
   fetcher?: typeof fetch;
@@ -41,6 +49,7 @@ type Options = {
 };
 const DAY = 24 * 60 * 60 * 1000;
 const CHECK_INTERVAL = 2 * 60 * 60 * 1000;
+const PREPARING_INSTALL = "正在检查并保存文档…";
 export class SoftwareUpdateService {
   private snapshot: UpdateState;
   private history = HistorySchema.parse({});
@@ -50,11 +59,15 @@ export class SoftwareUpdateService {
   private started = false;
   private closed = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
+  private reminder: ReturnType<typeof setTimeout> | undefined;
   private controller: AbortController | undefined;
   private pending: Promise<UpdateState> | undefined;
   private manual = false;
   private epoch = 0;
-  private notifiedVersion: string | null = null;
+  private readonly installer: UpdateInstaller | undefined;
+  private readyRelease: UpdateState["release"] = null;
+  private downloadOperation: Promise<void> | undefined;
+  private downloadController: AbortController | undefined;
   constructor(private readonly options: Options) {
     this.snapshot = {
       currentVersion: options.currentVersion,
@@ -66,12 +79,38 @@ export class SoftwareUpdateService {
       notification: false,
       sourceHost: null,
     };
+    this.installer = options.installerDirectory
+      ? new UpdateInstaller(options.installerDirectory, options.fetcher)
+      : undefined;
     this.initialized = readFile(options.statePath, "utf8")
       .then((value) => {
         this.history = HistorySchema.parse(JSON.parse(value));
         this.snapshot.lastCheckedAt = this.history.lastCheckedAt;
       })
-      .catch(() => {});
+      .catch(() => {})
+      .then(async () => {
+        const ready = await this.installer?.restore();
+        if (
+          !ready ||
+          compareVersions(ready.version, options.currentVersion) <= 0 ||
+          (this.history.highestVersion &&
+            compareVersions(ready.version, this.history.highestVersion) < 0)
+        )
+          return;
+        try {
+          this.secureUrl(ready.downloadUrl, true);
+        } catch {
+          return;
+        }
+        this.readyRelease = ready;
+        this.snapshot = {
+          ...this.snapshot,
+          status: "available",
+          release: ready,
+          installer: { phase: "ready" },
+          message: `版本 ${ready.version} 已下载`,
+        };
+      });
   }
   state(): UpdateState {
     return structuredClone(this.snapshot);
@@ -96,6 +135,7 @@ export class SoftwareUpdateService {
     this.enabled = enabled;
     if (this.timer) clearTimeout(this.timer);
     this.timer = undefined;
+    clearTimeout(this.reminder);
     if (!enabled) {
       this.controller?.abort();
       this.publish({
@@ -166,6 +206,62 @@ export class SoftwareUpdateService {
       throw new Error("Untrusted download origin");
     return url;
   }
+
+  private shouldNotify(version: string) {
+    return (
+      this.enabled &&
+      this.history.skippedVersion !== version &&
+      !(this.history.postponedVersion === version && this.history.remindAfter > Date.now())
+    );
+  }
+
+  private scheduleReminder() {
+    clearTimeout(this.reminder);
+    const version = this.snapshot.release?.version;
+    const delay = this.history.remindAfter - Date.now();
+    if (
+      !this.closed &&
+      this.started &&
+      this.enabled &&
+      this.options.automaticAllowed &&
+      version &&
+      version === this.history.postponedVersion &&
+      this.history.skippedVersion !== version &&
+      delay > 0
+    ) {
+      this.reminder = setTimeout(
+        () => {
+          if (this.snapshot.release?.version !== version || !this.enabled || this.closed) return;
+          if (this.shouldNotify(version)) this.publish({ notification: true });
+          else this.scheduleReminder();
+        },
+        Math.min(delay, DAY),
+      );
+      this.reminder.unref?.();
+    }
+  }
+
+  private async installerState(
+    release: NonNullable<UpdateState["release"]>,
+  ): Promise<UpdateState["installer"]> {
+    if (!this.installer || !installerUrl(release)) return undefined;
+    if (this.snapshot.release?.downloadUrl === release.downloadUrl && this.downloadOperation)
+      return this.snapshot.installer;
+    if (
+      this.readyRelease?.version === release.version &&
+      this.readyRelease.downloadUrl === release.downloadUrl
+    ) {
+      if (await this.installer.cachedBytes(release).catch(() => 0)) {
+        return this.snapshot.release?.downloadUrl === release.downloadUrl &&
+          this.snapshot.installer?.phase === "preparing"
+          ? this.snapshot.installer
+          : { phase: "ready" };
+      }
+      this.readyRelease = null;
+    }
+    const received = await this.installer.partialBytes(release).catch(() => 0);
+    return received ? { phase: "partial", received } : { phase: "available" };
+  }
   private async performCheck(): Promise<UpdateState> {
     const epoch = this.epoch;
     const config = this.options.config;
@@ -185,8 +281,6 @@ export class SoftwareUpdateService {
       const url = this.secureUrl(config.feedUrl);
       this.publish({
         status: "checking",
-        release: null,
-        notification: false,
         message: "正在检查新版本…",
         sourceHost: url.hostname,
       });
@@ -222,46 +316,78 @@ export class SoftwareUpdateService {
       releases.sort((a, b) => compareVersions(b.version, a.version));
       if (controller.signal.aborted || this.closed || epoch !== this.epoch) return this.state();
       const newest = releases[0];
-      const release =
+      let release =
         newest && compareVersions(newest.version, this.options.currentVersion) > 0 ? newest : null;
+      if (
+        release &&
+        this.history.highestVersion &&
+        compareVersions(release.version, this.history.highestVersion) < 0
+      )
+        release = null;
       const checkedAt = new Date().toISOString();
-      await this.persist({ lastCheckedAt: checkedAt });
+      await this.persist({
+        lastCheckedAt: checkedAt,
+        ...(release ? { highestVersion: release.version } : {}),
+      });
+      if (controller.signal.aborted || this.closed || epoch !== this.epoch) return this.state();
+      if (this.snapshot.release?.downloadUrl !== release?.downloadUrl)
+        this.downloadController?.abort();
+      const installer = release ? await this.installerState(release) : undefined;
       if (controller.signal.aborted || this.closed || epoch !== this.epoch) return this.state();
       const notification = Boolean(
         release &&
-          !this.manual &&
-          this.enabled &&
-          this.notifiedVersion !== release.version &&
-          this.history.skippedVersion !== release.version &&
-          !(
-            this.history.postponedVersion === release.version &&
-            this.history.remindAfter > Date.now()
-          ),
+          this.shouldNotify(release.version) &&
+          (!this.manual ||
+            (this.snapshot.notification && this.snapshot.release?.version === release.version)),
       );
-      if (notification) this.notifiedVersion = release?.version ?? null;
       this.publish({
         status: !newest ? "unavailable" : release ? "available" : "latest",
         release,
+        installer,
         lastCheckedAt: checkedAt,
         notification,
         message: !newest
           ? "暂未发布适用于当前系统和架构的版本。"
           : release
-            ? `发现新版本 ${release.version}`
-            : config.channel === "preview"
-              ? "当前已是最新预览版本"
-              : parseVersion(this.options.currentVersion)?.pre.length
-                ? "暂无可升级的稳定版本"
-                : "当前已是最新稳定版本",
+            ? installer?.phase === "preparing"
+              ? PREPARING_INSTALL
+              : installer?.phase === "ready"
+                ? `版本 ${release.version} 已下载`
+                : `发现新版本 ${release.version}`
+            : compareVersions(newest.version, this.options.currentVersion) > 0
+              ? "正在等待发布渠道更新，请稍后重试。"
+              : config.channel === "preview"
+                ? "当前已是最新预览版本"
+                : parseVersion(this.options.currentVersion)?.pre.length
+                  ? "暂无可升级的稳定版本"
+                  : "当前已是最新稳定版本",
       });
+      this.scheduleReminder();
     } catch {
-      if (!this.closed && epoch === this.epoch)
-        this.publish({
-          status: "error",
-          release: null,
-          notification: false,
-          message: "暂时无法检查更新，请检查网络后重试。编辑和保存不受影响。",
-        });
+      if (!this.closed && epoch === this.epoch) {
+        const cached = this.snapshot.release;
+        const installer = this.snapshot.installer;
+        if (cached && installer) {
+          this.publish({
+            status: "available",
+            notification:
+              this.shouldNotify(cached.version) && (!this.manual || this.snapshot.notification),
+            message:
+              installer.phase === "ready"
+                ? `版本 ${cached.version} 已下载`
+                : "暂时无法检查更新，可稍后重试。",
+          });
+          this.scheduleReminder();
+        } else {
+          this.publish({
+            status: "error",
+            release: null,
+            installer: undefined,
+            notification: false,
+            message: "暂时无法检查更新，请检查网络后重试。编辑和保存不受影响。",
+          });
+        }
+      }
     } finally {
       clearTimeout(timer);
       if (this.controller === controller) this.controller = undefined;
@@ -293,6 +419,7 @@ export class SoftwareUpdateService {
     this.publish({ notification: false });
     try {
       await this.persist(patch);
+      this.scheduleReminder();
     } catch (error) {
       this.publish({ message: "提醒已关闭，但未能保存提醒偏好。请检查本机存储后重试。" });
       throw error;
@@ -305,11 +432,159 @@ export class SoftwareUpdateService {
       throw new Error("Update no longer available");
     await this.options.openExternal(this.secureUrl(release.downloadUrl, true).href);
   }
+  async download(version: string): Promise<void> {
+    await this.initialized;
+    const release = this.snapshot.release;
+    if (
+      this.closed ||
+      !this.installer ||
+      release?.version !== version ||
+      !installerUrl(release) ||
+      this.snapshot.installer?.phase === "ready" ||
+      this.snapshot.installer?.phase === "preparing" ||
+      this.history.highestVersion !== version
+    )
+      throw new Error("Update no longer available");
+    if (this.downloadOperation) {
+      if (!this.downloadController?.signal.aborted) return this.downloadOperation;
+      await this.downloadOperation;
+      return this.download(version);
+    }
+    this.secureUrl(release.downloadUrl, true);
+    const controller = new AbortController();
+    this.downloadController = controller;
+    const update = (installer: NonNullable<UpdateState["installer"]>, message?: string) => {
+      if (this.snapshot.release?.downloadUrl === release.downloadUrl && !this.closed)
+        this.publish({ installer, ...(message ? { message } : {}) });
+    };
+    update({ phase: "downloading", received: 0 });
+    let lastProgress = 0;
+    const operation = this.installer
+      .download(
+        release,
+        controller.signal,
+        (received, total) => {
+          if (received !== 0 && received !== total && Date.now() - lastProgress < 120) return;
+          lastProgress = Date.now();
+          update({ phase: "downloading", received, total });
+        },
+        () => update({ phase: "verifying" }),
+      )
+      .then(
+        async () => {
+          if (this.closed || !this.isCurrentRelease(release)) return;
+          this.readyRelease = release;
+          if (controller.signal.aborted || !this.options.requestInstall) {
+            update({ phase: "ready" }, `版本 ${version} 已下载`);
+            return;
+          }
+          await this.prepareInstall(release, controller.signal);
+        },
+        async () => {
+          const received = (await this.installer?.partialBytes(release).catch(() => 0)) ?? 0;
+          update(
+            {
+              phase: received ? "partial" : controller.signal.aborted ? "available" : "error",
+              received,
+            },
+            controller.signal.aborted
+              ? "已取消下载，可稍后继续。"
+              : "下载或校验未完成，请重试，或前往官方下载。",
+          );
+        },
+      );
+    this.downloadOperation = operation;
+    try {
+      await operation;
+    } finally {
+      this.downloadOperation = undefined;
+      this.downloadController = undefined;
+    }
+  }
+
+  cancelDownload(version: string) {
+    if (this.snapshot.release?.version === version) this.downloadController?.abort();
+  }
+
+  async install(version: string): Promise<void> {
+    await this.initialized;
+    const release = this.snapshot.release;
+    if (release?.version !== version || this.snapshot.installer?.phase !== "ready")
+      throw new Error("Update is no longer ready to install");
+    await this.prepareInstall(release);
+  }
+
+  private isCurrentRelease(release: NonNullable<UpdateState["release"]>): boolean {
+    return (
+      this.snapshot.release?.version === release.version &&
+      this.snapshot.release.downloadUrl === release.downloadUrl &&
+      this.history.highestVersion === release.version
+    );
+  }
+
+  private async prepareInstall(
+    release: NonNullable<UpdateState["release"]>,
+    downloadSignal?: AbortSignal,
+  ): Promise<void> {
+    const requestInstall = this.options.requestInstall;
+    if (this.closed || !requestInstall || !this.isCurrentRelease(release))
+      throw new Error("Update is no longer ready to install");
+    const verify = () => this.verifiedInstaller(release.version);
+    const cancel = () => {
+      if (this.isCurrentRelease(release) && this.snapshot.installer?.phase === "preparing") {
+        this.publish({
+          installer: { phase: "ready" },
+          message: `版本 ${release.version} 已下载`,
+        });
+      }
+    };
+    this.publish({ installer: { phase: "preparing" }, message: PREPARING_INSTALL });
+    try {
+      await verify();
+      if (downloadSignal?.aborted) {
+        cancel();
+        return;
+      }
+      if (this.closed) throw new Error("Update service is shutting down");
+      requestInstall({ verify, cancel });
+    } catch (error) {
+      cancel();
+      throw error;
+    }
+  }
+
+  async verifiedInstaller(version: string): Promise<string> {
+    const release = this.snapshot.release;
+    if (
+      !this.installer ||
+      release?.version !== version ||
+      !this.isCurrentRelease(release) ||
+      (this.snapshot.installer?.phase !== "ready" && this.snapshot.installer?.phase !== "preparing")
+    )
+      throw new Error("Update is no longer ready to install");
+    try {
+      const path = await this.installer.verifiedPath(release);
+      if (!this.isCurrentRelease(release)) throw new Error("Update is no longer ready to install");
+      return path;
+    } catch (error) {
+      if (this.isCurrentRelease(release)) {
+        this.readyRelease = null;
+        this.publish({
+          installer: { phase: "error" },
+          message: "本地安装包不可用，请重新下载。",
+        });
+      }
+      throw error;
+    }
+  }
   async close(): Promise<void> {
     this.closed = true;
     if (this.timer) clearTimeout(this.timer);
+    clearTimeout(this.reminder);
     this.controller?.abort();
+    this.downloadController?.abort();
     await this.pending;
+    await this.downloadOperation?.catch(() => undefined);
     await this.persistence.catch(() => {});
   }
 }

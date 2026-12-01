@@ -48,6 +48,9 @@ export class AgreementService {
     this.legacyHistory = this.options.usage?.hasConsentHistory() ?? false;
     this.loaded = true;
   }
+  private get desktopStatistics() {
+    return this.options.platform === "win32" || this.options.platform === "darwin";
+  }
   private async state(): Promise<AgreementState> {
     await this.load();
     const statistics = (await this.options.usage?.read()) ?? null;
@@ -61,7 +64,7 @@ export class AgreementService {
         : this.legacyConsent,
     );
     if (
-      this.options.platform === "win32" &&
+      this.desktopStatistics &&
       this.record &&
       statistics?.enabled &&
       (this.record.statisticsNoticeVersion !== statistics.noticeVersion ||
@@ -74,11 +77,18 @@ export class AgreementService {
       decision.needsConfirmation = false;
       decision.reason = "none";
     }
-    if (this.options.platform === "win32") decision.showStatistics = false;
+    if (this.desktopStatistics) decision.showStatistics = false;
+    const defaultStatistics =
+      this.desktopStatistics &&
+      statistics?.protocol === 6 &&
+      statistics.available &&
+      statistics.enabled &&
+      statistics.status !== "error";
     return {
       appVersion: this.options.appVersion,
       policy: this.options.policy,
       ...decision,
+      ...(defaultStatistics ? { defaultStatistics: true as const } : {}),
       statistics,
     };
   }
@@ -110,14 +120,20 @@ export class AgreementService {
       }
       let statistics = state.statistics;
       if (
-        this.options.platform === "win32" &&
+        this.desktopStatistics &&
         usage &&
         statistics?.enabled &&
         statistics.available &&
-        !statistics.accepted &&
         statistics.status !== "error"
       ) {
-        statistics = await usage.choose({ enabled: true, noticeVersion: statistics.noticeVersion });
+        if (state.defaultStatistics && request.participate === false) {
+          statistics = await usage.choose({ enabled: false });
+        } else if (!statistics.accepted) {
+          statistics = await usage.choose({
+            enabled: true,
+            noticeVersion: statistics.noticeVersion,
+          });
+        }
         if (statistics.status === "error") throw new Error(statistics.message);
       }
       if (state.showStatistics && usage) {

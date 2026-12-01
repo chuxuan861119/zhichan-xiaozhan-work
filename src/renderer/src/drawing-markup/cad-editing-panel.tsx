@@ -1,14 +1,8 @@
-import { isMacPlatform, platformShortcut } from "../../../shared/platform";
-import { MacCadIntents } from "./mac-cad-intents";
-import { CadAppearancePanel } from "./cad-appearance-panel";
-import { hitsCadSelection } from "./cad-selection-hit";
-import { CAD_GRIP_OBJECT_LIMIT } from "./cad-interaction";
-import { affineMirrorType } from "./cad-mirror-preview";
-import { supportsCadAppearance } from "./cad-appearance-support";
 import {
   ArrowUpRight,
   BetweenHorizontalStart,
   Circle,
+  Cog,
   Combine,
   Copy,
   CornerDownRight,
@@ -18,7 +12,6 @@ import {
   Eraser,
   FlipHorizontal2,
   Grid2X2,
-  Cog,
   Group,
   type LucideIcon,
   Minus,
@@ -53,11 +46,8 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
-import { CadNumberInput } from "./cad-number-input";
 import { baseFragments } from "../../../shared/drawing-markup/base-fragments";
 import { pasteCadMetadata } from "../../../shared/drawing-markup/cad-clipboard";
-import { cadObjectHandles } from "../../../shared/drawing-markup/cad-objects";
-import type { CadClipboard, CadClipboardRef } from "./cad-clipboard-state";
 import { planCadExplode } from "../../../shared/drawing-markup/cad-explode";
 import {
   applyCadMutation,
@@ -66,12 +56,28 @@ import {
 } from "../../../shared/drawing-markup/cad-mutation";
 import {
   type CadPatentObject,
+  cadObjectHandles,
   patentObjectAtHandle,
   remapPatentHandles,
 } from "../../../shared/drawing-markup/cad-objects";
-import { canAcceptNativeSnapshot } from "./cad-native-snapshot";
 import { cadToPage, pageToCad } from "../../../shared/drawing-markup/cad-state";
 import type { DrawingPoint, DrawingProject } from "../../../shared/drawing-markup/model";
+import { isMacPlatform, platformShortcut } from "../../../shared/platform";
+import { CadAppearancePanel } from "./cad-appearance-panel";
+import { supportsCadAppearance } from "./cad-appearance-support";
+import { chainGripLabel } from "./cad-chain-geometry";
+import { CadChainProperties } from "./cad-chain-properties";
+import type { CadClipboard, CadClipboardRef } from "./cad-clipboard-state";
+import {
+  type CadCorner,
+  type CornerValue,
+  clampCorner,
+  cornerAt,
+  cornerCandidates,
+  cornerGeometry,
+  cornerGrips,
+  dragCorner,
+} from "./cad-corner";
 import {
   type AidResult,
   type AidSettings,
@@ -79,44 +85,52 @@ import {
   DEFAULT_AID_SETTINGS,
 } from "./cad-drafting-aids";
 import type { DraftCurve } from "./cad-drafting-geometry";
-import { CadDrawingPipeline } from "./cad-drawing-pipeline";
 import { compileDrawMethod, DRAW_METHODS, drawMethod } from "./cad-draw-methods";
-import { rectangleGeometry, type RectangleOptions } from "./cad-rectangle";
-import { CadToolMenu, type CadMenuChoice } from "./cad-tool-menu";
-import { cadToolIcon } from "./cad-tool-icons";
-import { CadGearProperties } from "./cad-gear-properties";
-import { CadChainProperties } from "./cad-chain-properties";
-import { chainGripLabel } from "./cad-chain-geometry";
-import { CadTransientWindow } from "./cad-transient-window";
-import { CadGearMeshSettings, CadGearMeshStatus } from "./cad-gear-mesh-settings";
+import { CadDrawingPipeline } from "./cad-drawing-pipeline";
 import { cadGearMates, cadGearName, cadGearSelection } from "./cad-gear-feedback";
-import { CadSpringProperties } from "./cad-spring-properties";
-import { type CadCorner, type CornerValue, cornerAt, cornerCandidates, cornerGeometry, cornerGrips, clampCorner, dragCorner } from "./cad-corner";
+import { CadGearMeshSettings, CadGearMeshStatus } from "./cad-gear-mesh-settings";
+import { CadGearProperties } from "./cad-gear-properties";
 import { compileCadGesture, EXTRA_CAD_TOOLS, type ExtraCadTool } from "./cad-gesture";
 import type { CadPreview } from "./cad-gesture-preview";
 import { cadGearGripLabel, cadGripLabel, cadGripPreviewPaths } from "./cad-grip-preview";
+import { rememberHatchPreferences } from "./cad-hatch-preferences";
 import {
+  CAD_GRIP_OBJECT_LIMIT,
   type CadTool,
   expandCadGroups,
   resolveCadPointer,
   resolveCadWindow,
 } from "./cad-interaction";
+import { affineMirrorType } from "./cad-mirror-preview";
 import {
   CAD_MODIFY_TARGETS,
+  CadRotationGesture,
   cadTargetLimit,
   cadTransform,
-  CadRotationGesture,
   mergeCadSelection,
 } from "./cad-modify-gesture";
+import { canAcceptNativeSnapshot } from "./cad-native-snapshot";
+import { CadNumberInput } from "./cad-number-input";
 import { type CadSnapType, cadGripSnapType } from "./cad-object-snap";
 import { isPatternTool } from "./cad-pattern-command";
 import { type CadPatternHandle, CadPatternPanel } from "./cad-pattern-panel";
-import { rememberHatchPreferences } from "./cad-hatch-preferences";
 import type { PendingCadDrawing } from "./cad-pending-drawings";
 import { CadPrimitiveBatch } from "./cad-primitive-highlight";
-import { CadcraftClient, type CadScene, type CadCheckpoint, ensureCadcraftClient } from "./cadcraft-client";
+import { type RectangleOptions, rectangleGeometry } from "./cad-rectangle";
 import { cadSceneDelta, mergeCadScene } from "./cad-scene-delta";
+import { hitsCadSelection } from "./cad-selection-hit";
+import { CadSpringProperties } from "./cad-spring-properties";
 import { CadTextEditor } from "./cad-text-editor";
+import { cadToolIcon } from "./cad-tool-icons";
+import { type CadMenuChoice, CadToolMenu } from "./cad-tool-menu";
+import { CadTransientWindow } from "./cad-transient-window";
+import {
+  type CadCheckpoint,
+  CadcraftClient,
+  type CadScene,
+  ensureCadcraftClient,
+} from "./cadcraft-client";
+import { MacCadIntents } from "./mac-cad-intents";
 
 type Mode = CadTool;
 type ArraySelection = { epoch: number; handles: string[] };
@@ -156,15 +170,16 @@ export type CadEditingHandle = {
   cycleSnap(): boolean;
   assistPoint(point: DrawingPoint, aperture: number, hover: boolean): DrawingPoint;
   erase(): void;
-  cancel(): void;
+  cancel(discardCurve?: boolean): void;
   selectHandles(handles: string[], additive?: boolean): void;
   selectAll(): void;
   editDetail(id: string): void;
   editText(point: DrawingPoint, aperture: number): void;
-  copySelected(cut?: boolean): void;
-  pasteSelected(): boolean;
+  copySelected(cut?: boolean, withBase?: boolean): void;
+  pasteSelected(asBlock?: boolean): boolean;
   beginMove(point: DrawingPoint, aperture: number): boolean;
-  endMove(point: DrawingPoint, aperture: number, orthogonal: boolean): void;
+  setDragCopy(copy: boolean): void;
+  endMove(point: DrawingPoint, aperture: number, orthogonal: boolean, copy?: boolean): void;
   labelGlyph(text: string, fontSize: number): Promise<CadScene>;
   flush(preserveDraft?: boolean): Promise<boolean>;
 };
@@ -224,8 +239,11 @@ type Props = {
   readCheckpoint?(id: string): Promise<Uint8Array | CadCheckpoint>;
   clipboard?: CadClipboardRef;
   checkpointScene?(id: string): CadScene | undefined;
-  onNativeCommit?(data: Uint8Array | CadCheckpoint, scene: CadScene, metadata?: DrawingProject):
-    { checkpointId: string; objects: CadPatentObject[]; scene: CadScene };
+  onNativeCommit?(
+    data: Uint8Array | CadCheckpoint,
+    scene: CadScene,
+    metadata?: DrawingProject,
+  ): { checkpointId: string; objects: CadPatentObject[]; scene: CadScene };
   onCommit(
     bytes: Uint8Array | CadCheckpoint,
     prepared: (checkpointId: string) => void,
@@ -276,8 +294,23 @@ const TOOLS = [
 ] as const;
 const BACKGROUND_MODIFY_COMMANDS = new Set([
   "bridge.appearance",
-  "move", "copy", "rotate", "scale", "mirror", "offset", "break", "fillet", "chamfer",
-  "arrayrect", "arraypolar", "arraypath", "erase", "join", "group", "ungroup", "bridge.paste",
+  "move",
+  "copy",
+  "rotate",
+  "scale",
+  "mirror",
+  "offset",
+  "break",
+  "fillet",
+  "chamfer",
+  "arrayrect",
+  "arraypolar",
+  "arraypath",
+  "erase",
+  "join",
+  "group",
+  "ungroup",
+  "bridge.paste",
 ]);
 const DRAW_COMMANDS = new Set([
   "chain",
@@ -303,15 +336,41 @@ const MENU_TOOLS: Record<string, string[]> = {
   chain: ["chain"],
   gear: ["gear"],
   spring: ["spring"],
-  rectang: ["rectang"], polygon: ["polygon"], circle: ["circle"], arc: ["arc"], ellipse: ["ellipse"],
-  trim: ["trim", "extend"], fillet: ["fillet", "chamfer"], arrayrect: ["arrayrect", "arraypolar", "arraypath"],
+  rectang: ["rectang"],
+  polygon: ["polygon"],
+  circle: ["circle"],
+  arc: ["arc"],
+  ellipse: ["ellipse"],
+  trim: ["trim", "extend"],
+  fillet: ["fillet", "chamfer"],
+  arrayrect: ["arrayrect", "arraypolar", "arraypath"],
 };
 function menuChoices(id: string): CadMenuChoice[] {
-  return (MENU_TOOLS[id] ?? []).flatMap(tool => {
-    const entry = TOOLS.find(t => t[0] === tool);
+  return (MENU_TOOLS[id] ?? []).flatMap((tool) => {
+    const entry = TOOLS.find((t) => t[0] === tool);
     const Icon = cadToolIcon(tool, entry?.[2] ?? Spline);
-    return DRAW_METHODS[tool]?.map(m => ({ id: m.id, tool, Icon: cadToolIcon(m.id, Icon), label: tool === "polygon" ? `正多边形 · ${m.label}` : m.label })) ??
-      [{ id: tool, tool, Icon, label: tool === "arrayrect" ? "矩形阵列" : tool === "arraypolar" ? "环形阵列" : tool === "arraypath" ? "路径阵列" : entry?.[1] ?? tool }];
+    return (
+      DRAW_METHODS[tool]?.map((m) => ({
+        id: m.id,
+        tool,
+        Icon: cadToolIcon(m.id, Icon),
+        label: tool === "polygon" ? `正多边形 · ${m.label}` : m.label,
+      })) ?? [
+        {
+          id: tool,
+          tool,
+          Icon,
+          label:
+            tool === "arrayrect"
+              ? "矩形阵列"
+              : tool === "arraypolar"
+                ? "环形阵列"
+                : tool === "arraypath"
+                  ? "路径阵列"
+                  : (entry?.[1] ?? tool),
+        },
+      ]
+    );
   });
 }
 
@@ -354,12 +413,14 @@ export function CadEditingPanel(props: Props) {
   const client = useRef<CadcraftClient | null>(null);
   const [worker, setWorker] = useState<CadcraftClient | null>(null);
   const loadedWorker = useRef<CadcraftClient | null>(null);
-  const recentHistoryScenes = useRef(new Map<string,CadScene>());
-  function rememberHistoryScene(id: string | undefined, value: CadScene) {
-    if(!id)return;
-    recentHistoryScenes.current.delete(id);recentHistoryScenes.current.set(id,value);
-    while(recentHistoryScenes.current.size>8)recentHistoryScenes.current.delete(recentHistoryScenes.current.keys().next().value!);
-  }
+  const recentHistoryScenes = useRef(new Map<string, CadScene>());
+  const rememberHistoryScene = useCallback((id: string | undefined, value: CadScene) => {
+    if (!id) return;
+    recentHistoryScenes.current.delete(id);
+    recentHistoryScenes.current.set(id, value);
+    while (recentHistoryScenes.current.size > 8)
+      recentHistoryScenes.current.delete(recentHistoryScenes.current.keys().next().value!);
+  }, []);
   const workerRecovery = useRef<{
     instance: CadcraftClient;
     done: Promise<boolean>;
@@ -372,7 +433,13 @@ export function CadEditingPanel(props: Props) {
     checkpointWorker.current = ensureCadcraftClient(checkpointWorker.current);
     return checkpointWorker.current.request("materialize", draft);
   }
-  useEffect(()=>()=>{checkpointWorker.current?.close();checkpointWorker.current=null;},[]);
+  useEffect(
+    () => () => {
+      checkpointWorker.current?.close();
+      checkpointWorker.current = null;
+    },
+    [],
+  );
   const [kernelReady, setReady] = useState(false);
   const [loadedCheckpoint, setLoadedCheckpoint] = useState<string>();
   const ready = kernelReady && loadedCheckpoint === props.project.cad?.assetId;
@@ -392,9 +459,11 @@ export function CadEditingPanel(props: Props) {
   const anchor = useRef<DrawingPoint | null>(null);
   const windowStart = useRef<DrawingPoint | null>(null);
   const [windowSelecting, setWindowSelecting] = useState(false);
-  const objectCursor = props.enabled && (mode === "trim" || mode === "extend") &&
-    !trimPath.current.length;
-  useLayoutEffect(() => { props.onObjectCursor?.(objectCursor); }, [objectCursor, props.onObjectCursor]);
+  const objectCursor =
+    props.enabled && (mode === "trim" || mode === "extend") && !trimPath.current.length;
+  useLayoutEffect(() => {
+    props.onObjectCursor?.(objectCursor);
+  }, [objectCursor, props.onObjectCursor]);
   useLayoutEffect(() => {
     props.onToolActive?.(
       props.enabled && ((!commandPicking && mode !== "select") || windowSelecting),
@@ -409,7 +478,16 @@ export function CadEditingPanel(props: Props) {
   const methodRef = useRef("");
   const methodByTool = useRef(new Map<string, string>());
   const methodHandles = useRef<string[]>([]);
-  const variantJob = useRef<{ preview: CadPreview; epoch: number; method: string; amount: number; handles: string[]; tolerance: number; gearHole: boolean; springWire: number | undefined } | null>(null);
+  const variantJob = useRef<{
+    preview: CadPreview;
+    epoch: number;
+    method: string;
+    amount: number;
+    handles: string[];
+    tolerance: number;
+    gearHole: boolean;
+    springWire: number | undefined;
+  } | null>(null);
   const variantBusy = useRef(false);
   const targetPoints = useRef(new Map<string, DrawingPoint>());
   const lineTrail = useRef<DrawingPoint[]>([]);
@@ -459,6 +537,8 @@ export function CadEditingPanel(props: Props) {
   }, [stopAidHover]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: Tool/session boundaries intentionally invalidate transient acquisition; the clear operation itself only uses refs.
   useLayoutEffect(() => {
+    // Ctrl changes the operation of the same drag, not its snap acquisition or pointer sample.
+    if (props.enabled && directMove.current && (mode === "move" || mode === "copy")) return;
     clearAidState();
   }, [mode, props.enabled, clearAidState]);
   useEffect(() => {
@@ -471,7 +551,9 @@ export function CadEditingPanel(props: Props) {
       latest.current.onError("绘图辅助设置未能保存，本次使用不受影响。");
     }
   }, [aidSettings]);
-  const lastTool = useRef<Mode | null>(null);
+  const lastAction = useRef<
+    { kind: "tool"; tool: Mode } | { kind: "paste"; asBlock: boolean } | null
+  >(null);
   const ownCheckpoint = useRef<string | null>(null);
   const pendingPaint = useRef<string | null>(null);
   const pendingGripHandoff = useRef(false);
@@ -483,14 +565,20 @@ export function CadEditingPanel(props: Props) {
     width: number;
     rotation?: number | undefined;
     handle?: string;
-    original?: {text:string;height:number;width:number};
+    original?: { text: string; height: number; width: number };
   } | null>(null);
-  const [pendingTexts, setPendingTexts] = useState<(NonNullable<typeof textDraft> & {id:number;text:string;height:number})[]>([]);
-  const textSequence=useRef(0);
-  const [textGripHandle,setTextGripHandle]=useState<string | null>(null);
-  useEffect(()=>{
-    latest.current.onTextEditing?.([textGripHandle,textDraft?.handle,...pendingTexts.map(d=>d.handle)].filter((h):h is string=>!!h));
-  },[textDraft,pendingTexts,textGripHandle]);
+  const [pendingTexts, setPendingTexts] = useState<
+    (NonNullable<typeof textDraft> & { id: number; text: string; height: number })[]
+  >([]);
+  const textSequence = useRef(0);
+  const [textGripHandle, setTextGripHandle] = useState<string | null>(null);
+  useEffect(() => {
+    latest.current.onTextEditing?.(
+      [textGripHandle, textDraft?.handle, ...pendingTexts.map((d) => d.handle)].filter(
+        (h): h is string => !!h,
+      ),
+    );
+  }, [textDraft, pendingTexts, textGripHandle]);
   const textDraftRef = useRef<typeof textDraft>(null);
   const textValue = useRef("");
   const textPlacement = useRef<DrawingPoint | null>(null);
@@ -508,21 +596,39 @@ export function CadEditingPanel(props: Props) {
     const draft = textDraftRef.current;
     if (!draft) return true;
     if (save && new TextEncoder().encode(textValue.current).byteLength > 200_000) {
-      setHint("文字内容过长，请缩短文字或分成多个文字对象；当前内容仍可编辑。"); return false;
+      setHint("文字内容过长，请缩短文字或分成多个文字对象；当前内容仍可编辑。");
+      return false;
     }
     if (save && (!(Number(amount) > 0) || !Number.isFinite(Number(amount)))) {
       setHint("请输入大于 0 的有效字高，文字尚未提交。");
       return false;
     }
     if (save && (locked.current || props.disabled || !ready)) return false;
-    const changed=!draft.original || draft.original.text!==textValue.current || draft.original.height!==Number(amount) || draft.original.width!==draft.width;
+    const changed =
+      !draft.original ||
+      draft.original.text !== textValue.current ||
+      draft.original.height !== Number(amount) ||
+      draft.original.width !== draft.width;
     if (save && changed && (textValue.current.trim() || draft.handle) && Number(amount) > 0) {
-      const textId=++textSequence.current;
-      if (!pipeline().enqueue({command:"bridge.text", textId, params: {
-        ...(draft.handle ? {handle: draft.handle} : {at:[draft.at.x,draft.at.y]}),
-        text: textValue.current, height:Number(amount), width:draft.width,
-      }, inside:insideRef.current})) return false;
-      setPendingTexts(previous=>[...previous,{...draft,id:textId,text:textValue.current,height:Number(amount)}]);
+      const textId = ++textSequence.current;
+      if (
+        !pipeline().enqueue({
+          command: "bridge.text",
+          textId,
+          params: {
+            ...(draft.handle ? { handle: draft.handle } : { at: [draft.at.x, draft.at.y] }),
+            text: textValue.current,
+            height: Number(amount),
+            width: draft.width,
+          },
+          inside: insideRef.current,
+        })
+      )
+        return false;
+      setPendingTexts((previous) => [
+        ...previous,
+        { ...draft, id: textId, text: textValue.current, height: Number(amount) },
+      ]);
     }
     textDraftRef.current = null;
     setTextDraft(null);
@@ -539,6 +645,7 @@ export function CadEditingPanel(props: Props) {
       return false;
     }
   });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Changing the method within a mode also selects its parameter field.
   useEffect(() => {
     if (mode === "polygon" || mode === "gear" || mode === "spring" || mode === "chain") {
       parameterInput.current?.focus();
@@ -551,17 +658,51 @@ export function CadEditingPanel(props: Props) {
   const scaleDisplay = useRef<{ update(value: string): void }>(null);
   const [gearHole, setGearHole] = useState(true);
   const [springWire, setSpringWire] = useState("");
-  const [rectangleCorner,setRectangleCorner]=useState<NonNullable<RectangleOptions["corner"]>>("sharp");
-  const [rectangleSize,setRectangleSize]=useState("1");
-  const [rectangleSquare,setRectangleSquare]=useState(false);
-  const rectangleOptions: RectangleOptions={corner:rectangleCorner,size:rectangleSize.trim()?Number(rectangleSize):NaN,square:rectangleSquare};
-  const cornerActive=useRef<{target:CadCorner;value:CornerValue;fragmentId?:string|undefined} | null>(null);
-  const cornerDrag=useRef<{target:CadCorner;value:CornerValue;index:number;fragmentId?:string|undefined}|null>(null);
-  const refreshCorner=useRef<()=>void>(()=>{});
-  refreshCorner.current=refreshAidHover;
-  // A gear parameter change must refresh the retained pointer preview, not wait for mouse movement.
+  const [rectangleCorner, setRectangleCorner] =
+    useState<NonNullable<RectangleOptions["corner"]>>("sharp");
+  const [rectangleSize, setRectangleSize] = useState("1");
+  const [rectangleSquare, setRectangleSquare] = useState(false);
+  const rectangleOptions: RectangleOptions = {
+    corner: rectangleCorner,
+    size: rectangleSize.trim() ? Number(rectangleSize) : NaN,
+    square: rectangleSquare,
+  };
+  const cornerActive = useRef<{
+    target: CadCorner;
+    value: CornerValue;
+    fragmentId?: string | undefined;
+  } | null>(null);
+  const cornerDrag = useRef<{
+    target: CadCorner;
+    value: CornerValue;
+    index: number;
+    fragmentId?: string | undefined;
+  } | null>(null);
+  const refreshCorner = useRef<() => void>(() => {});
+  refreshCorner.current = refreshAidHover;
+  // Parameter and drag-modifier changes refresh the retained preview without waiting for pointer movement.
   // biome-ignore lint/correctness/useExhaustiveDependencies: These are the inputs consumed by the retained gesture; pointer/session changes have their own refresh path.
-  useEffect(()=>{if((mode==="gear"||mode==="spring"||mode==="chain"||mode==="scale"||mode==="rectang")&&lastHover.current) refreshAidHover();},[mode,amount,gearHole,springWire,methodId,rectangleCorner,rectangleSize,rectangleSquare]);
+  useEffect(() => {
+    if (
+      (mode === "gear" ||
+        mode === "spring" ||
+        mode === "chain" ||
+        mode === "scale" ||
+        mode === "rectang" ||
+        (directMove.current && (mode === "move" || mode === "copy"))) &&
+      lastHover.current
+    )
+      refreshAidHover();
+  }, [
+    mode,
+    amount,
+    gearHole,
+    springWire,
+    methodId,
+    rectangleCorner,
+    rectangleSize,
+    rectangleSquare,
+  ]);
   const [patternPoint, setPatternPoint] = useState<DrawingPoint | null>(null);
   const [patternPath, setPatternPath] = useState<string>();
   const [hatchPoints, setHatchPoints] = useState<DrawingPoint[]>([]);
@@ -573,32 +714,89 @@ export function CadEditingPanel(props: Props) {
   insideRef.current = inside;
   const localClipboard = useRef<CadClipboard | null>(null);
   const clipboard = props.clipboard ?? localClipboard;
-  const pasteDraft = useRef<typeof clipboard.current>(null);
-  function materializeClip(clip:CadClipboard) {
-    clip.materialized ??= materialize(clip.bytes).catch(error=>{delete clip.materialized;throw error;});
+  // A base acquisition and a paste placement are mutually exclusive drafts.
+  // Clipboard snapshots outlive these drafts; cancellation never replaces them.
+  const clipboardDraft = useRef<
+    | { kind: "base"; clip: CadClipboard }
+    | { kind: "paste"; clip: CadClipboard; asBlock: boolean }
+    | null
+  >(null);
+  const directMove = useRef(false);
+  function pendingPaste() {
+    const draft = clipboardDraft.current;
+    return draft?.kind === "paste" ? draft : null;
+  }
+  function startPaste(asBlock = false) {
+    const clip = clipboard.current;
+    if (
+      !ready ||
+      !clip ||
+      clip.sessionId !== props.sessionId ||
+      locked.current ||
+      props.disabled ||
+      drawingPipeline.current?.geometryPending
+    )
+      return false;
+    // Paste owns a frozen snapshot, not the unfinished selection of the current drawing.
+    clearMacIntents();
+    selectionEpoch.current++;
+    choose("copy");
+    setSelection([]);
+    commandPickingRef.current = false;
+    setCommandPicking(false);
+    clipboardDraft.current = { kind: "paste", clip, asBlock };
+    lastAction.current = { kind: "paste", asBlock };
+    anchor.current = clip.base;
+    setHint(asBlock ? "点击位置粘贴为块；Esc 取消。" : "点击粘贴位置；Esc 取消。");
+    return true;
+  }
+  function materializeClip(clip: CadClipboard) {
+    clip.materialized ??= materialize(clip.bytes).catch((error) => {
+      delete clip.materialized;
+      throw error;
+    });
     return clip.materialized;
   }
   const grip = useRef<{ handle: string; index: number } | null>(null);
   const rotationGesture = useRef<CadRotationGesture | null>(null);
-  const gearGripJob = useRef<{preview:CadPreview;epoch:number;command?:{command:string;params:object};key?:string} | null>(null);
+  const gearGripJob = useRef<{
+    preview: CadPreview;
+    epoch: number;
+    command?: { command: string; params: object };
+    key?: string;
+  } | null>(null);
   const gearGripBusy = useRef(false);
-  const gearGripVisual = useRef<{scene:CadScene;handle:string;primitives:CadScene["primitives"];hint:string} | null>(null);
+  const gearGripVisual = useRef<{
+    scene: CadScene;
+    handle: string;
+    primitives: CadScene["primitives"];
+    hint: string;
+  } | null>(null);
   const locked = useRef(false);
   const gestureFragment = useRef<string | undefined>(undefined);
   const selectionEpoch = useRef(0);
   const toolChoiceEpoch = useRef(0);
   const loadedProject = useRef<string | null>(null);
-  const restoredPicks = useRef<{checkpoint:string;project:string;epoch:number;instance:CadcraftClient;args:[DrawingPoint,boolean,number,boolean,boolean]}[]>([]);
-  type MacIntent = { kind: "pick"; args: [DrawingPoint, boolean, number, boolean, boolean] }
+  const restoredPicks = useRef<
+    {
+      checkpoint: string;
+      project: string;
+      epoch: number;
+      instance: CadcraftClient;
+      args: [DrawingPoint, boolean, number, boolean, boolean];
+    }[]
+  >([]);
+  type MacIntent =
+    | { kind: "pick"; args: [DrawingPoint, boolean, number, boolean, boolean] }
     | { kind: "tool"; next: Mode; method?: string; activate: boolean };
   const macIntents = useRef(new MacCadIntents<MacIntent>());
   const macReplaying = useRef(false);
   const macPlannedMode = useRef<Mode | null>(null);
   const [macIntentVersion, wakeMacIntents] = useState(0);
-  function clearMacIntents() {
+  const clearMacIntents = useCallback(() => {
     macIntents.current.clear();
     macPlannedMode.current = null;
-  }
+  }, []);
   const previewEpoch = useRef(0);
   const curveJob = useRef<{ preview: CadPreview; epoch: number } | null>(null);
   const curveBusy = useRef(false);
@@ -613,7 +811,11 @@ export function CadEditingPanel(props: Props) {
   } | null>(null);
   const modifyBusy = useRef(false);
   const mirrorLatestPreview = useRef<CadPreview | null>(null);
-  const mirrorNativePreview = useRef<{context:number;scene:CadScene;paths:DrawingPoint[][]} | null>(null);
+  const mirrorNativePreview = useRef<{
+    context: number;
+    scene: CadScene;
+    paths: DrawingPoint[][];
+  } | null>(null);
   const checkpointId = props.project.cad?.assetId;
   const sceneBindings = useRef<CadPatentObject[]>([]);
   const sceneCheckpoint = useRef<string | undefined>(undefined);
@@ -621,11 +823,24 @@ export function CadEditingPanel(props: Props) {
   const [drawingError, setDrawingError] = useState(false);
   const explodeFeedback = useRef<string | null>(null);
   const rejectedDrawing = useRef<string | null>(null);
-  const pipelineDurable = useRef<{bytes:Uint8Array | CadCheckpoint;objects:CadPatentObject[];scene:CadScene;checkpointId?:string; native?: boolean} | null>(null);
+  const pipelineDurable = useRef<{
+    bytes: Uint8Array | CadCheckpoint;
+    objects: CadPatentObject[];
+    scene: CadScene;
+    checkpointId?: string;
+    native?: boolean;
+  } | null>(null);
   const pipelineProject = useRef<DrawingProject | null>(null);
   const paintedDrawing = useRef(new Map<string, number>());
   const drawingPipeline = useRef<CadDrawingPipeline<
-    { command: string; params: object; inside?: string | undefined; textId?: number; clip?: NonNullable<typeof clipboard.current>; arraySelection?: ArraySelection },
+    {
+      command: string;
+      params: object;
+      inside?: string | undefined;
+      textId?: number;
+      clip?: NonNullable<typeof clipboard.current>;
+      arraySelection?: ArraySelection;
+    },
     {
       command: string;
       bytes: Uint8Array | CadCheckpoint;
@@ -634,13 +849,29 @@ export function CadEditingPanel(props: Props) {
       unchanged?: boolean;
       arraySelection?: ArraySelection;
       hatchPreferences?: object;
-      committed?: { bytes: Uint8Array | CadCheckpoint; objects: CadPatentObject[]; scene: CadScene;checkpointId?:string; native?: boolean };
+      committed?: {
+        bytes: Uint8Array | CadCheckpoint;
+        objects: CadPatentObject[];
+        scene: CadScene;
+        checkpointId?: string;
+        native?: boolean;
+      };
     }
   > | null>(null);
   function pipeline() {
     drawingPipeline.current ??= new CadDrawingPipeline({
-      byteLength: (result) => result.bytes instanceof Uint8Array ? result.bytes.byteLength : result.bytes.source.byteLength + result.bytes.edits.reduce((n,e)=>n+(e.paste?.byteLength ?? 0)+JSON.stringify(e.params).length*2,0),
-      execute: async ({ command, params, inside: commandInside, textId, clip, arraySelection }, sequence) => {
+      byteLength: (result) =>
+        result.bytes instanceof Uint8Array
+          ? result.bytes.byteLength
+          : result.bytes.source.byteLength +
+            result.bytes.edits.reduce(
+              (n, e) => n + (e.paste?.byteLength ?? 0) + JSON.stringify(e.params).length * 2,
+              0,
+            ),
+      execute: async (
+        { command, params, inside: commandInside, textId, clip, arraySelection },
+        sequence,
+      ) => {
         const instance = await restoredClient();
         const before = new Set(scene.current?.entities.map((entity) => entity.handle));
         rejectedDrawing.current = null;
@@ -648,10 +879,17 @@ export function CadEditingPanel(props: Props) {
           ...(pipelineProject.current ?? latest.current.project),
           cad: { ...latest.current.project.cad!, objects: sceneBindings.current },
         };
-        const context = clip || commandInside || sceneBindings.current.some(o => o.kind === "detail" && o.body !== undefined)
-          ? {project:currentProject, before:[...before], inside:commandInside,
-              ...(clip ? {clip:{project:clip.project,handles:clip.handles}} : {})}
-          : undefined;
+        const context =
+          clip ||
+          commandInside ||
+          sceneBindings.current.some((o) => o.kind === "detail" && o.body !== undefined)
+            ? {
+                project: currentProject,
+                before: [...before],
+                inside: commandInside,
+                ...(clip ? { clip: { project: clip.project, handles: clip.handles } } : {}),
+              }
+            : undefined;
         const raw = await instance.request<{
           bytes?: Uint8Array;
           checkpoint?: CadCheckpoint;
@@ -659,67 +897,132 @@ export function CadEditingPanel(props: Props) {
           result?: Record<string, unknown> | null;
           metadata?: DrawingProject;
           rejected?: string;
-        }>(clip ? "editPaste" : "edit", clip ? await materializeClip(clip) : command, params, ...(context ? [context] : []));
+        }>(
+          clip ? "editPaste" : "edit",
+          clip ? await materializeClip(clip) : command,
+          params,
+          ...(context ? [context] : []),
+        );
         if (raw.rejected) {
           rejectedDrawing.current = raw.rejected;
           pendingGripHandoff.current = false;
           setTextGripHandle(null);
-          if (textId !== undefined) setPendingTexts(previous => previous.filter(item => item.id !== textId));
+          if (textId !== undefined)
+            setPendingTexts((previous) => previous.filter((item) => item.id !== textId));
           setHint(raw.rejected);
           latest.current.onPreview(null);
-          return {command,bytes:latestDrawingBytes.current!,scene:scene.current!,unchanged:true};
+          return {
+            command,
+            bytes: latestDrawingBytes.current!,
+            scene: scene.current!,
+            unchanged: true,
+          };
         }
         const draft = raw.checkpoint ?? raw.bytes;
         if (!draft) throw new Error("CAD 编辑未生成可恢复的快照。");
-        const result = {...raw,bytes:draft,scene:scene.current?mergeCadScene(scene.current,raw.scene):raw.scene};
+        const result = {
+          ...raw,
+          bytes: draft,
+          scene: scene.current ? mergeCadScene(scene.current, raw.scene) : raw.scene,
+        };
         if (clip && !Array.isArray(result.result?.handles))
           throw new Error("粘贴结果缺少对象对应信息，未保存修改。");
         if (command === "explode") {
-          const skipped = (Array.isArray(result.result?.skipped) ? result.result.skipped.length : 0) + Number((params as {retained?: number}).retained ?? 0);
+          const skipped =
+            (Array.isArray(result.result?.skipped) ? result.result.skipped.length : 0) +
+            Number((params as { retained?: number }).retained ?? 0);
           const count = Number(result.result?.exploded ?? 0);
-          const message = typeof result.result?.problem === "string" ? `分解未完成：${result.result.problem}原对象已保留。` : count
-            ? `已分解 ${count} 个复合对象，生成 ${Array.isArray(result.result?.handles) ? result.result.handles.length : 0} 个独立对象。${skipped ? `${skipped} 个对象无法分解，已保留。` : ""}`
-            : `所选 ${skipped || 1} 个对象无法分解，原对象已保留。`;
-          if (modeRef.current === "select") { explodeFeedback.current = message; setHint(message); }
-          if (result.result?.changed === false) return {...result, command, unchanged: true};
+          const message =
+            typeof result.result?.problem === "string"
+              ? `分解未完成：${result.result.problem}原对象已保留。`
+              : count
+                ? `已分解 ${count} 个复合对象，生成 ${Array.isArray(result.result?.handles) ? result.result.handles.length : 0} 个独立对象。${skipped ? `${skipped} 个对象无法分解，已保留。` : ""}`
+                : `所选 ${skipped || 1} 个对象无法分解，原对象已保留。`;
+          if (modeRef.current === "select") {
+            explodeFeedback.current = message;
+            setHint(message);
+          }
+          if (result.result?.changed === false) return { ...result, command, unchanged: true };
         }
-        if ((command === "grip.move" || command === "bridge.gear_mesh" || command === "ungroup") && result.result?.changed === false) {
+        if (
+          (command === "grip.move" || command === "bridge.gear_mesh" || command === "ungroup") &&
+          result.result?.changed === false
+        ) {
           pendingGripHandoff.current = false;
           latest.current.onPreview(null);
-          return {...result,command,unchanged:true};
+          return { ...result, command, unchanged: true };
         }
-        const metadata = raw.metadata ?? (clip
-          ? pasteCadMetadata(currentProject, clip.project, clip.handles, result.result!.handles as string[],
-              (params as {delta:[number,number]}).delta, [...before], result.scene.entities.map(e=>e.handle),
-              ()=>crypto.randomUUID(), commandInside)
-          : (commandInside || ["hatch", "hatchedit", "trim", "extend", "explode", "bridge.text", "bridge.gear", "bridge.spring", "bridge.chain", "bridge.corner"].includes(command) || BACKGROUND_MODIFY_COMMANDS.has(command))
-            ? applyCadMutation(
+        const metadata =
+          raw.metadata ??
+          (clip && !(params as { asBlock?: boolean }).asBlock
+            ? pasteCadMetadata(
                 currentProject,
-                {
-                  command,
-                  params: params as Record<string, unknown>,
-                  result: result.result ?? null,
-                  before: [...before],
-                  after: result.scene.entities.map((e) => e.handle),
-                  inside: commandInside,
-                  primitives: result.scene.primitives,
-                },
+                clip.project,
+                clip.handles,
+                result.result!.handles as string[],
+                (params as { delta: [number, number] }).delta,
+                [...before],
+                result.scene.entities.map((e) => e.handle),
                 () => crypto.randomUUID(),
+                commandInside,
               )
-            : undefined);
+            : commandInside ||
+                [
+                  "hatch",
+                  "hatchedit",
+                  "trim",
+                  "extend",
+                  "explode",
+                  "bridge.text",
+                  "bridge.gear",
+                  "bridge.spring",
+                  "bridge.chain",
+                  "bridge.corner",
+                ].includes(command) ||
+                BACKGROUND_MODIFY_COMMANDS.has(command)
+              ? applyCadMutation(
+                  currentProject,
+                  {
+                    command,
+                    params:
+                      clip && (params as { asBlock?: boolean }).asBlock
+                        ? { ...params, handles: [] }
+                        : (params as Record<string, unknown>),
+                    result: result.result ?? null,
+                    before: [...before],
+                    after: result.scene.entities.map((e) => e.handle),
+                    inside: commandInside,
+                    primitives: result.scene.primitives,
+                  },
+                  () => crypto.randomUUID(),
+                )
+              : undefined);
         if (metadata?.cad?.objects) sceneBindings.current = metadata.cad.objects;
         if (metadata) pipelineProject.current = metadata;
         latestDrawingBytes.current = result.bytes;
         scene.current = result.scene;
-        if(command==="bridge.corner"&&cornerActive.current){
-          const active=cornerActive.current;
-          const target=cornerCandidates(result.scene,active.value.kind).find(t=>t.existing&&Math.hypot(t.corner.x-active.target.corner.x,t.corner.y-active.target.corner.y)<1e-5&&[active.target.first.handle,active.target.second.handle].includes(t.first.handle)&&[active.target.first.handle,active.target.second.handle].includes(t.second.handle));
-          cornerActive.current=target?{...active,target,value:target.value??active.value}:null;
-          if(cornerActive.current){const amount=String(cornerActive.current.value.a);setAmount(amount);toolAmounts.current.set(active.value.kind,amount);}
+        if (command === "bridge.corner" && cornerActive.current) {
+          const active = cornerActive.current;
+          const target = cornerCandidates(result.scene, active.value.kind).find(
+            (t) =>
+              t.existing &&
+              Math.hypot(t.corner.x - active.target.corner.x, t.corner.y - active.target.corner.y) <
+                1e-5 &&
+              [active.target.first.handle, active.target.second.handle].includes(t.first.handle) &&
+              [active.target.first.handle, active.target.second.handle].includes(t.second.handle),
+          );
+          cornerActive.current = target
+            ? { ...active, target, value: target.value ?? active.value }
+            : null;
+          if (cornerActive.current) {
+            const amount = String(cornerActive.current.value.a);
+            setAmount(amount);
+            toolAmounts.current.set(active.value.kind, amount);
+          }
           refreshCorner.current();
         }
-        const presentHandles = new Set(result.scene.entities.map(entity => entity.handle));
-        const retainedSelection = handlesRef.current.filter(handle => presentHandles.has(handle));
+        const presentHandles = new Set(result.scene.entities.map((entity) => entity.handle));
+        const retainedSelection = handlesRef.current.filter((handle) => presentHandles.has(handle));
         if (retainedSelection.length !== handlesRef.current.length) {
           handlesRef.current = retainedSelection;
           setHandles(retainedSelection);
@@ -752,9 +1055,19 @@ export function CadEditingPanel(props: Props) {
           latest.current.project.projectId,
           command,
         );
-        if (textId !== undefined) setPendingTexts(previous=>previous.filter(item=>item.id!==textId));
-        if (command === "grip.move") {pendingGripHandoff.current = false;setTextGripHandle(null);}
-        if (modeRef.current === "select" || command === "offset" || command === "trim" || command === "extend") latest.current.onPreview(null);
+        if (textId !== undefined)
+          setPendingTexts((previous) => previous.filter((item) => item.id !== textId));
+        if (command === "grip.move") {
+          pendingGripHandoff.current = false;
+          setTextGripHandle(null);
+        }
+        if (
+          modeRef.current === "select" ||
+          command === "offset" ||
+          command === "trim" ||
+          command === "extend"
+        )
+          latest.current.onPreview(null);
         latest.current.onSelection({
           passive: true,
           scene: result.scene,
@@ -762,9 +1075,12 @@ export function CadEditingPanel(props: Props) {
           objects: sceneBindings.current,
           checkpointId: sceneCheckpoint.current,
         });
-        return { ...result, command, metadata,
-          ...(arraySelection && result.result?.changed !== false ? {arraySelection} : {}),
-          ...(["hatch", "hatchedit"].includes(command) ? {hatchPreferences: params} : {}),
+        return {
+          ...result,
+          command,
+          metadata,
+          ...(arraySelection && result.result?.changed !== false ? { arraySelection } : {}),
+          ...(["hatch", "hatchedit"].includes(command) ? { hatchPreferences: params } : {}),
         };
       },
       save: async (result, sequence) => {
@@ -774,12 +1090,16 @@ export function CadEditingPanel(props: Props) {
           if (!pipelineDurable.current) return;
           result.committed = pipelineDurable.current;
         }
-        if (!result.committed && latest.current.onNativeCommit && canAcceptNativeSnapshot(latest.current.project, result.metadata)) {
+        if (
+          !result.committed &&
+          latest.current.onNativeCommit &&
+          canAcceptNativeSnapshot(latest.current.project, result.metadata)
+        ) {
           const saved = latest.current.onNativeCommit(result.bytes, result.scene, result.metadata);
           ownCheckpoint.current = saved.checkpointId;
           setLoadedCheckpoint(saved.checkpointId);
           paintedDrawing.current.set(saved.checkpointId, sequence);
-          result.committed = {...saved, bytes: result.bytes, native: true};
+          result.committed = { ...saved, bytes: result.bytes, native: true };
           pipelineDurable.current = result.committed;
         }
         if (!result.committed) {
@@ -789,7 +1109,10 @@ export function CadEditingPanel(props: Props) {
             (id) => {
               checkpoint = id;
               ownCheckpoint.current = id;
-              if (DRAW_COMMANDS.has(result.command.split(".")[0]!) && result.command !== "bridge.text")
+              if (
+                DRAW_COMMANDS.has(result.command.split(".")[0]!) &&
+                result.command !== "bridge.text"
+              )
                 setLoadedCheckpoint(id);
               paintedDrawing.current.set(id, sequence);
             },
@@ -799,7 +1122,12 @@ export function CadEditingPanel(props: Props) {
           if (!checkpoint) throw new Error("CAD 工作稿尚未保存成功。");
           // A worker refresh can fail after a successful commit. Retrying that
           // refresh must not record the same edit a second time.
-          result.committed = { bytes: saved.bytes, objects: saved.objects, scene: saved.scene, checkpointId:checkpoint };
+          result.committed = {
+            bytes: saved.bytes,
+            objects: saved.objects,
+            scene: saved.scene,
+            checkpointId: checkpoint,
+          };
           pipelineDurable.current = result.committed;
         }
         if (result.hatchPreferences) {
@@ -814,7 +1142,7 @@ export function CadEditingPanel(props: Props) {
           if (!saved.native) await instance.request("restore", saved.bytes, saved.checkpointId);
           else await instance.request("remember", saved.checkpointId, saved.bytes);
           const loaded = saved.scene;
-          rememberHistoryScene(saved.checkpointId,loaded);
+          rememberHistoryScene(saved.checkpointId, loaded);
           latestDrawingBytes.current = saved.bytes;
           loadedWorker.current = instance;
           // Worker messages are FIFO: any point accepted during this load is
@@ -852,7 +1180,8 @@ export function CadEditingPanel(props: Props) {
           pipelineProject.current = null;
           setDrawingError(false);
           if (rejectedDrawing.current) setHint(rejectedDrawing.current);
-          else if (modeRef.current === "select" && !grip.current && !windowStart.current) setHint(explodeFeedback.current ?? "已保存。可继续绘图或选择对象。");
+          else if (modeRef.current === "select" && !grip.current && !windowStart.current)
+            setHint(explodeFeedback.current ?? "已保存。可继续绘图或选择对象。");
         }
       },
       onError: (error) => {
@@ -922,6 +1251,7 @@ export function CadEditingPanel(props: Props) {
       stopAidHover();
     };
   }, [stopAidHover, props.retryGeneration, props.runtimeEnabled]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Checkpoint transitions use the current choose handler to discard drafts; changing that handler must not reload geometry.
   useEffect(() => {
     // This worker already contains our own saved revision. Reloading it would
     // discard the active LINE endpoint and repeat a costly parse after every point.
@@ -941,6 +1271,8 @@ export function CadEditingPanel(props: Props) {
     const resumeInteraction = checkpointId != null && checkpointId === suspendedCheckpoint.current;
     setReady(false);
     if (!resumeInteraction) {
+      if (clipboardDraft.current) choose("select", undefined, false);
+      directMove.current = false;
       clearMacIntents();
       pendingPaint.current = null;
       cornerActive.current = null;
@@ -970,15 +1302,22 @@ export function CadEditingPanel(props: Props) {
       // A hot replacement must inherit accepted, not-yet-durable strokes too.
       // Commands still in the pipeline remain queued until this load completes.
       const draft = drawingPipeline.current?.pending ? latestDrawingBytes.current : null;
-      const retainedScene = !draft ? latest.current.checkpointScene?.(checkpointId) ?? recentHistoryScenes.current.get(checkpointId) : undefined;
-      const checkout = retainedScene
-        ? await instance.request<{restored?:boolean;checkpoint?:CadCheckpoint}>("checkout",checkpointId)
+      const retainedScene = !draft
+        ? (latest.current.checkpointScene?.(checkpointId) ??
+          recentHistoryScenes.current.get(checkpointId))
         : undefined;
-      if(cancelled)return;
+      const checkout = retainedScene
+        ? await instance.request<{ restored?: boolean; checkpoint?: CadCheckpoint }>(
+            "checkout",
+            checkpointId,
+          )
+        : undefined;
+      if (cancelled) return;
       let loaded: CadScene;
       let restoredBytes: Uint8Array | CadCheckpoint;
-      if(checkout?.restored && checkout.checkpoint && retainedScene) {
-        loaded=retainedScene;restoredBytes=checkout.checkpoint;
+      if (checkout?.restored && checkout.checkpoint && retainedScene) {
+        loaded = retainedScene;
+        restoredBytes = checkout.checkpoint;
       } else {
         const result = draft
           ? { ok: true as const, value: draft }
@@ -987,15 +1326,15 @@ export function CadEditingPanel(props: Props) {
             : await window.patentApi.assets.readDrawingSource(props.sessionId, checkpointId);
         if (!result.ok) throw new Error(result.error.message);
         if (cancelled) return;
-        restoredBytes=result.value;
-        loaded=retainedScene
-          ? (await instance.request("restore",result.value,checkpointId),retainedScene)
-          : await instance.request<CadScene>("load",result.value,checkpointId);
+        restoredBytes = result.value;
+        loaded = retainedScene
+          ? (await instance.request("restore", result.value, checkpointId), retainedScene)
+          : await instance.request<CadScene>("load", result.value, checkpointId);
       }
       if (cancelled) return;
       loadedWorker.current = instance;
       loadedProject.current = latest.current.project.projectId;
-      rememberHistoryScene(checkpointId,loaded);
+      rememberHistoryScene(checkpointId, loaded);
       latestDrawingBytes.current = restoredBytes;
       scene.current = loaded;
       const objects = latest.current.project.cad?.objects ?? [];
@@ -1009,7 +1348,13 @@ export function CadEditingPanel(props: Props) {
       sceneCheckpoint.current = checkpointId;
       handlesRef.current = retained;
       setHandles(retained);
-      latest.current.onSelection({ scene: loaded, handles: retained, objects, checkpointId, passive: true });
+      latest.current.onSelection({
+        scene: loaded,
+        handles: retained,
+        objects,
+        checkpointId,
+        passive: true,
+      });
       setLoadedCheckpoint(checkpointId);
       suspendedCheckpoint.current = null;
       setReady(true);
@@ -1024,21 +1369,34 @@ export function CadEditingPanel(props: Props) {
     return () => {
       cancelled = true;
     };
-  }, [checkpointId, props.sessionId, worker, clearTrimHover]);
+  }, [
+    checkpointId,
+    props.sessionId,
+    worker,
+    clearTrimHover,
+    clearMacIntents,
+    rememberHistoryScene,
+  ]);
 
   function choose(next: Mode, method?: string, activate = true) {
     if (isMacPlatform() && !macReplaying.current) {
-      const picking = selectionPick.current?.epoch === selectionEpoch.current ? selectionPick.current : null;
-      if ((drawingPipeline.current?.geometryPending || macIntents.current.pending || picking) &&
-          modeRef.current === "select" && CAD_MODIFY_TARGETS.has(next)) {
-        if (macIntents.current.push({kind: "tool", next, ...(method ? {method} : {}), activate})) {
+      const picking =
+        selectionPick.current?.epoch === selectionEpoch.current ? selectionPick.current : null;
+      if (
+        (drawingPipeline.current?.geometryPending || macIntents.current.pending || picking) &&
+        modeRef.current === "select" &&
+        CAD_MODIFY_TARGETS.has(next)
+      ) {
+        if (
+          macIntents.current.push({ kind: "tool", next, ...(method ? { method } : {}), activate })
+        ) {
           macPlannedMode.current = next;
-          wakeMacIntents(value => value + 1);
+          wakeMacIntents((value) => value + 1);
           setHint("正在完成上一笔图形，随后继续选择；Esc 取消。");
           // A tool can be chosen before the worker has acknowledged its target.
           // Wake after that pick settles, so the following path click belongs to
           // the new tool rather than the old selection epoch.
-          if (picking) void picking.task.then(() => wakeMacIntents(value => value + 1));
+          if (picking) void picking.task.then(() => wakeMacIntents((value) => value + 1));
         }
         return;
       }
@@ -1046,25 +1404,33 @@ export function CadEditingPanel(props: Props) {
     }
     const choice = ++toolChoiceEpoch.current;
     const pending = selectionPick.current;
-    if (modeRef.current === "select" && CAD_MODIFY_TARGETS.has(next) &&
-        pending?.epoch === selectionEpoch.current) {
+    if (
+      modeRef.current === "select" &&
+      CAD_MODIFY_TARGETS.has(next) &&
+      pending?.epoch === selectionEpoch.current
+    ) {
       // Preserve the user's object-then-tool sequence while worker picking finishes.
       // A newer tool, Escape, document switch or explicit selection cancels this intent.
       void pending.task.then(() => {
-        if (choice === toolChoiceEpoch.current && pending.epoch === selectionEpoch.current &&
-            latest.current.enabled) {
+        if (
+          choice === toolChoiceEpoch.current &&
+          pending.epoch === selectionEpoch.current &&
+          latest.current.enabled
+        ) {
           if (selectionPick.current === pending) selectionPick.current = null;
           choose(next, method);
         }
       });
       return;
     }
-    cornerActive.current=null;cornerDrag.current=null;
+    cornerActive.current = null;
+    cornerDrag.current = null;
     if (textDraftRef.current && !finishText(true)) return;
-    textPlacement.current=null;
+    textPlacement.current = null;
     if (!pendingGripHandoff.current) setTextGripHandle(null);
     explodeFeedback.current = null;
-    const nextMethod = method ?? methodByTool.current.get(next) ?? (next === "chain" ? "chain.drive" : next);
+    const nextMethod =
+      method ?? methodByTool.current.get(next) ?? (next === "chain" ? "chain.drive" : next);
     methodByTool.current.set(next, nextMethod);
     methodRef.current = nextMethod;
     setMethodId(nextMethod);
@@ -1075,19 +1441,28 @@ export function CadEditingPanel(props: Props) {
     setHatchPoints([]);
     patternPreview.current = null;
     clearAidState();
-    if (DRAW_COMMANDS.has(next) || next === "trim" || next === "extend" || next === "fillet" || next === "chamfer") setSelection([]);
+    if (
+      DRAW_COMMANDS.has(next) ||
+      next === "trim" ||
+      next === "extend" ||
+      next === "fillet" ||
+      next === "chamfer"
+    )
+      setSelection([]);
     modeRef.current = next;
     latest.current.onDrawingActive?.(DRAW_COMMANDS.has(next) && !insideRef.current);
-    pasteDraft.current = null;
+    clipboardDraft.current = null;
+    directMove.current = false;
     if (activate && next !== "select" && next !== "window") {
-      lastTool.current = next;
+      lastAction.current = { kind: "tool", tool: next };
       latest.current.onToolChosen?.();
     }
     selectionEpoch.current++;
     previewEpoch.current++;
     curveJob.current = null;
-    gearGripVisual.current=null;gearGripJob.current=null;
-    rotationGesture.current=null;
+    gearGripVisual.current = null;
+    gearGripJob.current = null;
+    rotationGesture.current = null;
     props.onPreview(null);
     gestureFragment.current = undefined;
     anchor.current = null;
@@ -1113,7 +1488,9 @@ export function CadEditingPanel(props: Props) {
     lineUndoRestore.current = null;
     const limit = cadTargetLimit(next);
     const picking =
-      CAD_MODIFY_TARGETS.has(next) && next!=="fillet" && next!=="chamfer" &&
+      CAD_MODIFY_TARGETS.has(next) &&
+      next !== "fillet" &&
+      next !== "chamfer" &&
       (!handlesRef.current.length ||
         (Number.isFinite(limit) && handlesRef.current.length !== limit) ||
         limit === 2);
@@ -1126,53 +1503,60 @@ export function CadEditingPanel(props: Props) {
       setAmount(toolAmounts.current.get(next) ?? (next === "polygon" ? "6" : "10"));
     if (["offset", "fillet", "chamfer"].includes(next))
       setAmount(
-        toolAmounts.current.get(next) ??
-          String(10 / (props.project.cad?.mapping.scale ?? 1)),
+        toolAmounts.current.get(next) ?? String(10 / (props.project.cad?.mapping.scale ?? 1)),
       );
     if (drawMethod(nextMethod)?.parameter && next !== "polygon")
       setAmount(toolAmounts.current.get(nextMethod) ?? (nextMethod === "arc.sea" ? "90" : "10"));
     if (next === "gear") setAmount(toolAmounts.current.get(nextMethod) ?? "20");
     if (next === "chain") setAmount(toolAmounts.current.get(nextMethod) ?? "23");
-    if (next === "spring") setAmount(toolAmounts.current.get(nextMethod) ?? (nextMethod === "spring.extension" ? "15" : "6"));
+    if (next === "spring")
+      setAmount(
+        toolAmounts.current.get(nextMethod) ?? (nextMethod === "spring.extension" ? "15" : "6"),
+      );
     if (next === "scale") setAmount("1");
     setHint(
       picking && (next === "trim" || next === "extend")
         ? "选择剪切边界；右键 / Enter 确认，直接确认使用全部对象。"
         : next === "explode"
           ? "选择要分解的对象；右键 / Enter 确认，Shift 移除，Esc 取消。"
-        : picking
-        ? limit === 2
-          ? "点击第一个对象的保留侧。"
-          : limit === 1
-            ? "点击要修改的对象。"
-            : "点击或框选要修改的对象；右键 / Enter 确认，Shift 移除，Esc 取消。"
-        : next === "trim" || next === "extend"
-          ? "点击要修改的部分，拖划或在空白处两点栏选；Shift 临时切换修剪/延伸。"
-          : next === "rotate"
-            ? "选择旋转基点。"
-            : next === "scale"
-              ? "选择缩放基点。"
-              : ((nextMethod !== next || next === "rectang" ? drawMethod(nextMethod)?.steps[0] : undefined) ?? extraHint(next, 0) ??
-                (next === "select"
-                  ? "点击或框选追加选择，Shift 移除选择；右键重复上个工具，Esc 清除选择。"
-                  : next === "text"
-                    ? "单击放置文字，或按住拖动指定文字宽度。"
-                    : next === "window"
-                      ? "拖动框选，或依次点击两角；从右向左选择相交对象。"
-                      : next === "line"
-                        ? "指定起点，再连续指定下一点；右键 / Enter / 空格完成，Esc 结束。"
-                        : next === "circle"
-                          ? "点击圆心，再指定半径；移动鼠标可预览。"
-                          : next === "move" || next === "copy"
-                            ? "点击基点，再指定目标位置；按住 Shift 限制方向。"
-                            : next === "pline" || next === "spline"
-                              ? "依次指定各点；Enter / 空格 / 右键完成，Esc 结束。"
-                              : "指定起点，再指定终点；按住 Shift 限制方向，Esc 结束。")),
+          : picking
+            ? limit === 2
+              ? "点击第一个对象的保留侧。"
+              : limit === 1
+                ? "点击要修改的对象。"
+                : "点击或框选要修改的对象；右键 / Enter 确认，Shift 移除，Esc 取消。"
+            : next === "trim" || next === "extend"
+              ? "点击要修改的部分，拖划或在空白处两点栏选；Shift 临时切换修剪/延伸。"
+              : next === "rotate"
+                ? "选择旋转基点。"
+                : next === "scale"
+                  ? "选择缩放基点。"
+                  : ((nextMethod !== next || next === "rectang"
+                      ? drawMethod(nextMethod)?.steps[0]
+                      : undefined) ??
+                    extraHint(next, 0) ??
+                    (next === "select"
+                      ? "点击或框选追加选择，Shift 移除选择；右键重复上个工具，Esc 清除选择。"
+                      : next === "text"
+                        ? "单击放置文字，或按住拖动指定文字宽度。"
+                        : next === "window"
+                          ? "拖动框选，或依次点击两角；从右向左选择相交对象。"
+                          : next === "line"
+                            ? "指定起点，再连续指定下一点；右键 / Enter / 空格完成，Esc 结束。"
+                            : next === "circle"
+                              ? "点击圆心，再指定半径；移动鼠标可预览。"
+                              : next === "move" || next === "copy"
+                                ? "点击基点，再指定目标位置；按住 Shift 限制方向。"
+                                : next === "pline" || next === "spline"
+                                  ? "依次指定各点；Enter / 空格 / 右键完成，Esc 结束。"
+                                  : "指定起点，再指定终点；按住 Shift 限制方向，Esc 结束。")),
     );
   }
   function setSelection(next: string[]) {
-    const project = {...(pipelineProject.current ?? latest.current.project),
-      cad:{...latest.current.project.cad!,objects:sceneBindings.current}};
+    const project = {
+      ...(pipelineProject.current ?? latest.current.project),
+      cad: { ...latest.current.project.cad!, objects: sceneBindings.current },
+    };
     next = scopeCadSelection(project, next, insideRef.current);
     next = expandPatentSelection(project, next, insideRef.current);
     handlesRef.current = next;
@@ -1211,50 +1595,74 @@ export function CadEditingPanel(props: Props) {
     clearTrimHover();
     const epoch = selectionEpoch.current;
     const command = trimCommand(shift);
-    const params = { ...trimParams(), fence: path.map(p => [p.x, p.y]) };
+    const params = { ...trimParams(), fence: path.map((p) => [p.x, p.y]) };
     const instance = client.current;
     trimPath.current = [];
     latest.current.onPreview(null);
-    const task = (async () => { try {
-      // Native batch forms do not enumerate their targets. Inspect the exact native
-      // result first so the same semantic-object and locked-layer guards still apply.
-      const before = scene.current!;
-      const result = await instance.request<CadScene>("query", "bridge.preview_modify", {command, params});
-      if (epoch !== selectionEpoch.current || !latest.current.enabled) return;
-      const { touched } = cadSceneDelta(before, result);
-      const handles = before.entities.filter(e => touched.has(e.handle)).map(e => e.handle);
-      await execute(command, {...params, handles});
-    } catch (error) { if (epoch === selectionEpoch.current) setHint(`未完成本次操作：${String(error)}`); } })();
-    selectionPick.current = {epoch, task};
-    void task.finally(() => {if (selectionPick.current?.task === task) selectionPick.current = null;});
+    const task = (async () => {
+      try {
+        // Native batch forms do not enumerate their targets. Inspect the exact native
+        // result first so the same semantic-object and locked-layer guards still apply.
+        const before = scene.current!;
+        const result = await instance.request<CadScene>("query", "bridge.preview_modify", {
+          command,
+          params,
+        });
+        if (epoch !== selectionEpoch.current || !latest.current.enabled) return;
+        const { touched } = cadSceneDelta(before, result);
+        const handles = before.entities.filter((e) => touched.has(e.handle)).map((e) => e.handle);
+        await execute(command, { ...params, handles });
+      } catch (error) {
+        if (epoch === selectionEpoch.current) setHint(`未完成本次操作：${String(error)}`);
+      }
+    })();
+    selectionPick.current = { epoch, task };
+    void task.finally(() => {
+      if (selectionPick.current?.task === task) selectionPick.current = null;
+    });
     return task;
   }
   async function execute(command: string, params: object) {
     if (command === "mirror") params = { ...params, erase: mirrorErase };
     if (locked.current || !ready || props.disabled || !client.current) return;
     clearTrimHover();
-    if(command==="bridge.corner"){
-      if(drawingPipeline.current?.geometryPending)return;
-      pipeline().enqueue({command,params,inside:insideRef.current});
+    if (command === "bridge.corner") {
+      if (drawingPipeline.current?.geometryPending) return;
+      pipeline().enqueue({ command, params, inside: insideRef.current });
       return;
     }
     if (command === "bridge.gear_mesh") {
       if (drawingPipeline.current?.geometryPending) return;
-      if (!pipeline().enqueue({command,params,inside:insideRef.current})) return;
-      setHint((params as {enabled:boolean}).enabled ? "齿轮已啮合，可通过控制点转动任一齿轮。" : "已取消啮合，保留当前位置。");
+      if (!pipeline().enqueue({ command, params, inside: insideRef.current })) return;
+      setHint(
+        (params as { enabled: boolean }).enabled
+          ? "齿轮已啮合，可通过控制点转动任一齿轮。"
+          : "已取消啮合，保留当前位置。",
+      );
       return;
     }
     if (command === "bridge.gear" || command === "bridge.spring" || command === "bridge.chain") {
       if (drawingPipeline.current?.geometryPending) return;
-      if (!pipeline().enqueue({command,params,inside:insideRef.current})) return;
-      if (!(params as {handle?:string}).handle) {choose("select");setSelection([]);}
+      if (!pipeline().enqueue({ command, params, inside: insideRef.current })) return;
+      if (!(params as { handle?: string }).handle) {
+        choose("select");
+        setSelection([]);
+      }
       latest.current.onDrawingActive?.(false);
-      setHint(command === "bridge.chain" ? "链轮已更新，可继续绘图。" : command === "bridge.spring" ? "弹簧已更新，可继续绘图。" : "齿轮已更新，可继续绘图。");
+      setHint(
+        command === "bridge.chain"
+          ? "链轮已更新，可继续绘图。"
+          : command === "bridge.spring"
+            ? "弹簧已更新，可继续绘图。"
+            : "齿轮已更新，可继续绘图。",
+      );
       return;
     }
     if (DRAW_COMMANDS.has(command.split(".")[0]!)) {
       if (!pipeline().enqueue({ command, params, inside: insideRef.current })) return;
-      if (["rectang", "circle", "text", "arc", "ellipse", "polygon"].includes(command.split(".")[0]!)) {
+      if (
+        ["rectang", "circle", "text", "arc", "ellipse", "polygon"].includes(command.split(".")[0]!)
+      ) {
         modeRef.current = "select";
         setMode("select");
       }
@@ -1266,33 +1674,68 @@ export function CadEditingPanel(props: Props) {
       );
       return;
     }
-    if (drawingPipeline.current?.pending && !["grip.move", "hatch", "hatchedit", "trim", "extend", "explode"].includes(command) && !BACKGROUND_MODIFY_COMMANDS.has(command))
+    if (
+      drawingPipeline.current?.pending &&
+      !["grip.move", "hatch", "hatchedit", "trim", "extend", "explode"].includes(command) &&
+      !BACKGROUND_MODIFY_COMMANDS.has(command)
+    )
       return;
     if (command === "explode") {
       if (drawingPipeline.current?.geometryPending) return;
-      const requested = (params as {handles:string[]}).handles;
+      const requested = (params as { handles: string[] }).handles;
       const inside = insideRef.current;
-      const plan = planCadExplode({...pipelineProject.current ?? latest.current.project,
-        cad:{...latest.current.project.cad!,objects:sceneBindings.current}},requested,inside);
+      const plan = planCadExplode(
+        {
+          ...(pipelineProject.current ?? latest.current.project),
+          cad: { ...latest.current.project.cad!, objects: sceneBindings.current },
+        },
+        requested,
+        inside,
+      );
       choose("select");
       setSelection([]);
-      if (!plan.handles.length && !plan.details.length) { setHint("附图标号、单独的来源标记和图片局部放大不能直接分解，原对象已保留。"); return; }
-      if (!pipeline().enqueue({command, params:{handles:plan.handles,
-        ...(plan.details.length ? {details:plan.details} : {}),...(plan.retained ? {retained:plan.retained} : {})}, inside})) return;
+      if (!plan.handles.length && !plan.details.length) {
+        setHint("附图标号、单独的来源标记和图片局部放大不能直接分解，原对象已保留。");
+        return;
+      }
+      if (
+        !pipeline().enqueue({
+          command,
+          params: {
+            handles: plan.handles,
+            ...(plan.details.length ? { details: plan.details } : {}),
+            ...(plan.retained ? { retained: plan.retained } : {}),
+          },
+          inside,
+        })
+      )
+        return;
       setHint("正在分解所选对象…");
       return;
     }
     const targets = params as { handles?: string[]; handle?: string; h1?: string; h2?: string };
     const edited = [...(targets.handles ?? []), targets.handle, targets.h1, targets.h2];
     const proxies =
-      (pipelineProject.current ? sceneBindings.current : props.project.cad?.objects ?? sceneBindings.current).filter((o) =>
+      (pipelineProject.current
+        ? sceneBindings.current
+        : (props.project.cad?.objects ?? sceneBindings.current)
+      ).filter((o) =>
         [...(o.label ?? []), ...(o.frame ?? []), ...(o.source ?? [])].some((h) =>
           edited.includes(h),
         ),
       ) ?? [];
     if (
       proxies.length &&
-      !["move", "copy", "rotate", "scale", "mirror", "erase", "bridge.paste", "bridge.appearance"].includes(command)
+      ![
+        "move",
+        "copy",
+        "rotate",
+        "scale",
+        "mirror",
+        "erase",
+        "bridge.paste",
+        "bridge.appearance",
+      ].includes(command)
     ) {
       latest.current.onError("标号和详图标记请直接拖动夹点，或在选中后的标号、详图属性中修改。");
       return;
@@ -1303,7 +1746,7 @@ export function CadEditingPanel(props: Props) {
     }
     if (command === "trim" || command === "extend") {
       previewEpoch.current++;
-      if (!pipeline().enqueue({command, params, inside: insideRef.current})) return;
+      if (!pipeline().enqueue({ command, params, inside: insideRef.current })) return;
       setHint("继续选择要修改的部分；Shift 临时切换，右键 / Enter 结束。");
       return;
     }
@@ -1322,7 +1765,7 @@ export function CadEditingPanel(props: Props) {
       if (drawingPipeline.current?.geometryPending) return;
       previewEpoch.current++;
       gearGripJob.current = null;
-      if (!pipeline().enqueue({ command, params, inside:insideRef.current })) return;
+      if (!pipeline().enqueue({ command, params, inside: insideRef.current })) return;
       pendingGripHandoff.current = true;
       setHint("夹点已更新，工作稿正在后台保存。");
       return;
@@ -1330,18 +1773,38 @@ export function CadEditingPanel(props: Props) {
     if (BACKGROUND_MODIFY_COMMANDS.has(command)) {
       previewEpoch.current++;
       modifyJob.current = null;
-      const clip = command === "bridge.paste" ? pasteDraft.current : undefined;
+      const clip = command === "bridge.paste" ? pendingPaste()?.clip : undefined;
       if (command === "bridge.paste" && !clip) return;
-      const arraySelection = isPatternTool(command) && command !== "hatch"
-        ? { epoch: selectionEpoch.current, handles: handlesRef.current }
-        : undefined;
-      if (!pipeline().enqueue({
-        command, params, inside: insideRef.current,
-        ...(clip ? { clip } : {}),
-        ...(arraySelection ? { arraySelection } : {}),
-      })) return;
-      if (clip) {pasteDraft.current = null; anchor.current = null;}
-      if (["move", "break", "rotate", "scale", "arrayrect", "arraypolar", "arraypath", "bridge.paste"].includes(command)) {
+      const arraySelection =
+        isPatternTool(command) && command !== "hatch"
+          ? { epoch: selectionEpoch.current, handles: handlesRef.current }
+          : undefined;
+      if (
+        !pipeline().enqueue({
+          command,
+          params,
+          inside: insideRef.current,
+          ...(clip ? { clip } : {}),
+          ...(arraySelection ? { arraySelection } : {}),
+        })
+      )
+        return;
+      if (clip) {
+        clipboardDraft.current = null;
+        anchor.current = null;
+      }
+      if (
+        [
+          "move",
+          "break",
+          "rotate",
+          "scale",
+          "arrayrect",
+          "arraypolar",
+          "arraypath",
+          "bridge.paste",
+        ].includes(command)
+      ) {
         modeRef.current = "select";
         setMode("select");
       }
@@ -1350,7 +1813,11 @@ export function CadEditingPanel(props: Props) {
         commandPickingRef.current = true;
         setCommandPicking(true);
       }
-      setHint(command==="offset" ? "选择下一个要偏移的对象；右键 / Enter 结束。" : "修改正在处理，可继续操作；工作稿在后台保存。");
+      setHint(
+        command === "offset"
+          ? "选择下一个要偏移的对象；右键 / Enter 结束。"
+          : "修改正在处理，可继续操作；工作稿在后台保存。",
+      );
       return;
     }
     locked.current = true;
@@ -1361,7 +1828,7 @@ export function CadEditingPanel(props: Props) {
     try {
       const beforeScene = scene.current!;
       const beforeObjects = latest.current.project.cad?.objects ?? [];
-      const clip = command === "bridge.paste" ? pasteDraft.current : null;
+      const clip = command === "bridge.paste" ? pendingPaste()?.clip : null;
       const result = clip
         ? await client.current.request<{
             scene: CadScene;
@@ -1447,7 +1914,7 @@ export function CadEditingPanel(props: Props) {
       )
         setMode("select");
       if (clip) {
-        pasteDraft.current = null;
+        clipboardDraft.current = null;
         anchor.current = null;
         setMode("select");
       }
@@ -1505,20 +1972,46 @@ export function CadEditingPanel(props: Props) {
           }
         : resolveCadPointer(props.project, page, aperture, gestureFragment.current);
     if (!mapped) return null;
-    const chainEntity=grip.current&&scene.current?.entities.find(e=>e.handle===grip.current?.handle&&e.chain);
-    if(chainEntity?.chain&&grip.current!.index>=(chainEntity.chain.single?1:3)) return {...mapped,snapped:false,snapType:undefined,aid:null};
-    const gearEntity = grip.current && scene.current?.entities.find(e=>e.handle===grip.current?.handle && e.gear);
-    if (gearEntity && grip.current!.index>0) {
-      const center=gearEntity.grips?.[0];
-      if(center && grip.current!.index===3) {
-        const dx=mapped.point.x-center[0],dy=mapped.point.y-center[1],length=Math.hypot(dx,dy);
-        const angle=Math.round(Math.atan2(dy,dx)/(Math.PI/4))*Math.PI/4;
-        if(length>mapped.tolerance*2&&Math.hypot(dx-length*Math.cos(angle),dy-length*Math.sin(angle))<=mapped.tolerance) {
-          const point={x:center[0]+length*Math.cos(angle),y:center[1]+length*Math.sin(angle)};
-          return {...mapped,point,snapped:true,snapType:"polar" as const,aid:{point,type:"polar" as const,start:{x:center[0],y:center[1]},guides:[[{x:center[0],y:center[1]},point]] as [DrawingPoint,DrawingPoint][],references:[]}};
+    const chainEntity =
+      grip.current &&
+      scene.current?.entities.find((e) => e.handle === grip.current?.handle && e.chain);
+    if (chainEntity?.chain && grip.current!.index >= (chainEntity.chain.single ? 1 : 3))
+      return { ...mapped, snapped: false, snapType: undefined, aid: null };
+    const gearEntity =
+      grip.current &&
+      scene.current?.entities.find((e) => e.handle === grip.current?.handle && e.gear);
+    if (gearEntity && grip.current!.index > 0) {
+      const center = gearEntity.grips?.[0];
+      if (center && grip.current!.index === 3) {
+        const dx = mapped.point.x - center[0],
+          dy = mapped.point.y - center[1],
+          length = Math.hypot(dx, dy);
+        const angle = (Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * Math.PI) / 4;
+        if (
+          length > mapped.tolerance * 2 &&
+          Math.hypot(dx - length * Math.cos(angle), dy - length * Math.sin(angle)) <=
+            mapped.tolerance
+        ) {
+          const point = {
+            x: center[0] + length * Math.cos(angle),
+            y: center[1] + length * Math.sin(angle),
+          };
+          return {
+            ...mapped,
+            point,
+            snapped: true,
+            snapType: "polar" as const,
+            aid: {
+              point,
+              type: "polar" as const,
+              start: { x: center[0], y: center[1] },
+              guides: [[{ x: center[0], y: center[1] }, point]] as [DrawingPoint, DrawingPoint][],
+              references: [],
+            },
+          };
         }
       }
-      return {...mapped,snapped:false,snapType:undefined,aid:null};
+      return { ...mapped, snapped: false, snapType: undefined, aid: null };
     }
     const gripFrom =
       mode === "select" && grip.current
@@ -1641,61 +2134,151 @@ export function CadEditingPanel(props: Props) {
     }
     return nearest;
   }
-  function cornerAllowed(handle:string){const owner=patentObjectAtHandle(sceneBindings.current,handle);return !owner||(owner.role==="body"&&owner.object.id===insideRef.current);}
+  function cornerAllowed(handle: string) {
+    const owner = patentObjectAtHandle(sceneBindings.current, handle);
+    return !owner || (owner.role === "body" && owner.object.id === insideRef.current);
+  }
   function applyScaleFactor() {
-    const factor = scaleTyped.current ? Number(amount) : pointerScaleFactor.current ?? Number(amount);
-    if (mode !== "scale" || !anchor.current || commandPickingRef.current || disabled || drawingPipeline.current?.geometryPending || !(factor > 0) || !Number.isFinite(factor)) return;
+    const factor = scaleTyped.current
+      ? Number(amount)
+      : (pointerScaleFactor.current ?? Number(amount));
+    if (
+      mode !== "scale" ||
+      !anchor.current ||
+      commandPickingRef.current ||
+      disabled ||
+      drawingPipeline.current?.geometryPending ||
+      !(factor > 0) ||
+      !Number.isFinite(factor)
+    )
+      return;
     const base = [anchor.current.x, anchor.current.y];
     anchor.current = null;
     points.current = [];
     scaleTyped.current = false;
-    void execute("scale", {handles: handlesRef.current, base, factor});
-    props.getCanvas?.()?.focus({preventScroll: true});
+    void execute("scale", { handles: handlesRef.current, base, factor });
+    props.getCanvas?.()?.focus({ preventScroll: true });
   }
-  function applyCornerAmount(){
-    const active=cornerActive.current,n=Number(amount);if(!active||!(n>0)||!Number.isFinite(n)||drawingPipeline.current?.geometryPending)return;
-    const value=clampCorner(active.target,{...active.value,a:n,b:active.value.kind==="chamfer"?active.value.b*n/active.value.a:active.value.b});
-    cornerActive.current={...active,value};refreshCorner.current();void execute("bridge.corner",cornerGeometry(active.target,value).params);
-    props.getCanvas?.()?.focus({preventScroll:true});
+  function applyCornerAmount() {
+    const active = cornerActive.current,
+      n = Number(amount);
+    if (!active || !(n > 0) || !Number.isFinite(n) || drawingPipeline.current?.geometryPending)
+      return;
+    const value = clampCorner(active.target, {
+      ...active.value,
+      a: n,
+      b: active.value.kind === "chamfer" ? (active.value.b * n) / active.value.a : active.value.b,
+    });
+    cornerActive.current = { ...active, value };
+    refreshCorner.current();
+    void execute("bridge.corner", cornerGeometry(active.target, value).params);
+    props.getCanvas?.()?.focus({ preventScroll: true });
   }
-  function paintCorner(mapped:NonNullable<ReturnType<typeof pointer>>,target:CadCorner,value:CornerValue,changing:boolean){
-    const source=scene.current;if(!source)return;
-    const change=changing?cornerGeometry(target,value):undefined;
-    const affected=new Set([target.first.handle,target.second.handle,...(target.existing?[target.existing.handle]:[])]);
-    const style=source.primitives.find(p=>p.handle===target.first.handle);
-    latest.current.onPreview({mode:value.kind,scene:source,anchor:null,points:[],cursor:mapped.point,snapped:false,handles:[],fragmentId:mapped.fragmentId,
-      cornerGrips:cornerGrips(target,value),cornerKind:value.kind,
-      ...(change?{hideOriginal:true,trimOriginal:source.primitives.filter(p=>affected.has(p.handle)),trimResult:change.paths.map((path,i)=>({handle:`corner-${i}`,kind:"polyline",points:path.map(p=>[p.x,p.y] as [number,number]),color:style?.color??[0,0,0],aci7:style?.aci7??true,lineweight:style?.lineweight??0}))}:{})});
+  function paintCorner(
+    mapped: NonNullable<ReturnType<typeof pointer>>,
+    target: CadCorner,
+    value: CornerValue,
+    changing: boolean,
+  ) {
+    const source = scene.current;
+    if (!source) return;
+    const change = changing ? cornerGeometry(target, value) : undefined;
+    const affected = new Set([
+      target.first.handle,
+      target.second.handle,
+      ...(target.existing ? [target.existing.handle] : []),
+    ]);
+    const style = source.primitives.find((p) => p.handle === target.first.handle);
+    latest.current.onPreview({
+      mode: value.kind,
+      scene: source,
+      anchor: null,
+      points: [],
+      cursor: mapped.point,
+      snapped: false,
+      handles: [],
+      fragmentId: mapped.fragmentId,
+      cornerGrips: cornerGrips(target, value),
+      cornerKind: value.kind,
+      ...(change
+        ? {
+            hideOriginal: true,
+            trimOriginal: source.primitives.filter((p) => affected.has(p.handle)),
+            trimResult: change.paths.map((path, i) => ({
+              handle: `corner-${i}`,
+              kind: "polyline",
+              points: path.map((p) => [p.x, p.y] as [number, number]),
+              color: style?.color ?? [0, 0, 0],
+              aci7: style?.aci7 ?? true,
+              lineweight: style?.lineweight ?? 0,
+            })),
+          }
+        : {}),
+    });
   }
-  function currentTransform(cursor:DrawingPoint) {
-    if(!anchor.current||(mode!=="rotate"&&mode!=="scale"))return null;
+  function currentTransform(cursor: DrawingPoint) {
+    if (!anchor.current || (mode !== "rotate" && mode !== "scale")) return null;
     if (mode === "scale" && scaleTyped.current) {
       const factor = Number(amount);
       return factor > 0 && Number.isFinite(factor)
-        ? {command: "scale" as const, base: [anchor.current.x, anchor.current.y] as [number, number], factor}
+        ? {
+            command: "scale" as const,
+            base: [anchor.current.x, anchor.current.y] as [number, number],
+            factor,
+          }
         : null;
     }
-    const transform=cadTransform(mode,anchor.current,points.current[0]??null,cursor);
-    if(transform?.command==="rotate") {
-      rotationGesture.current??=new CadRotationGesture(anchor.current,{x:anchor.current.x+1,y:anchor.current.y});
-      transform.angle=rotationGesture.current.update(cursor);
+    const transform = cadTransform(mode, anchor.current, points.current[0] ?? null, cursor);
+    if (transform?.command === "rotate") {
+      rotationGesture.current ??= new CadRotationGesture(anchor.current, {
+        x: anchor.current.x + 1,
+        y: anchor.current.y,
+      });
+      transform.angle = rotationGesture.current.update(cursor);
     }
     return transform;
   }
   function publish(mapped: NonNullable<ReturnType<typeof pointer>>, window?: CadPreview["window"]) {
     if (!scene.current) return;
-    if(mode==="fillet"||mode==="chamfer"){
-      const dragging=cornerDrag.current;
-      if(dragging){paintCorner(mapped,dragging.target,dragCorner(dragging.target,dragging.value,dragging.index,mapped.point),true);return;}
-      const target=cornerAt(scene.current,mode,mapped.point,mapped.tolerance*1.6,cornerAllowed);
-      const active=cornerActive.current;
-      if(active)paintCorner(mapped,active.target,active.value,!active.target.existing);
-      else if(target){const value=target.value??clampCorner(target,{kind:mode,a:Number(amount)||10,b:Number(amount)||10});paintCorner(mapped,target,value,!target.existing);}
-      else latest.current.onPreview(null);
+    if (mode === "fillet" || mode === "chamfer") {
+      const dragging = cornerDrag.current;
+      if (dragging) {
+        paintCorner(
+          mapped,
+          dragging.target,
+          dragCorner(dragging.target, dragging.value, dragging.index, mapped.point),
+          true,
+        );
+        return;
+      }
+      const target = cornerAt(
+        scene.current,
+        mode,
+        mapped.point,
+        mapped.tolerance * 1.6,
+        cornerAllowed,
+      );
+      const active = cornerActive.current;
+      if (active) paintCorner(mapped, active.target, active.value, !active.target.existing);
+      else if (target) {
+        const value =
+          target.value ??
+          clampCorner(target, { kind: mode, a: Number(amount) || 10, b: Number(amount) || 10 });
+        paintCorner(mapped, target, value, !target.existing);
+      } else latest.current.onPreview(null);
       return;
     }
     if (mode === "text" && textPlacement.current) {
-      latest.current.onPreview({mode:"rectang",anchor:textPlacement.current,points:[],cursor:mapped.point,snapped:false,scene:scene.current,handles:[],fragmentId:mapped.fragmentId});
+      latest.current.onPreview({
+        mode: "rectang",
+        anchor: textPlacement.current,
+        points: [],
+        cursor: mapped.point,
+        snapped: false,
+        scene: scene.current,
+        handles: [],
+        fragmentId: mapped.fragmentId,
+      });
       return;
     }
     if (isPatternTool(mode) && !commandPickingRef.current) {
@@ -1721,10 +2304,14 @@ export function CadEditingPanel(props: Props) {
       scene.current.entities.find((e) => e.handle === grip.current?.handle)?.grips?.[
         grip.current.index
       ];
+    const paste = pendingPaste()?.clip;
     const preview: CadPreview = {
       mode: commandPickingRef.current ? "select" : mode,
       anchor: mapped.aid?.start ?? anchor.current,
-      points: mode === "scale" ? [] : points.current.map((p, i) => (i === 0 && mapped.aid?.start ? mapped.aid.start : p)),
+      points:
+        mode === "scale"
+          ? []
+          : points.current.map((p, i) => (i === 0 && mapped.aid?.start ? mapped.aid.start : p)),
       cursor: mapped.point,
       snapped: mapped.snapped,
       snapType: mapped.snapType,
@@ -1732,134 +2319,232 @@ export function CadEditingPanel(props: Props) {
       references: mapped.aid?.references,
       invalid: mapped.aid?.invalid,
       problem: mapped.aid?.problem,
-      scene: pasteDraft.current?.scene ?? scene.current,
-      ...(pasteDraft.current ? {clipboardProject:pasteDraft.current.project} : {}),
-      handles: pasteDraft.current?.handles ?? handlesRef.current,
+      scene: paste?.scene ?? scene.current,
+      ...(paste ? { clipboardProject: paste.project } : {}),
+      handles: paste?.handles ?? handlesRef.current,
       fragmentId: mapped.fragmentId,
       window,
-      ...((mode === "trim" || mode === "extend") && trimPath.current.length ? {
-        trimFence: [...trimPath.current, mapped.point],
-      } : {}),
+      ...((mode === "trim" || mode === "extend") && trimPath.current.length
+        ? {
+            trimFence: [...trimPath.current, mapped.point],
+          }
+        : {}),
       ...(from ? { gripFrom: { x: from[0], y: from[1] } } : {}),
       ...(grip.current ? { gripTarget: grip.current } : {}),
       height: Number(amount),
       ...((mode === "rotate" || mode === "scale") && anchor.current
         ? {
-            transform:
-              currentTransform(mapped.point) ??
-              undefined,
+            transform: currentTransform(mapped.point) ?? undefined,
           }
         : {}),
     };
     if (preview.mode === "mirror") {
-      const retained=mirrorNativePreview.current;
-      if(retained?.context===selectionEpoch.current&&retained.scene===preview.scene)preview.curvePaths=retained.paths;
-      mirrorLatestPreview.current=preview;
+      const retained = mirrorNativePreview.current;
+      if (retained?.context === selectionEpoch.current && retained.scene === preview.scene)
+        preview.curvePaths = retained.paths;
+      mirrorLatestPreview.current = preview;
     }
-    const gearTarget = grip.current ?? (mode === "select" && !window && !windowStart.current && !commandPickingRef.current ? selectedGripAt(mapped.point,mapped.tolerance) : null);
-    const gripEntity=gearTarget&&scene.current.entities.find(e=>e.handle===gearTarget.handle);
-    if(gripEntity&&gearTarget) preview.gripHint=cadGripLabel(gripEntity,gearTarget.index);
-    const chainEntity=gearTarget&&scene.current.entities.find(e=>e.handle===gearTarget.handle&&e.chain);
-    if(chainEntity?.chain&&gearTarget) {
-      preview.gripHint=chainGripLabel(chainEntity.chain,gearTarget.index);
-      if(grip.current){
-        const originals=scene.current.primitives.filter(p=>p.handle===gearTarget.handle);
-        preview.trimOriginal=originals;preview.hideOriginal=true;
-        preview.trimResult=cadGripPreviewPaths(scene.current,gearTarget,mapped.point).map(path=>({...originals[0]!,kind:"polyline",points:path.map(p=>[p.x,p.y] as [number,number])}));
-        latest.current.onPreview(preview);return;
-      }
-    }
-    const gearEntity = gearTarget && scene.current.entities.find(e=>e.handle===gearTarget.handle&&e.gear);
-    if (gearEntity?.gear && gearTarget) {
-      preview.gearControl={handle:gearTarget.handle,index:gearTarget.index,point:mapped.point,active:!!grip.current};
-      preview.gripHint = `${cadGearName(gearEntity)} · ${cadGearGripLabel(gearEntity.gear,gearTarget.index)}`;
-      if (grip.current && (gearTarget.index>0 || gearEntity.gearMate)) {
-        const meshHandles=cadGearSelection(scene.current,[gearTarget.handle]);
-        const originals=scene.current.primitives.filter(p=>meshHandles.has(p.handle));
-        preview.trimOriginal=originals;preview.hideOriginal=true;
-        const paths=gearEntity.gearMate ? [] : cadGripPreviewPaths(scene.current,gearTarget,mapped.point);
-        preview.trimResult=paths.length ? paths.map((path,i)=>({...originals[i]!,points:path.map(p=>[p.x,p.y] as [number,number])}))
-          : gearGripVisual.current?.scene===scene.current&&gearGripVisual.current.handle===gearTarget.handle ? gearGripVisual.current.primitives : originals;
-        const center=gearEntity.grips?.[0];
-        if(gearTarget.index===2&&gearGripVisual.current?.scene===scene.current&&gearGripVisual.current.handle===gearTarget.handle)
-          preview.gripHint=gearGripVisual.current.hint;
-        if(center&&from&&gearTarget.index===1){
-          const size=Math.min(1e8,Math.max(1e-5,gearEntity.gear.size*Math.hypot(mapped.point.x-center[0],mapped.point.y-center[1])/Math.hypot(from[0]-center[0],from[1]-center[1])));
-          preview.gripHint=cadGearGripLabel({...gearEntity.gear,size},1);
-        }
-        if(center&&from&&gearTarget.index===3){
-          rotationGesture.current??=new CadRotationGesture({x:center[0],y:center[1]},{x:from[0],y:from[1]});
-          preview.rotationAngle=rotationGesture.current.update(mapped.point);
-          const angle=(gearEntity.rotation??0)+preview.rotationAngle;
-          preview.gripHint=`绕圆心旋转 · ${Number(angle.toFixed(1))}°`;
-        }
-        if(center)preview.guides=gearTarget.index===2&&from ? [[{x:from[0],y:from[1]},mapped.point]] : [[{x:center[0],y:center[1]},mapped.point]];
+    const gearTarget =
+      grip.current ??
+      (mode === "select" && !window && !windowStart.current && !commandPickingRef.current
+        ? selectedGripAt(mapped.point, mapped.tolerance)
+        : null);
+    const gripEntity =
+      gearTarget && scene.current.entities.find((e) => e.handle === gearTarget.handle);
+    if (gripEntity && gearTarget) preview.gripHint = cadGripLabel(gripEntity, gearTarget.index);
+    const chainEntity =
+      gearTarget && scene.current.entities.find((e) => e.handle === gearTarget.handle && e.chain);
+    if (chainEntity?.chain && gearTarget) {
+      preview.gripHint = chainGripLabel(chainEntity.chain, gearTarget.index);
+      if (grip.current) {
+        const originals = scene.current.primitives.filter((p) => p.handle === gearTarget.handle);
+        preview.trimOriginal = originals;
+        preview.hideOriginal = true;
+        preview.trimResult = cadGripPreviewPaths(scene.current, gearTarget, mapped.point).map(
+          (path) => ({
+            ...originals[0]!,
+            kind: "polyline",
+            points: path.map((p) => [p.x, p.y] as [number, number]),
+          }),
+        );
         latest.current.onPreview(preview);
-        const epoch=++previewEpoch.current;
-        if(gearTarget.index===2 || gearEntity.gearMate){gearGripJob.current={preview,epoch};void previewGearGrip();}
         return;
       }
     }
-    const meshTransform=preview.transform
-      ? {...preview.transform,handles:handlesRef.current}
-      : mode==="move"&&preview.anchor ? {command:"move",handles:handlesRef.current,delta:[mapped.point.x-preview.anchor.x,mapped.point.y-preview.anchor.y]} : null;
+    const gearEntity =
+      gearTarget && scene.current.entities.find((e) => e.handle === gearTarget.handle && e.gear);
+    if (gearEntity?.gear && gearTarget) {
+      preview.gearControl = {
+        handle: gearTarget.handle,
+        index: gearTarget.index,
+        point: mapped.point,
+        active: !!grip.current,
+      };
+      preview.gripHint = `${cadGearName(gearEntity)} · ${cadGearGripLabel(gearEntity.gear, gearTarget.index)}`;
+      if (grip.current && (gearTarget.index > 0 || gearEntity.gearMate)) {
+        const meshHandles = cadGearSelection(scene.current, [gearTarget.handle]);
+        const originals = scene.current.primitives.filter((p) => meshHandles.has(p.handle));
+        preview.trimOriginal = originals;
+        preview.hideOriginal = true;
+        const paths = gearEntity.gearMate
+          ? []
+          : cadGripPreviewPaths(scene.current, gearTarget, mapped.point);
+        preview.trimResult = paths.length
+          ? paths.map((path, i) => ({
+              ...originals[i]!,
+              points: path.map((p) => [p.x, p.y] as [number, number]),
+            }))
+          : gearGripVisual.current?.scene === scene.current &&
+              gearGripVisual.current.handle === gearTarget.handle
+            ? gearGripVisual.current.primitives
+            : originals;
+        const center = gearEntity.grips?.[0];
+        if (
+          gearTarget.index === 2 &&
+          gearGripVisual.current?.scene === scene.current &&
+          gearGripVisual.current.handle === gearTarget.handle
+        )
+          preview.gripHint = gearGripVisual.current.hint;
+        if (center && from && gearTarget.index === 1) {
+          const size = Math.min(
+            1e8,
+            Math.max(
+              1e-5,
+              (gearEntity.gear.size *
+                Math.hypot(mapped.point.x - center[0], mapped.point.y - center[1])) /
+                Math.hypot(from[0] - center[0], from[1] - center[1]),
+            ),
+          );
+          preview.gripHint = cadGearGripLabel({ ...gearEntity.gear, size }, 1);
+        }
+        if (center && from && gearTarget.index === 3) {
+          rotationGesture.current ??= new CadRotationGesture(
+            { x: center[0], y: center[1] },
+            { x: from[0], y: from[1] },
+          );
+          preview.rotationAngle = rotationGesture.current.update(mapped.point);
+          const angle = (gearEntity.rotation ?? 0) + preview.rotationAngle;
+          preview.gripHint = `绕圆心旋转 · ${Number(angle.toFixed(1))}°`;
+        }
+        if (center)
+          preview.guides =
+            gearTarget.index === 2 && from
+              ? [[{ x: from[0], y: from[1] }, mapped.point]]
+              : [[{ x: center[0], y: center[1] }, mapped.point]];
+        latest.current.onPreview(preview);
+        const epoch = ++previewEpoch.current;
+        if (gearTarget.index === 2 || gearEntity.gearMate) {
+          gearGripJob.current = { preview, epoch };
+          void previewGearGrip();
+        }
+        return;
+      }
+    }
+    const meshTransform = preview.transform
+      ? { ...preview.transform, handles: handlesRef.current }
+      : mode === "move" && preview.anchor
+        ? {
+            command: "move",
+            handles: handlesRef.current,
+            delta: [mapped.point.x - preview.anchor.x, mapped.point.y - preview.anchor.y],
+          }
+        : null;
     // Ordinary selections need no gear lookup per selected object. Scanning the
     // scene inside flatMap made every pointer sample quadratic for large drawings.
-    const meshEntities = meshTransform && !commandPickingRef.current
-      ? scene.current.entities.filter(e => e.gearMate && handlesRef.current.includes(e.handle)) : [];
+    const meshEntities =
+      meshTransform && !commandPickingRef.current
+        ? scene.current.entities.filter((e) => e.gearMate && handlesRef.current.includes(e.handle))
+        : [];
     if (meshTransform && meshEntities.length) {
-      const meshHandles = cadGearSelection(scene.current,handlesRef.current);
-      const key=`${mode}:${handlesRef.current.join(",")}`;
-      const retained=gearGripVisual.current;
-      preview.trimOriginal=scene.current.primitives.filter(p=>meshHandles.has(p.handle));preview.hideOriginal=true;
-      preview.trimResult=retained?.scene===scene.current&&retained.handle===key ? retained.primitives : preview.trimOriginal;
+      const meshHandles = cadGearSelection(scene.current, handlesRef.current);
+      const key = `${mode}:${handlesRef.current.join(",")}`;
+      const retained = gearGripVisual.current;
+      preview.trimOriginal = scene.current.primitives.filter((p) => meshHandles.has(p.handle));
+      preview.hideOriginal = true;
+      preview.trimResult =
+        retained?.scene === scene.current && retained.handle === key
+          ? retained.primitives
+          : preview.trimOriginal;
       latest.current.onPreview(preview);
-      gearGripJob.current={preview,epoch:++previewEpoch.current,key,command:{command:meshTransform.command,params:meshTransform}};
-      void previewGearGrip();return;
+      gearGripJob.current = {
+        preview,
+        epoch: ++previewEpoch.current,
+        key,
+        command: { command: meshTransform.command, params: meshTransform },
+      };
+      void previewGearGrip();
+      return;
     }
     if (mode === "rectang") {
-      const picks=[...points.current,mapped.point];
+      const picks = [...points.current, mapped.point];
       try {
-        const result=rectangleGeometry(methodRef.current,picks,rectangleOptions);
-        preview.curvePaths=result ? [result.path] : points.current.length ? [picks] : [];
-      } catch(error) {
-        preview.curvePaths=[];
-        preview.invalid=true;
-        preview.problem=error instanceof Error?error.message:String(error);
+        const result = rectangleGeometry(methodRef.current, picks, rectangleOptions);
+        preview.curvePaths = result ? [result.path] : points.current.length ? [picks] : [];
+      } catch (error) {
+        preview.curvePaths = [];
+        preview.invalid = true;
+        preview.problem = error instanceof Error ? error.message : String(error);
       }
       latest.current.onPreview(preview);
       return;
     }
-    const alternate = (methodRef.current !== mode || mode === "spring") && DRAW_COMMANDS.has(mode) && !!drawMethod(methodRef.current);
-    if (alternate) preview.curvePaths = points.current.length ? [[...points.current, mapped.point]] : [];
-    const trimming = (mode === "trim" || mode === "extend") &&
-      !commandPickingRef.current && !trimPath.current.length;
+    const alternate =
+      (methodRef.current !== mode || mode === "spring") &&
+      DRAW_COMMANDS.has(mode) &&
+      !!drawMethod(methodRef.current);
+    if (alternate)
+      preview.curvePaths = points.current.length ? [[...points.current, mapped.point]] : [];
+    const trimming =
+      (mode === "trim" || mode === "extend") &&
+      !commandPickingRef.current &&
+      !trimPath.current.length;
     const trimOperation = trimCommand(lastHover.current?.orthogonal ?? false);
     if (trimming) {
       const previous = trimHover.current;
-      if (!previous || previous.base.scene !== preview.scene || previous.command !== trimOperation ||
-          previous.base.fragmentId !== preview.fragmentId) {
+      if (
+        !previous ||
+        previous.base.scene !== preview.scene ||
+        previous.command !== trimOperation ||
+        previous.base.fragmentId !== preview.fragmentId
+      ) {
         clearTrimHover();
-        trimHover.current = {base: preview, command: trimOperation, at: preview.cursor, visual: null};
+        trimHover.current = {
+          base: preview,
+          command: trimOperation,
+          at: preview.cursor,
+          visual: null,
+        };
       }
       trimHover.current!.base = preview;
       // Updating the pointer must not expose the unmodified backdrop while the
       // worker computes the next preview. Replace one completed result with another.
-      latest.current.onPreview({...preview, ...trimHover.current!.visual});
+      latest.current.onPreview({ ...preview, ...trimHover.current!.visual });
     } else {
       clearTrimHover();
       latest.current.onPreview(preview);
     }
     const epoch = ++previewEpoch.current;
     if (alternate) {
-      variantJob.current = { preview, epoch, method: methodRef.current, amount: Number(amount), handles: [...methodHandles.current], tolerance: mapped.tolerance, gearHole, springWire:springWire === "" ? undefined : Number(springWire) };
+      variantJob.current = {
+        preview,
+        epoch,
+        method: methodRef.current,
+        amount: Number(amount),
+        handles: [...methodHandles.current],
+        tolerance: mapped.tolerance,
+        gearHole,
+        springWire: springWire === "" ? undefined : Number(springWire),
+      };
       void previewVariant();
     }
     if (mode === "spline" && points.current.length) {
       curveJob.current = { preview, epoch };
       void previewCurve();
     }
-    if (["mirror", "offset", "break", "fillet", "chamfer", "trim", "extend"].includes(mode) && !((mode === "trim" || mode === "extend") && !trimming)) {
+    if (
+      ["mirror", "offset", "break", "fillet", "chamfer", "trim", "extend"].includes(mode) &&
+      !((mode === "trim" || mode === "extend") && !trimming)
+    ) {
       modifyJob.current = {
         preview,
         epoch,
@@ -1882,15 +2567,27 @@ export function CadEditingPanel(props: Props) {
     if (!retained?.visual || retained.base.scene !== preview.scene) return;
     const clear = () => {
       trimExitTimer.current = undefined;
-      if (trimHover.current !== retained || scene.current !== retained.base.scene || !latest.current.enabled) return;
+      if (
+        trimHover.current !== retained ||
+        scene.current !== retained.base.scene ||
+        !latest.current.enabled
+      )
+        return;
       retained.visual = null;
       latest.current.onPreview(retained.base);
     };
     // A small boundary wobble should not flash the line. Definite departures
     // clear immediately, and a stationary miss expires without another mousemove.
-    const [left, bottom, right, top] = retained.bounds ?? [retained.at.x, retained.at.y, retained.at.x, retained.at.y];
-    const distance = Math.hypot(Math.max(left - preview.cursor.x, 0, preview.cursor.x - right),
-      Math.max(bottom - preview.cursor.y, 0, preview.cursor.y - top));
+    const [left, bottom, right, top] = retained.bounds ?? [
+      retained.at.x,
+      retained.at.y,
+      retained.at.x,
+      retained.at.y,
+    ];
+    const distance = Math.hypot(
+      Math.max(left - preview.cursor.x, 0, preview.cursor.x - right),
+      Math.max(bottom - preview.cursor.y, 0, preview.cursor.y - top),
+    );
     if (distance > tolerance * 2.5) {
       clearTimeout(trimExitTimer.current);
       clear();
@@ -1909,43 +2606,108 @@ export function CadEditingPanel(props: Props) {
           const definition = drawMethod(job.method)!;
           const hs = job.handles;
           if (definition.picks) {
-            const hit = await client.current.request<string | undefined>("pick", job.preview.cursor.x, job.preview.cursor.y, job.tolerance);
+            const hit = await client.current.request<string | undefined>(
+              "pick",
+              job.preview.cursor.x,
+              job.preview.cursor.y,
+              job.tolerance,
+            );
             if (!hit) continue;
             hs.push(hit);
           }
           const previewPoints = [...job.preview.points, job.preview.cursor];
-          const compiled = job.method === "ellipse.arc" && previewPoints.length >= 3 && previewPoints.length < 5
-            ? compileDrawMethod("ellipse.axis", previewPoints.slice(0, 3), job.amount)
-            : compileDrawMethod(job.method, previewPoints, job.amount, hs, {gearHole:job.gearHole,springWire:job.springWire});
+          const compiled =
+            job.method === "ellipse.arc" && previewPoints.length >= 3 && previewPoints.length < 5
+              ? compileDrawMethod("ellipse.axis", previewPoints.slice(0, 3), job.amount)
+              : compileDrawMethod(job.method, previewPoints, job.amount, hs, {
+                  gearHole: job.gearHole,
+                  springWire: job.springWire,
+                });
           if (!compiled || job.epoch !== previewEpoch.current) continue;
-          const result = await client.current.request<CadScene>("query", "bridge.preview_draw", compiled);
+          const result = await client.current.request<CadScene>(
+            "query",
+            "bridge.preview_draw",
+            compiled,
+          );
           if (job.epoch !== previewEpoch.current || !latest.current.enabled) continue;
-          latest.current.onPreview({ ...job.preview, curvePaths: result.primitives.map(p => p.points.map(([x, y]) => ({ x, y }))) });
+          latest.current.onPreview({
+            ...job.preview,
+            curvePaths: result.primitives.map((p) => p.points.map(([x, y]) => ({ x, y }))),
+          });
         } catch {
           if (job.epoch === previewEpoch.current)
-            latest.current.onPreview({ ...job.preview, curvePaths: [], invalid: true, problem: "此位置无法生成图形，请调整位置或参数。" });
+            latest.current.onPreview({
+              ...job.preview,
+              curvePaths: [],
+              invalid: true,
+              problem: "此位置无法生成图形，请调整位置或参数。",
+            });
         }
       }
-    } finally { variantBusy.current = false; }
+    } finally {
+      variantBusy.current = false;
+    }
   }
   async function previewGearGrip() {
-    if(gearGripBusy.current||!client.current)return;
-    gearGripBusy.current=true;
+    if (gearGripBusy.current || !client.current) return;
+    gearGripBusy.current = true;
     try {
-      while(gearGripJob.current&&client.current){
-        const job=gearGripJob.current;gearGripJob.current=null;
-        if(job.epoch!==previewEpoch.current||(!job.preview.gripTarget&&!job.command))continue;
+      while (gearGripJob.current && client.current) {
+        const job = gearGripJob.current;
+        gearGripJob.current = null;
+        if (job.epoch !== previewEpoch.current || (!job.preview.gripTarget && !job.command))
+          continue;
         try {
-          const result=await client.current.request<CadScene>("query",job.command?"bridge.preview_modify":"bridge.preview_draw",job.command?{...job.command,compact:true}:{command:"grip.move",params:{...job.preview.gripTarget,to:[job.preview.cursor.x,job.preview.cursor.y],...(job.preview.rotationAngle!==undefined?{angle:job.preview.rotationAngle}:{})}});
-          if(job.epoch!==previewEpoch.current||(!job.command&&!grip.current)||!latest.current.enabled)continue;
-          const entity=result.entities.find(e=>e.handle===job.preview.gripTarget?.handle);
-          const hint=entity?.gear ? job.preview.gripTarget?.index===3 ? `绕圆心旋转 · ${Number((entity.rotation??0).toFixed(1))}°` : cadGearGripLabel(entity.gear,job.preview.gripTarget?.index??0) : job.preview.gripHint??"";
-          const primitives=result.primitives.length ? result.primitives : job.preview.trimOriginal??[];
-          gearGripVisual.current={scene:job.preview.scene,handle:job.key??job.preview.gripTarget!.handle,primitives,hint};
-          latest.current.onPreview({...job.preview,trimResult:primitives,gripHint:hint});
-        }catch(error){if(job.epoch===previewEpoch.current)latest.current.onPreview({...job.preview,invalid:true,problem:error instanceof Error?error.message:"无法预览齿数，请调整控制点。"});}
+          const result = await client.current.request<CadScene>(
+            "query",
+            job.command ? "bridge.preview_modify" : "bridge.preview_draw",
+            job.command
+              ? { ...job.command, compact: true }
+              : {
+                  command: "grip.move",
+                  params: {
+                    ...job.preview.gripTarget,
+                    to: [job.preview.cursor.x, job.preview.cursor.y],
+                    ...(job.preview.rotationAngle !== undefined
+                      ? { angle: job.preview.rotationAngle }
+                      : {}),
+                  },
+                },
+          );
+          if (
+            job.epoch !== previewEpoch.current ||
+            (!job.command && !grip.current) ||
+            !latest.current.enabled
+          )
+            continue;
+          const entity = result.entities.find((e) => e.handle === job.preview.gripTarget?.handle);
+          const hint = entity?.gear
+            ? job.preview.gripTarget?.index === 3
+              ? `绕圆心旋转 · ${Number((entity.rotation ?? 0).toFixed(1))}°`
+              : cadGearGripLabel(entity.gear, job.preview.gripTarget?.index ?? 0)
+            : (job.preview.gripHint ?? "");
+          const primitives = result.primitives.length
+            ? result.primitives
+            : (job.preview.trimOriginal ?? []);
+          gearGripVisual.current = {
+            scene: job.preview.scene,
+            handle: job.key ?? job.preview.gripTarget!.handle,
+            primitives,
+            hint,
+          };
+          latest.current.onPreview({ ...job.preview, trimResult: primitives, gripHint: hint });
+        } catch (error) {
+          if (job.epoch === previewEpoch.current)
+            latest.current.onPreview({
+              ...job.preview,
+              invalid: true,
+              problem: error instanceof Error ? error.message : "无法预览齿数，请调整控制点。",
+            });
+        }
       }
-    }finally{gearGripBusy.current=false;}
+    } finally {
+      gearGripBusy.current = false;
+    }
   }
   async function previewModify() {
     if (modifyBusy.current || !client.current) return;
@@ -2001,52 +2763,88 @@ export function CadEditingPanel(props: Props) {
               job.amount,
             );
           }
-          const mirrorCurrent = () => job.mode === "mirror" && !!mirrorLatestPreview.current && modeRef.current === "mirror" && job.selectionEpoch === selectionEpoch.current && job.preview.scene === scene.current;
+          const mirrorCurrent = () =>
+            job.mode === "mirror" &&
+            !!mirrorLatestPreview.current &&
+            modeRef.current === "mirror" &&
+            job.selectionEpoch === selectionEpoch.current &&
+            job.preview.scene === scene.current;
           if (!compiled || (job.epoch !== previewEpoch.current && !mirrorCurrent())) continue;
           if (compiled.command === "mirror") {
             const selected = new Set(job.preview.handles);
-            const nativeHandles = job.preview.scene.entities.filter(e=>selected.has(e.handle)&&!affineMirrorType(e.type)).map(e=>e.handle);
+            const nativeHandles = job.preview.scene.entities
+              .filter((e) => selected.has(e.handle) && !affineMirrorType(e.type))
+              .map((e) => e.handle);
             if (!nativeHandles.length) continue;
-            compiled.params = {...compiled.params,handles:nativeHandles,erase:mirrorErase};
+            compiled.params = { ...compiled.params, handles: nativeHandles, erase: mirrorErase };
           }
-          const result = await client.current.request<CadScene>(
-            "query",
-            "bridge.preview_modify",
-            {...compiled,compact:true},
-          );
-          if ((job.epoch !== previewEpoch.current && !mirrorCurrent()) || !latest.current.enabled || locked.current)
+          const result = await client.current.request<CadScene>("query", "bridge.preview_modify", {
+            ...compiled,
+            compact: true,
+          });
+          if (
+            (job.epoch !== previewEpoch.current && !mirrorCurrent()) ||
+            !latest.current.enabled ||
+            locked.current
+          )
             continue;
-          const {changed, touched} = cadSceneDelta(job.preview.scene, result);
+          const { changed, touched } = cadSceneDelta(job.preview.scene, result);
           const completed: CadPreview = {
-            ...(mirrorCurrent() ? mirrorLatestPreview.current ?? job.preview : job.preview),
-            ...(["trim","break"].includes(job.mode) ? {
-              trimOriginal: job.preview.scene.primitives.filter(p => touched.has(p.handle)),
-              trimResult: result.primitives.filter(p => changed.has(p.handle)),
-            } : {}),
-            curvePaths: ["trim","break"].includes(job.mode) ? [] : result.primitives
-              .filter((p) => changed.has(p.handle))
-              .map((p) => p.points.map(([x, y]) => ({ x, y }))),
+            ...(mirrorCurrent() ? (mirrorLatestPreview.current ?? job.preview) : job.preview),
+            ...(["trim", "break"].includes(job.mode)
+              ? {
+                  trimOriginal: job.preview.scene.primitives.filter((p) => touched.has(p.handle)),
+                  trimResult: result.primitives.filter((p) => changed.has(p.handle)),
+                }
+              : {}),
+            curvePaths: ["trim", "break"].includes(job.mode)
+              ? []
+              : result.primitives
+                  .filter((p) => changed.has(p.handle))
+                  .map((p) => p.points.map(([x, y]) => ({ x, y }))),
           };
-          if (mirrorCurrent()) mirrorNativePreview.current={context:job.selectionEpoch,scene:job.preview.scene,paths:completed.curvePaths??[]};
+          if (mirrorCurrent())
+            mirrorNativePreview.current = {
+              context: job.selectionEpoch,
+              scene: job.preview.scene,
+              paths: completed.curvePaths ?? [],
+            };
           if (job.mode === "trim" || job.mode === "extend") {
             const retained = trimHover.current;
-            if (!retained || retained.command !== job.mode || retained.base.scene !== job.preview.scene) continue;
-            if (!touched.size) {missTrimHover(job.preview, job.tolerance); continue;}
+            if (
+              !retained ||
+              retained.command !== job.mode ||
+              retained.base.scene !== job.preview.scene
+            )
+              continue;
+            if (!touched.size) {
+              missTrimHover(job.preview, job.tolerance);
+              continue;
+            }
             clearTimeout(trimExitTimer.current);
             trimExitTimer.current = undefined;
             retained.at = job.preview.cursor;
-            const bounds: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
+            const bounds: [number, number, number, number] = [
+              Infinity,
+              Infinity,
+              -Infinity,
+              -Infinity,
+            ];
             const include = (x: number, y: number) => {
-              bounds[0] = Math.min(bounds[0], x); bounds[1] = Math.min(bounds[1], y);
-              bounds[2] = Math.max(bounds[2], x); bounds[3] = Math.max(bounds[3], y);
+              bounds[0] = Math.min(bounds[0], x);
+              bounds[1] = Math.min(bounds[1], y);
+              bounds[2] = Math.max(bounds[2], x);
+              bounds[3] = Math.max(bounds[3], y);
             };
-            for (const primitive of completed.trimOriginal ?? []) for (const [x,y] of primitive.points) include(x,y);
-            for (const path of completed.curvePaths ?? []) for (const point of path) include(point.x,point.y);
+            for (const primitive of completed.trimOriginal ?? [])
+              for (const [x, y] of primitive.points) include(x, y);
+            for (const path of completed.curvePaths ?? [])
+              for (const point of path) include(point.x, point.y);
             if (Number.isFinite(bounds[0])) retained.bounds = bounds;
             retained.visual = {
               curvePaths: completed.curvePaths ?? [],
-              ...(completed.trimOriginal ? {trimOriginal: completed.trimOriginal} : {}),
-              ...(completed.trimResult ? {trimResult: completed.trimResult} : {}),
+              ...(completed.trimOriginal ? { trimOriginal: completed.trimOriginal } : {}),
+              ...(completed.trimResult ? { trimResult: completed.trimResult } : {}),
             };
           }
           latest.current.onPreview(completed);
@@ -2140,23 +2938,49 @@ export function CadEditingPanel(props: Props) {
     orthogonal = false,
     pickOnly = false,
   ) {
-    if (isMacPlatform() && !macReplaying.current && ready && !locked.current &&
-        !props.disabled && props.enabled && !drawingError &&
-        (drawingPipeline.current?.geometryPending || macIntents.current.pending)) {
+    if (
+      isMacPlatform() &&
+      !macReplaying.current &&
+      ready &&
+      !locked.current &&
+      !props.disabled &&
+      props.enabled &&
+      !drawingError &&
+      (drawingPipeline.current?.geometryPending || macIntents.current.pending)
+    ) {
       const intended = macPlannedMode.current ?? modeRef.current;
       // Only retain selection/array anchors, never drawing, grip moves or an edit confirmation.
       if (intended === "select" || intended === "arraypath" || intended === "arraypolar") {
-        if (macIntents.current.push({kind: "pick", args: [{...page}, additive, aperture, exact, orthogonal]}))
-          wakeMacIntents(value => value + 1);
+        if (
+          macIntents.current.push({
+            kind: "pick",
+            args: [{ ...page }, additive, aperture, exact, orthogonal],
+          })
+        )
+          wakeMacIntents((value) => value + 1);
         setHint("正在完成上一笔图形，随后继续选择；Esc 取消。");
         return;
       }
     }
-    if(!ready) {
+    if (!ready) {
       // History has already repainted the saved scene, but its editing worker may still be restoring.
       // Retain selection intent only, never an edit or a click from another drawing/session.
-      if(modeRef.current==="select"&&props.enabled&&!props.disabled&&props.project.cad&&client.current&&loadedWorker.current===client.current&&loadedProject.current===props.project.projectId)
-        restoredPicks.current.push({checkpoint:props.project.cad.assetId,project:props.project.projectId,epoch:selectionEpoch.current,instance:client.current,args:[page,additive,aperture,exact,orthogonal]});
+      if (
+        modeRef.current === "select" &&
+        props.enabled &&
+        !props.disabled &&
+        props.project.cad &&
+        client.current &&
+        loadedWorker.current === client.current &&
+        loadedProject.current === props.project.projectId
+      )
+        restoredPicks.current.push({
+          checkpoint: props.project.cad.assetId,
+          project: props.project.projectId,
+          epoch: selectionEpoch.current,
+          instance: client.current,
+          args: [page, additive, aperture, exact, orthogonal],
+        });
       return;
     }
     if (locked.current || props.disabled || !props.project.cad || !client.current) return;
@@ -2168,7 +2992,10 @@ export function CadEditingPanel(props: Props) {
       drawingError ||
       (drawingPipeline.current?.pending &&
         !DRAW_COMMANDS.has(mode) &&
-        mode !== "trim" && mode !== "extend" && mode!=="fillet" && mode!=="chamfer" &&
+        mode !== "trim" &&
+        mode !== "extend" &&
+        mode !== "fillet" &&
+        mode !== "chamfer" &&
         !(BACKGROUND_MODIFY_COMMANDS.has(mode) && !drawingPipeline.current.geometryPending) &&
         !(mode === "select" && !drawingPipeline.current.geometryPending))
     )
@@ -2192,74 +3019,127 @@ export function CadEditingPanel(props: Props) {
       return;
     }
     const point = mapped.point;
-    if(mode==="fillet"||mode==="chamfer"){
-      if(drawingPipeline.current?.geometryPending)return;
-      const target=cornerAt(scene.current!,mode,point,mapped.tolerance*1.6,cornerAllowed);
-      if(!target){setHint("请点击两条直边相接的角，或已有的圆角/倒角。");return;}
-      const value=target.value??clampCorner(target,{kind:mode,a:Number(amount)||10,b:Number(amount)||10});
-      cornerActive.current={target,value,fragmentId:mapped.fragmentId};
-      paintCorner(mapped,target,value,!target.existing);
-      setHint(mode==="fillet"?"拖动圆弧上的控制点调整半径；点击其他角可继续。":"拖动中间点调整整体大小；两端点分别调整一侧，形成倾斜倒角。");
-      if(!target.existing)void execute("bridge.corner",cornerGeometry(target,value).params);
+    if (clipboardDraft.current?.kind === "base") {
+      const captured = clipboardDraft.current.clip;
+      choose("select", undefined, false);
+      clipboard.current = { ...captured, base: { ...point } };
+      setHint("已指定复制基点，粘贴后点击放置位置。");
+      return;
+    }
+    if (mode === "fillet" || mode === "chamfer") {
+      if (drawingPipeline.current?.geometryPending) return;
+      const target = cornerAt(scene.current!, mode, point, mapped.tolerance * 1.6, cornerAllowed);
+      if (!target) {
+        setHint("请点击两条直边相接的角，或已有的圆角/倒角。");
+        return;
+      }
+      const value =
+        target.value ??
+        clampCorner(target, { kind: mode, a: Number(amount) || 10, b: Number(amount) || 10 });
+      cornerActive.current = { target, value, fragmentId: mapped.fragmentId };
+      paintCorner(mapped, target, value, !target.existing);
+      setHint(
+        mode === "fillet"
+          ? "拖动圆弧上的控制点调整半径；点击其他角可继续。"
+          : "拖动中间点调整整体大小；两端点分别调整一侧，形成倾斜倒角。",
+      );
+      if (!target.existing) void execute("bridge.corner", cornerGeometry(target, value).params);
       return;
     }
     if (mode === "rectang") {
       if (modeRef.current !== mode) return;
       try {
-        const next=[...points.current,point];
-        if (next.length === 2 && Math.hypot(point.x-next[0]!.x,point.y-next[0]!.y)<1e-9)
+        const next = [...points.current, point];
+        if (next.length === 2 && Math.hypot(point.x - next[0]!.x, point.y - next[0]!.y) < 1e-9)
           throw new Error("请指定不同的位置。");
-        const result=rectangleGeometry(methodRef.current,next,rectangleOptions);
+        const result = rectangleGeometry(methodRef.current, next, rectangleOptions);
         gestureFragment.current ??= mapped.fragmentId;
         if (result) {
           // Keep the final lightweight preview until the pipeline hands over its optimistic scene.
           publish(mapped);
-          points.current=[];
-          anchor.current=null;
+          points.current = [];
+          anchor.current = null;
           setPointCount(0);
-          void execute(result.command,result.params);
-          gestureFragment.current=undefined;
+          void execute(result.command, result.params);
+          gestureFragment.current = undefined;
         } else {
-          points.current=next;
-          anchor.current=point;
+          points.current = next;
+          anchor.current = point;
           setPointCount(next.length);
           setHint(drawMethod(methodRef.current)?.steps[next.length] ?? "指定下一点。");
           publish(mapped);
         }
-      } catch(error) {
-        setHint(error instanceof Error?error.message:String(error));
+      } catch (error) {
+        setHint(error instanceof Error ? error.message : String(error));
       }
       return;
     }
-    if ((methodRef.current !== mode || mode === "spring") && DRAW_COMMANDS.has(mode) && drawMethod(methodRef.current)) {
+    if (
+      (methodRef.current !== mode || mode === "spring") &&
+      DRAW_COMMANDS.has(mode) &&
+      drawMethod(methodRef.current)
+    ) {
       const definition = drawMethod(methodRef.current)!;
       const epoch = selectionEpoch.current;
       const method = methodRef.current;
       const accept = async () => {
         try {
-          const h = definition.picks ? await client.current!.request<string | undefined>("pick", point.x, point.y, mapped.tolerance) : undefined;
-          if (epoch !== selectionEpoch.current || method !== methodRef.current || modeRef.current !== mode) return;
-          if (definition.picks && !h) { setHint("请靠近要相切的线条或圆点击。"); return; }
-          const next = [...points.current, point], hs = [...methodHandles.current, ...(h ? [h] : [])];
-          const compiled = compileDrawMethod(method, next, Number(amount), hs, {gearHole,springWire:springWire === "" ? undefined : Number(springWire)});
+          const h = definition.picks
+            ? await client.current!.request<string | undefined>(
+                "pick",
+                point.x,
+                point.y,
+                mapped.tolerance,
+              )
+            : undefined;
+          if (
+            epoch !== selectionEpoch.current ||
+            method !== methodRef.current ||
+            modeRef.current !== mode
+          )
+            return;
+          if (definition.picks && !h) {
+            setHint("请靠近要相切的线条或圆点击。");
+            return;
+          }
+          const next = [...points.current, point],
+            hs = [...methodHandles.current, ...(h ? [h] : [])];
+          const compiled = compileDrawMethod(method, next, Number(amount), hs, {
+            gearHole,
+            springWire: springWire === "" ? undefined : Number(springWire),
+          });
           if (compiled) {
             // Validate in an isolated native preview before enqueueing a durable edit.
             await client.current!.request("query", "bridge.preview_draw", compiled);
-            if (epoch !== selectionEpoch.current || method !== methodRef.current || modeRef.current !== mode) return;
+            if (
+              epoch !== selectionEpoch.current ||
+              method !== methodRef.current ||
+              modeRef.current !== mode
+            )
+              return;
             previewEpoch.current++;
             variantJob.current = null;
-            points.current = []; methodHandles.current = []; setPointCount(0);
+            points.current = [];
+            methodHandles.current = [];
+            setPointCount(0);
             await execute(compiled.command, compiled.params);
           } else {
-            points.current = next; methodHandles.current = hs; setPointCount(next.length);
+            points.current = next;
+            methodHandles.current = hs;
+            setPointCount(next.length);
             setHint(definition.steps[next.length] ?? "指定下一点。");
           }
-        } catch (e) { if (epoch === selectionEpoch.current) setHint(`无法生成图形，请调整位置或参数。${String(e)}`); }
+        } catch (e) {
+          if (epoch === selectionEpoch.current)
+            setHint(`无法生成图形，请调整位置或参数。${String(e)}`);
+        }
       };
       const pending = selectionPick.current?.task ?? Promise.resolve();
       const task = pending.then(accept);
       selectionPick.current = { epoch, task };
-      void task.finally(() => { if (selectionPick.current?.task === task) selectionPick.current = null; });
+      void task.finally(() => {
+        if (selectionPick.current?.task === task) selectionPick.current = null;
+      });
       return;
     }
     if (mapped.aid?.invalid) {
@@ -2287,20 +3167,29 @@ export function CadEditingPanel(props: Props) {
     if (mode === "select" || commandPickingRef.current) {
       if (!pickOnly && !commandPickingRef.current && grip.current) {
         const selectedGrip = grip.current;
-        const angle=selectedGrip.index===3?rotationGesture.current?.update(point):undefined;
+        const angle = selectedGrip.index === 3 ? rotationGesture.current?.update(point) : undefined;
         grip.current = null;
-        rotationGesture.current=null;
-        void execute("grip.move", { ...selectedGrip, to: [point.x, point.y],...(angle!==undefined?{angle}:{}) });
+        rotationGesture.current = null;
+        void execute("grip.move", {
+          ...selectedGrip,
+          to: [point.x, point.y],
+          ...(angle !== undefined ? { angle } : {}),
+        });
         return;
       }
       const tolerance = mapped.tolerance;
-      const hit = !pickOnly && !commandPickingRef.current && !additive ? selectedGripAt(point,tolerance) : null;
+      const hit =
+        !pickOnly && !commandPickingRef.current && !additive
+          ? selectedGripAt(point, tolerance)
+          : null;
       if (hit) {
-        grip.current = { handle: hit.handle, index:hit.index };
-        rotationGesture.current=null;
-        gearGripVisual.current=null;
-        const entity=scene.current?.entities.find(e=>e.handle===hit.handle);
-        setHint(`${entity ? cadGripLabel(entity,hit.index) : "移动控制点"}；点击新位置，Esc 取消。`);
+        grip.current = { handle: hit.handle, index: hit.index };
+        rotationGesture.current = null;
+        gearGripVisual.current = null;
+        const entity = scene.current?.entities.find((e) => e.handle === hit.handle);
+        setHint(
+          `${entity ? cadGripLabel(entity, hit.index) : "移动控制点"}；点击新位置，Esc 取消。`,
+        );
         return;
       }
       const epoch = selectionEpoch.current;
@@ -2372,11 +3261,17 @@ export function CadEditingPanel(props: Props) {
     if (isPatternTool(mode)) {
       if (mode === "arraypath") {
         const epoch = selectionEpoch.current;
-        void client.current.request<string | undefined>("pick", point.x, point.y, mapped.tolerance).then(h => {
-          if (epoch !== selectionEpoch.current || modeRef.current !== "arraypath") return;
-          if (!h || patentObjectAtHandle(sceneBindings.current, h)) { setHint("请选择普通 CAD 线条作为路径。"); return; }
-          setPatternPath(h);
-        }).catch(e => latest.current.onError(String(e)));
+        void client.current
+          .request<string | undefined>("pick", point.x, point.y, mapped.tolerance)
+          .then((h) => {
+            if (epoch !== selectionEpoch.current || modeRef.current !== "arraypath") return;
+            if (!h || patentObjectAtHandle(sceneBindings.current, h)) {
+              setHint("请选择普通 CAD 线条作为路径。");
+              return;
+            }
+            setPatternPath(h);
+          })
+          .catch((e) => latest.current.onError(String(e)));
         return;
       }
       // A canvas point chooses a region, even if unrelated objects were preselected.
@@ -2408,7 +3303,13 @@ export function CadEditingPanel(props: Props) {
       const epoch = selectionEpoch.current;
       const command = trimCommand(additive);
       const task = client.current
-        .request<string | undefined>("pick", point.x, point.y, mapped.tolerance, ...(command === "trim" ? ["trim"] : []))
+        .request<string | undefined>(
+          "pick",
+          point.x,
+          point.y,
+          mapped.tolerance,
+          ...(command === "trim" ? ["trim"] : []),
+        )
         .then(async (handle) => {
           if (epoch !== selectionEpoch.current || modeRef.current !== mode || locked.current)
             return;
@@ -2418,21 +3319,27 @@ export function CadEditingPanel(props: Props) {
             return;
           }
           const params = { handle, pick: [point.x, point.y], ...trimParams() };
-          await client.current!.request("query", "bridge.preview_modify", {command,params});
+          await client.current!.request("query", "bridge.preview_modify", { command, params });
           if (epoch !== selectionEpoch.current || modeRef.current !== mode) return;
           return execute(command, params);
         })
-        .catch((error) => {if (epoch === selectionEpoch.current) setHint(`未完成本次操作：${String(error)}`);});
-      selectionPick.current = {epoch, task};
-      void task.finally(() => { if (selectionPick.current?.task === task) selectionPick.current = null; });
+        .catch((error) => {
+          if (epoch === selectionEpoch.current) setHint(`未完成本次操作：${String(error)}`);
+        });
+      selectionPick.current = { epoch, task };
+      void task.finally(() => {
+        if (selectionPick.current?.task === task) selectionPick.current = null;
+      });
       return;
     }
     if (mode === "rotate" || mode === "scale") {
       if (!anchor.current) {
         anchor.current = point;
-        rotationGesture.current=null;
+        rotationGesture.current = null;
         setHint(
-          mode === "rotate" ? "移动鼠标预览旋转，点击确认；Esc 取消。" : "移动鼠标预览缩放并点击确认，或输入缩放比例；Esc 取消。",
+          mode === "rotate"
+            ? "移动鼠标预览旋转，点击确认；Esc 取消。"
+            : "移动鼠标预览缩放并点击确认，或输入缩放比例；Esc 取消。",
         );
         if (mode === "scale") {
           // Use the selected geometry's size as the initial scale, without another pick.
@@ -2440,20 +3347,22 @@ export function CadEditingPanel(props: Props) {
           let length = mapped.tolerance;
           for (const primitive of scene.current?.primitives ?? []) {
             if (!selected.has(primitive.handle)) continue;
-            for (const [x,y] of primitive.points) length = Math.max(length, Math.hypot(x-point.x,y-point.y));
+            for (const [x, y] of primitive.points)
+              length = Math.max(length, Math.hypot(x - point.x, y - point.y));
           }
           for (const entity of scene.current?.entities ?? []) {
             if (!selected.has(entity.handle)) continue;
-            for (const [x,y] of entity.grips ?? []) length = Math.max(length, Math.hypot(x-point.x,y-point.y));
+            for (const [x, y] of entity.grips ?? [])
+              length = Math.max(length, Math.hypot(x - point.x, y - point.y));
           }
           // Half the reference distance gives mouse scaling twice the response.
-          points.current = [{x:point.x+length/2,y:point.y}];
+          points.current = [{ x: point.x + length / 2, y: point.y }];
         }
       } else {
         const transform = currentTransform(point);
         if (transform) {
           anchor.current = null;
-          rotationGesture.current=null;
+          rotationGesture.current = null;
           points.current = [];
           const { command, ...params } = transform;
           void execute(command, { handles: handlesRef.current, ...params });
@@ -2506,10 +3415,19 @@ export function CadEditingPanel(props: Props) {
         setHint("请输入大于 0 的字高。");
         return;
       }
-      openText({ page: cadToPage(point,props.project.cad.mapping), at: point, width:Number(amount)*12 }, "", Number(amount));
+      openText(
+        {
+          page: cadToPage(point, props.project.cad.mapping),
+          at: point,
+          width: Number(amount) * 12,
+        },
+        "",
+        Number(amount),
+      );
       return;
     }
-    if ((mode === "move" || mode === "copy") && !handlesRef.current.length && !pasteDraft.current) {
+    const paste = pendingPaste();
+    if ((mode === "move" || mode === "copy") && !handlesRef.current.length && !paste) {
       setHint("请先选择需要操作的对象。");
       return;
     }
@@ -2528,7 +3446,7 @@ export function CadEditingPanel(props: Props) {
       return;
     }
     const start = mapped.aid?.start ?? anchor.current;
-    if (Math.hypot(point.x - start.x, point.y - start.y) < 1e-9 && !pasteDraft.current) {
+    if (Math.hypot(point.x - start.x, point.y - start.y) < 1e-9 && !paste) {
       setHint("请指定与起点不同的位置。");
       return;
     }
@@ -2549,9 +3467,10 @@ export function CadEditingPanel(props: Props) {
         radius: Math.hypot(point.x - start.x, point.y - start.y),
       });
     if (mode === "move" || mode === "copy")
-      void execute(pasteDraft.current ? "bridge.paste" : mode, {
-        handles: pasteDraft.current?.handles ?? handlesRef.current,
+      void execute(paste ? "bridge.paste" : mode, {
+        handles: paste?.clip.handles ?? handlesRef.current,
         delta: [point.x - start.x, point.y - start.y],
+        ...(paste?.asBlock ? { asBlock: true } : {}),
       });
   }
   function startWindow(page: DrawingPoint, point: DrawingPoint, aperture: number) {
@@ -2624,9 +3543,15 @@ export function CadEditingPanel(props: Props) {
     const task = (pending?.epoch === epoch ? pending.task.then(query) : Promise.resolve(query()))
       .then((result) => {
         if (result && epoch === selectionEpoch.current && latest.current.enabled)
-          setSelection(scene.current
-            ? mergeCadSelection(handlesRef.current, expandCadGroups(scene.current, result.handles), additive)
-            : []);
+          setSelection(
+            scene.current
+              ? mergeCadSelection(
+                  handlesRef.current,
+                  expandCadGroups(scene.current, result.handles),
+                  additive,
+                )
+              : [],
+          );
       })
       .catch((error) => latest.current.onError(String(error)))
       .finally(() => {
@@ -2636,7 +3561,10 @@ export function CadEditingPanel(props: Props) {
   }
   function finish() {
     const pendingPick = selectionPick.current;
-    if ((commandPickingRef.current || mode === "trim" || mode === "extend") && pendingPick?.epoch === selectionEpoch.current) {
+    if (
+      (commandPickingRef.current || mode === "trim" || mode === "extend") &&
+      pendingPick?.epoch === selectionEpoch.current
+    ) {
       const selectedMode = modeRef.current;
       void pendingPick.task.then(() => {
         if (
@@ -2654,10 +3582,13 @@ export function CadEditingPanel(props: Props) {
     }
     if (locked.current || props.disabled) return;
     if (modeRef.current === "explode" && commandPickingRef.current) {
-      if (!handlesRef.current.length) { choose("select"); return; }
+      if (!handlesRef.current.length) {
+        choose("select");
+        return;
+      }
       commandPickingRef.current = false;
       setCommandPicking(false);
-      void execute("explode", {handles:[...handlesRef.current]});
+      void execute("explode", { handles: [...handlesRef.current] });
       return;
     }
     if (mode === "trim" || mode === "extend") {
@@ -2703,8 +3634,10 @@ export function CadEditingPanel(props: Props) {
     }
     if (mode === "select") {
       if (latest.current.onRepeatTool?.()) return;
-      if (lastTool.current === "explode") startExplode();
-      else if (lastTool.current) choose(lastTool.current);
+      const last = lastAction.current;
+      if (last?.kind === "paste") startPaste(last.asBlock);
+      else if (last?.tool === "explode") startExplode();
+      else if (last) choose(last.tool);
       return;
     }
     if (mode !== "pline" && mode !== "spline") {
@@ -2726,7 +3659,7 @@ export function CadEditingPanel(props: Props) {
   }
   function startExplode() {
     choose("explode");
-    if (handlesRef.current.length) void execute("explode", {handles:[...handlesRef.current]});
+    if (handlesRef.current.length) void execute("explode", { handles: [...handlesRef.current] });
   }
   function rightClick(): boolean {
     if (!ready || locked.current || props.disabled) return false;
@@ -2743,8 +3676,10 @@ export function CadEditingPanel(props: Props) {
     const limit = cadTargetLimit(modeRef.current);
     if (
       grip.current ||
-      pasteDraft.current ||
-      (commandPickingRef.current && modeRef.current !== "trim" && modeRef.current !== "extend" &&
+      clipboardDraft.current ||
+      (commandPickingRef.current &&
+        modeRef.current !== "trim" &&
+        modeRef.current !== "extend" &&
         (!handlesRef.current.length ||
           (Number.isFinite(limit) && handlesRef.current.length !== limit)))
     ) {
@@ -2780,11 +3715,12 @@ export function CadEditingPanel(props: Props) {
     choose("select");
     return true;
   }
-  function cancel() {
+  function cancel(discardCurve = false) {
     clearMacIntents();
     toolChoiceEpoch.current++;
-    cornerDrag.current=null;cornerActive.current=null;
-    textPlacement.current=null;
+    cornerDrag.current = null;
+    cornerActive.current = null;
+    textPlacement.current = null;
     if (!pendingGripHandoff.current) setTextGripHandle(null);
     trimPath.current = [];
     if (textDraftRef.current) {
@@ -2798,11 +3734,14 @@ export function CadEditingPanel(props: Props) {
     latest.current.onDrawingActive?.(false);
     if (locked.current || props.disabled) return;
     // Ending a multi-point curve commits accepted points, never the cursor preview.
-    if ((mode === "pline" || mode === "spline") && points.current.length >= 2) {
+    if (!discardCurve && (mode === "pline" || mode === "spline") && points.current.length >= 2) {
       finish();
       return;
     }
-    if (mode === "explode") { setSelection([]); explodeFeedback.current = null; }
+    if (mode === "explode") {
+      setSelection([]);
+      explodeFeedback.current = null;
+    }
     const pending = Boolean(
       anchor.current ||
         grip.current ||
@@ -2820,10 +3759,11 @@ export function CadEditingPanel(props: Props) {
     setWindowSelecting(false);
     grip.current = null;
     points.current = [];
-    rotationGesture.current=null;
+    rotationGesture.current = null;
     setPointCount(0);
     setMode("select");
-    pasteDraft.current = null;
+    clipboardDraft.current = null;
+    directMove.current = false;
     if (!pending && insideRef.current) {
       setInside(undefined);
       insideRef.current = undefined;
@@ -2834,40 +3774,77 @@ export function CadEditingPanel(props: Props) {
   }
   // Replay only after React has published ready handlers; Escape, another undo and project changes invalidate the intent.
   // biome-ignore lint/correctness/useExhaustiveDependencies: click is the current ready handler, not a new restore trigger.
-  useEffect(()=>{
-    if(!props.enabled){restoredPicks.current=[];return;}
-    if(!ready)return;
-    const picks=restoredPicks.current;restoredPicks.current=[];
-    for(const pick of picks) if(pick.checkpoint===checkpointId&&pick.project===props.project.projectId&&pick.instance===client.current&&pick.epoch===selectionEpoch.current&&props.enabled&&modeRef.current==="select")click(...pick.args,true);
-  },[ready,checkpointId,props.project.projectId,props.enabled]);
-  const macReplay = useRef({ready: false, apply: async (_intent: MacIntent) => {}});
+  useEffect(() => {
+    if (!props.enabled) {
+      restoredPicks.current = [];
+      return;
+    }
+    if (!ready) return;
+    const picks = restoredPicks.current;
+    restoredPicks.current = [];
+    for (const pick of picks)
+      if (
+        pick.checkpoint === checkpointId &&
+        pick.project === props.project.projectId &&
+        pick.instance === client.current &&
+        pick.epoch === selectionEpoch.current &&
+        props.enabled &&
+        modeRef.current === "select"
+      )
+        click(...pick.args, true);
+  }, [ready, checkpointId, props.project.projectId, props.enabled]);
+  const macReplay = useRef({ ready: false, apply: async (_intent: MacIntent) => {} });
   macReplay.current = {
-    ready: ready && props.enabled && !props.disabled && !locked.current && !drawingError &&
+    ready:
+      ready &&
+      props.enabled &&
+      !props.disabled &&
+      !locked.current &&
+      !drawingError &&
       !drawingPipeline.current?.geometryPending,
-    apply: async intent => {
+    apply: async (intent) => {
       macReplaying.current = true;
       try {
         if (intent.kind === "tool") choose(intent.next, intent.method, intent.activate);
         else click(...intent.args, true);
-      } finally { macReplaying.current = false; }
+      } finally {
+        macReplaying.current = false;
+      }
       await selectionPick.current?.task;
       // Publish the new tool's handlers before applying its path/centre pick.
-      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     },
   };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: New intents and readiness changes wake the queue; the drain checks live readiness again for each intent.
   useEffect(() => {
     if (!isMacPlatform()) return;
-    if (!props.enabled || drawingError) { clearMacIntents(); return; }
-    const canReplay = () => macReplay.current.ready && !drawingPipeline.current?.geometryPending &&
+    if (!props.enabled || drawingError) {
+      clearMacIntents();
+      return;
+    }
+    const canReplay = () =>
+      macReplay.current.ready &&
+      !drawingPipeline.current?.geometryPending &&
       selectionPick.current?.epoch !== selectionEpoch.current;
-    void macIntents.current.drain(canReplay, intent => macReplay.current.apply(intent))
-      .catch(error => { clearMacIntents(); latest.current.onError(String(error)); })
+    void macIntents.current
+      .drain(canReplay, (intent) => macReplay.current.apply(intent))
+      .catch((error) => {
+        clearMacIntents();
+        latest.current.onError(String(error));
+      })
       .finally(() => {
         if (!macIntents.current.pending) macPlannedMode.current = null;
-        else if (!macIntents.current.draining && canReplay())
-          wakeMacIntents(value => value + 1);
+        else if (!macIntents.current.draining && canReplay()) wakeMacIntents((value) => value + 1);
       });
-  }, [macIntentVersion, ready, drawingGeometryPending, props.enabled, props.disabled, drawingError]);
+  }, [
+    macIntentVersion,
+    ready,
+    drawingGeometryPending,
+    props.enabled,
+    props.disabled,
+    drawingError,
+    clearMacIntents,
+  ]);
   useImperativeHandle(props.ref, () => ({
     contentBounds() {
       const bounds = ready ? scene.current?.bounds : null;
@@ -2875,8 +3852,12 @@ export function CadEditingPanel(props: Props) {
       if (!bounds || !mapping) return null;
       const x = (bounds.min[0] - mapping.originX) * mapping.scale;
       const y = (mapping.originY - bounds.max[1]) * mapping.scale;
-      return { x, y, width: (bounds.max[0] - bounds.min[0]) * mapping.scale,
-        height: (bounds.max[1] - bounds.min[1]) * mapping.scale };
+      return {
+        x,
+        y,
+        width: (bounds.max[0] - bounds.min[0]) * mapping.scale,
+        height: (bounds.max[1] - bounds.min[1]) * mapping.scale,
+      };
     },
     labelGlyph(text, fontSize) {
       if (!client.current) return Promise.reject(new Error("CAD 文字引擎尚未就绪。"));
@@ -2888,33 +3869,80 @@ export function CadEditingPanel(props: Props) {
       return drawingPipeline.current ? drawingPipeline.current.flush() : true;
     },
     beginMove(page, aperture) {
-      if (!ready || locked.current || props.disabled || !props.enabled ||
-          drawingPipeline.current?.geometryPending || modeRef.current !== "select" ||
-          windowStart.current || grip.current ||
-          selectionPick.current?.epoch === selectionEpoch.current || !handlesRef.current.length) return false;
+      if (
+        !ready ||
+        locked.current ||
+        props.disabled ||
+        !props.enabled ||
+        drawingPipeline.current?.geometryPending ||
+        modeRef.current !== "select" ||
+        windowStart.current ||
+        grip.current ||
+        selectionPick.current?.epoch === selectionEpoch.current ||
+        !handlesRef.current.length
+      )
+        return false;
       // A direct drag keeps the exact grab offset; snapping applies to its destination.
       const mapped = resolveCadPointer(props.project, page, aperture);
       if (!mapped) return false;
       choose("move", undefined, false);
+      directMove.current = true;
       anchor.current = mapped.point;
       gestureFragment.current = mapped.fragmentId;
       setHint("拖动选中对象，松开鼠标确认；Esc 取消。");
       return true;
     },
-    endMove(page, aperture, orthogonal) {
-      if (modeRef.current !== "move") return;
-      click(page, false, aperture, false, orthogonal);
-      // A drop that snaps back to the grab point is a no-op, not a two-click MOVE draft.
-      if (anchor.current) cancel();
+    setDragCopy(copy) {
+      if (!directMove.current || !anchor.current) return;
+      const next = copy ? "copy" : "move";
+      if (modeRef.current === next) return;
+      modeRef.current = next;
+      setMode(next);
+      setHint(
+        copy
+          ? "拖动复制选中对象，松开鼠标确认；松开 Ctrl 恢复移动。"
+          : "拖动选中对象，松开鼠标确认；按 Ctrl 复制，Esc 取消。",
+      );
+    },
+    endMove(page, aperture, orthogonal, copy = false) {
+      if (!directMove.current || !anchor.current) return;
+      const mapped = pointer(page, aperture, false, orthogonal);
+      if (!mapped) {
+        cancel();
+        return;
+      }
+      const delta = [mapped.point.x - anchor.current.x, mapped.point.y - anchor.current.y];
+      if (Math.hypot(delta[0]!, delta[1]!) < 1e-9) {
+        cancel();
+        return;
+      }
+      directMove.current = false;
+      anchor.current = null;
+      void execute(copy ? "copy" : "move", { handles: [...handlesRef.current], delta });
+      modeRef.current = "select";
+      setMode("select");
     },
     canDragSelection(page, aperture) {
-      if (!ready || locked.current || props.disabled || !props.enabled ||
-          modeRef.current !== "select" || commandPickingRef.current ||
-          grip.current || windowStart.current || drawingPipeline.current?.geometryPending ||
-          selectionPick.current?.epoch === selectionEpoch.current || !scene.current) return false;
+      if (
+        !ready ||
+        locked.current ||
+        props.disabled ||
+        !props.enabled ||
+        modeRef.current !== "select" ||
+        commandPickingRef.current ||
+        grip.current ||
+        windowStart.current ||
+        drawingPipeline.current?.geometryPending ||
+        selectionPick.current?.epoch === selectionEpoch.current ||
+        !scene.current
+      )
+        return false;
       const mapped = resolveCadPointer(props.project, page, aperture);
-      return !!mapped && !selectedGripAt(mapped.point, mapped.tolerance) &&
-        hitsCadSelection(scene.current, handlesRef.current, mapped.point, mapped.tolerance);
+      return (
+        !!mapped &&
+        !selectedGripAt(mapped.point, mapped.tolerance) &&
+        hitsCadSelection(scene.current, handlesRef.current, mapped.point, mapped.tolerance)
+      );
     },
     selectHandles(next, removing) {
       clearMacIntents();
@@ -2938,46 +3966,64 @@ export function CadEditingPanel(props: Props) {
       choose("select");
       setSelection([]);
     },
-    copySelected(cut = false) {
+    copySelected(cut = false, withBase = false) {
       if (
         !ready ||
         props.disabled ||
         !client.current ||
         !scene.current ||
         !handlesRef.current.length ||
-        locked.current || drawingPipeline.current?.geometryPending || !latestDrawingBytes.current
+        locked.current ||
+        drawingPipeline.current?.geometryPending ||
+        !latestDrawingBytes.current
       )
         return;
-      const selected=new Set(handlesRef.current);
-      const objects=sceneBindings.current.filter(o=>cadObjectHandles(o).some(h=>selected.has(h)));
-      const ids=new Set(objects.map(o=>o.id));
-      const source=pipelineProject.current ?? latest.current.project;
+      const selected = new Set(handlesRef.current);
+      const selectedPrimitives = scene.current.primitives.filter((p) => selected.has(p.handle));
+      const objects = sceneBindings.current.filter((o) =>
+        cadObjectHandles(o).some((h) => selected.has(h)),
+      );
+      const ids = new Set(objects.map((o) => o.id));
+      const source = pipelineProject.current ?? latest.current.project;
       const capture = {
-        project: structuredClone({...source,regions:[],baseFragments:[],
-          annotations:source.annotations.filter(a=>ids.has(a.id)),detailViews:source.detailViews?.filter(d=>ids.has(d.id)),
-          cad: {...source.cad!, objects}}),
+        project: structuredClone({
+          ...source,
+          regions: [],
+          baseFragments: [],
+          annotations: source.annotations.filter((a) => ids.has(a.id)),
+          detailViews: source.detailViews?.filter((d) => ids.has(d.id)),
+          cad: { ...source.cad!, objects },
+        }),
         handles: [...handlesRef.current],
         scene: scene.current,
-        base: selectionCenter(),
+        base: selectionCenter(selectedPrimitives),
       };
       // Worker checkpoints are immutable and already paired with the current scene.
-      clipboard.current = {...capture, sessionId:props.sessionId, bytes: latestDrawingBytes.current,
-        scene:{...capture.scene,entities:capture.scene.entities.filter(e=>selected.has(e.handle)),
-          primitives:capture.scene.primitives.filter(p=>selected.has(p.handle))},
-        base: {x:capture.base[0],y:capture.base[1]}};
+      const copied: CadClipboard = {
+        ...capture,
+        sessionId: props.sessionId,
+        bytes: latestDrawingBytes.current,
+        scene: {
+          ...capture.scene,
+          entities: capture.scene.entities.filter((e) => selected.has(e.handle)),
+          primitives: selectedPrimitives,
+        },
+        base: { x: capture.base[0], y: capture.base[1] },
+      };
+      if (withBase && !cut) {
+        choose("copy", undefined, false);
+        clipboardDraft.current = { kind: "base", clip: copied };
+        commandPickingRef.current = false;
+        setCommandPicking(false);
+        setHint("选择复制基点；Esc / 右键取消，原剪贴板内容保留。");
+        return;
+      }
+      if (clipboardDraft.current) choose("select", undefined, false);
+      clipboard.current = copied;
       setHint("已复制选中对象，粘贴后点击放置位置。");
-      if (cut) void execute("erase", {handles:capture.handles});
+      if (cut) void execute("erase", { handles: capture.handles });
     },
-    pasteSelected() {
-      if (!ready || !clipboard.current || clipboard.current.sessionId!==props.sessionId || locked.current || props.disabled || drawingPipeline.current?.geometryPending) return false;
-      choose("copy");
-      commandPickingRef.current = false;
-      setCommandPicking(false);
-      pasteDraft.current = clipboard.current;
-      anchor.current = clipboard.current.base;
-      setHint("点击粘贴位置；Esc 取消。");
-      return true;
-    },
+    pasteSelected: startPaste,
     pointDown(page, aperture, orthogonal, additive = false) {
       if (mode === "text" && !textDraftRef.current && ready && !locked.current && !props.disabled) {
         const mapped = pointer(page, aperture, false, orthogonal);
@@ -2985,57 +4031,117 @@ export function CadEditingPanel(props: Props) {
         return false;
       }
       const first = !anchor.current && ["line", "rectang", "circle", "move", "copy"].includes(mode);
-      const gearFirst = (mode === "gear" || mode === "spring" || mode === "chain") && !points.current.length && !selectionPick.current
-        && ready && !locked.current && !props.disabled && !drawingPipeline.current?.geometryPending;
+      const gearFirst =
+        (mode === "gear" || mode === "spring" || mode === "chain") &&
+        !points.current.length &&
+        !selectionPick.current &&
+        ready &&
+        !locked.current &&
+        !props.disabled &&
+        !drawingPipeline.current?.geometryPending;
       click(page, additive, aperture, false, orthogonal);
       return gearFirst || (first && Boolean(anchor.current));
     },
     pointUp(page, aperture, dragged) {
-      const corner=cornerDrag.current;
-      if(corner){
-        cornerDrag.current=null;
-        const mapped=resolveCadPointer(props.project,page,aperture,corner.fragmentId);
-        if(mapped&&dragged){const value=dragCorner(corner.target,corner.value,corner.index,mapped.point);cornerActive.current={target:corner.target,value,fragmentId:corner.fragmentId};void execute("bridge.corner",cornerGeometry(corner.target,value).params);}
-        else refreshAidHover();
+      const corner = cornerDrag.current;
+      if (corner) {
+        cornerDrag.current = null;
+        const mapped = resolveCadPointer(props.project, page, aperture, corner.fragmentId);
+        if (mapped && dragged) {
+          const value = dragCorner(corner.target, corner.value, corner.index, mapped.point);
+          cornerActive.current = { target: corner.target, value, fragmentId: corner.fragmentId };
+          void execute("bridge.corner", cornerGeometry(corner.target, value).params);
+        } else refreshAidHover();
         return true;
       }
       const start = textPlacement.current;
       if (!start) return false;
       textPlacement.current = null;
       if (modeRef.current !== "text" || !props.project.cad) return true;
-      const end = resolveCadPointer(props.project,page,aperture)?.point ?? start;
+      const end = resolveCadPointer(props.project, page, aperture)?.point ?? start;
       const height = Number(amount);
-      if (!(height > 0) || !Number.isFinite(height)) {setHint("请输入大于 0 的有效字号。"); return true;}
-      const at = dragged ? {x:Math.min(start.x,end.x),y:Math.max(start.y,end.y)} : start;
-      openText({page:cadToPage(at,props.project.cad.mapping),at,width:dragged ? Math.max(height,Math.abs(end.x-start.x)) : height*12},"",height);
+      if (!(height > 0) || !Number.isFinite(height)) {
+        setHint("请输入大于 0 的有效字号。");
+        return true;
+      }
+      const at = dragged ? { x: Math.min(start.x, end.x), y: Math.max(start.y, end.y) } : start;
+      openText(
+        {
+          page: cadToPage(at, props.project.cad.mapping),
+          at,
+          width: dragged ? Math.max(height, Math.abs(end.x - start.x)) : height * 12,
+        },
+        "",
+        height,
+      );
       return true;
     },
-    canTrimStroke: () => ready && !props.disabled && !commandPickingRef.current && (mode === "trim" || mode === "extend") && !trimPath.current.length,
+    canTrimStroke: () =>
+      ready &&
+      !props.disabled &&
+      !commandPickingRef.current &&
+      (mode === "trim" || mode === "extend") &&
+      !trimPath.current.length,
     trimStroke(path, aperture, shift, previewOnly) {
-      if (!ready || locked.current || props.disabled || !props.enabled || commandPickingRef.current || (mode !== "trim" && mode !== "extend")) return;
-      const mapped = path.map(p => resolveCadPointer(props.project, p, aperture, gestureFragment.current));
-      if (mapped.some(p => !p)) return;
-      const values = mapped.map(p => p!.point);
+      if (
+        !ready ||
+        locked.current ||
+        props.disabled ||
+        !props.enabled ||
+        commandPickingRef.current ||
+        (mode !== "trim" && mode !== "extend")
+      )
+        return;
+      const mapped = path.map((p) =>
+        resolveCadPointer(props.project, p, aperture, gestureFragment.current),
+      );
+      if (mapped.some((p) => !p)) return;
+      const values = mapped.map((p) => p!.point);
       if (previewOnly) {
         trimPath.current = values.slice(0, -1);
         const last = mapped.at(-1)!;
-        publish({...last, snapped: false, snapType: undefined, aid: null});
+        publish({ ...last, snapped: false, snapType: undefined, aid: null });
         trimPath.current = [];
       } else void trimBatch(values, shift);
     },
     cancelDraft() {
+      const clipboardPending = Boolean(clipboardDraft.current);
       const pending = Boolean(
-        anchor.current || points.current.length || grip.current || windowStart.current,
+        clipboardPending ||
+          anchor.current ||
+          points.current.length ||
+          grip.current ||
+          windowStart.current,
       );
-      if (pending) choose(mode);
+      if (clipboardPending) choose("select", undefined, false);
+      else if (pending) choose(mode);
       return pending;
     },
     beginGrip(page, aperture) {
-      if((mode==="fillet"||mode==="chamfer")&&cornerActive.current&&!drawingPipeline.current?.geometryPending&&ready&&!props.disabled){
-        const active=cornerActive.current;
-        const mapped=resolveCadPointer(props.project,page,aperture,active.fragmentId);
-        if(mapped){let index=-1,distance=mapped.tolerance*1.2;cornerGrips(active.target,active.value).forEach((p,i)=>{const d=Math.hypot(p.x-mapped.point.x,p.y-mapped.point.y);if(d<distance){index=i;distance=d;}});
-          if(index>=0){cornerDrag.current={...active,index};return true;}}
+      if (
+        (mode === "fillet" || mode === "chamfer") &&
+        cornerActive.current &&
+        !drawingPipeline.current?.geometryPending &&
+        ready &&
+        !props.disabled
+      ) {
+        const active = cornerActive.current;
+        const mapped = resolveCadPointer(props.project, page, aperture, active.fragmentId);
+        if (mapped) {
+          let index = -1,
+            distance = mapped.tolerance * 1.2;
+          cornerGrips(active.target, active.value).forEach((p, i) => {
+            const d = Math.hypot(p.x - mapped.point.x, p.y - mapped.point.y);
+            if (d < distance) {
+              index = i;
+              distance = d;
+            }
+          });
+          if (index >= 0) {
+            cornerDrag.current = { ...active, index };
+            return true;
+          }
+        }
       }
       if (
         drawingPipeline.current?.geometryPending ||
@@ -3054,12 +4160,14 @@ export function CadEditingPanel(props: Props) {
       if (hit) {
         selectionEpoch.current++;
         grip.current = { handle: hit.handle, index: hit.index };
-        rotationGesture.current=null;
-        gearGripVisual.current=null;
-        const entity=scene.current?.entities.find(e=>e.handle===hit.handle);
-        if (entity?.textOrigin && entity.grips?.length===3) setTextGripHandle(hit.handle);
+        rotationGesture.current = null;
+        gearGripVisual.current = null;
+        const entity = scene.current?.entities.find((e) => e.handle === hit.handle);
+        if (entity?.textOrigin && entity.grips?.length === 3) setTextGripHandle(hit.handle);
         gestureFragment.current = mapped.fragmentId;
-        setHint(`${entity ? cadGripLabel(entity,hit.index) : "移动控制点"}；拖动或点击新位置，Esc 取消。`);
+        setHint(
+          `${entity ? cadGripLabel(entity, hit.index) : "移动控制点"}；拖动或点击新位置，Esc 取消。`,
+        );
         publish(mapped);
         return true;
       }
@@ -3116,7 +4224,12 @@ export function CadEditingPanel(props: Props) {
       if (mode === "hatch") patternPanel.current?.hover(null);
       previewEpoch.current++;
       modifyJob.current = null;
-      if (pendingGripHandoff.current || (isPatternTool(mode) && patternPreview.current) || ((mode==="fillet"||mode==="chamfer")&&cornerActive.current)) return;
+      if (
+        pendingGripHandoff.current ||
+        (isPatternTool(mode) && patternPreview.current) ||
+        ((mode === "fillet" || mode === "chamfer") && cornerActive.current)
+      )
+        return;
       if (!locked.current && !pendingPaint.current) latest.current.onPreview(null);
     },
     window(start, end, additive, aperture, previewOnly) {
@@ -3190,10 +4303,20 @@ export function CadEditingPanel(props: Props) {
           }
           if (!["text", "mtext"].includes(entity.type.toLowerCase())) return;
           const at = entity.textOrigin ?? entity.grips?.[0];
-          const position = at ? {x:at[0],y:at[1]} : mapped.point;
+          const position = at ? { x: at[0], y: at[1] } : mapped.point;
           openText(
-            { page:cadToPage(position,props.project.cad!.mapping), at:position, handle: entity.handle, width:entity.width || (entity.height ?? 10)*12, rotation:entity.rotation,
-              original:{text:entity.plainText ?? entity.text ?? "",height:entity.height ?? 10,width:entity.width || (entity.height ?? 10)*12}},
+            {
+              page: cadToPage(position, props.project.cad!.mapping),
+              at: position,
+              handle: entity.handle,
+              width: entity.width || (entity.height ?? 10) * 12,
+              rotation: entity.rotation,
+              original: {
+                text: entity.plainText ?? entity.text ?? "",
+                height: entity.height ?? 10,
+                width: entity.width || (entity.height ?? 10) * 12,
+              },
+            },
             entity.plainText ?? entity.text ?? "",
             entity.height ?? 10,
           );
@@ -3227,12 +4350,13 @@ export function CadEditingPanel(props: Props) {
       return true;
     },
     prepareLineRedo() {
-      if(modeRef.current !== "line" || !lineRedoTrail.current.length)return false;
+      if (modeRef.current !== "line" || !lineRedoTrail.current.length) return false;
       lineTrail.current.push(lineRedoTrail.current.pop()!);
-      lineUndoRestore.current=[...lineTrail.current];
-      anchor.current=lineTrail.current.at(-1)??null;
+      lineUndoRestore.current = [...lineTrail.current];
+      anchor.current = lineTrail.current.at(-1) ?? null;
       setPointCount(lineTrail.current.length);
-      previewEpoch.current++;latest.current.onPreview(null);
+      previewEpoch.current++;
+      latest.current.onPreview(null);
       return true;
     },
     closeLine,
@@ -3249,57 +4373,125 @@ export function CadEditingPanel(props: Props) {
     },
     cancel,
   }));
-  function selectionCenter(): [number, number] {
-    const selected=new Set(handlesRef.current);
+  function selectionCenter(primitives: CadScene["primitives"]): [number, number] {
     let minX = Infinity,
       minY = Infinity,
       maxX = -Infinity,
       maxY = -Infinity;
-    for (const primitive of scene.current?.primitives??[]) if(selected.has(primitive.handle)) for (const [x, y] of primitive.points) {
-      minX = Math.min(minX, x);
-      minY = Math.min(minY, y);
-      maxX = Math.max(maxX, x);
-      maxY = Math.max(maxY, y);
-    }
-    return Number.isFinite(minX) ? [(minX + maxX) / 2, (minY + maxY) / 2] : [0,0];
+    for (const primitive of primitives)
+      for (const [x, y] of primitive.points) {
+        minX = Math.min(minX, x);
+        minY = Math.min(minY, y);
+        maxX = Math.max(maxX, x);
+        maxY = Math.max(maxY, y);
+      }
+    return Number.isFinite(minX) ? [(minX + maxX) / 2, (minY + maxY) / 2] : [0, 0];
   }
   const disabled = props.disabled || working || !ready || drawingError;
   // biome-ignore lint/correctness/useExhaustiveDependencies: selectionCount reads only these handles, current scene bindings and the inside-object scope.
-  const selectedCount = useMemo(() => selectionCount(handles), [handles, sceneBindings.current, inside]);
+  const selectedCount = useMemo(
+    () => selectionCount(handles),
+    [handles, sceneBindings.current, inside],
+  );
   // biome-ignore lint/correctness/useExhaustiveDependencies: Replacing the worker scene invalidates this summary even when the handle Set is retained.
-  const selectedAppearances = useMemo(() => (scene.current?.entities ?? [])
-    .filter(e => selectedHandles.has(e.handle))
-    .map(e => e.appearance ?? {color:"#000000",lineweight:e.lineweight??0.25,linetype:"Continuous"}),
-    [scene.current, selectedHandles]);
-  const gearCandidate = mode === "select" && handles.length === 1
-    ? scene.current?.entities.find(entity=>entity.handle===handles[0]&&entity.gear)
+  const selectedAppearances = useMemo(
+    () =>
+      (scene.current?.entities ?? [])
+        .filter((e) => selectedHandles.has(e.handle))
+        .map(
+          (e) =>
+            e.appearance ?? {
+              color: "#000000",
+              lineweight: e.lineweight ?? 0.25,
+              linetype: "Continuous",
+            },
+        ),
+    [scene.current, selectedHandles],
+  );
+  const gearCandidate =
+    mode === "select" && handles.length === 1
+      ? scene.current?.entities.find((entity) => entity.handle === handles[0] && entity.gear)
+      : undefined;
+  const gearOwner = gearCandidate
+    ? patentObjectAtHandle(sceneBindings.current, gearCandidate.handle)
     : undefined;
-  const gearOwner=gearCandidate?patentObjectAtHandle(sceneBindings.current,gearCandidate.handle):undefined;
-  const selectedGear=!gearOwner||(gearOwner.role==="body"&&gearOwner.object.id===insideRef.current)?gearCandidate:undefined;
-  const gearMates=selectedGear ? cadGearMates(selectedGear).flatMap(h=>scene.current?.entities.filter(e=>e.handle===h&&e.gear&&cornerAllowed(e.handle))??[]) : [];
-  const meshCandidates=mode==="select"&&handles.length===2 ? handles.map(h=>scene.current?.entities.find(e=>e.handle===h&&e.gear)) : [];
-  const meshPair=meshCandidates.length===2&&meshCandidates.every(e=>{
-    if(!e)return false;const owner=patentObjectAtHandle(sceneBindings.current,e.handle);
-    return !owner||(owner.role==="body"&&owner.object.id===insideRef.current);
-  }) ? meshCandidates as [CadScene["entities"][number],CadScene["entities"][number]] : null;
-  async function applyMesh(pair: [CadScene["entities"][number],CadScene["entities"][number]],enabled:boolean) {
-    const epoch=selectionEpoch.current,instance=client.current!,base=scene.current,selection=handlesRef.current;
-    const params={handles:pair.map(e=>e.handle),enabled};
-    await instance.request("query","bridge.preview_modify",{command:"bridge.gear_mesh",params,compact:true});
-    if(epoch!==selectionEpoch.current||instance!==client.current||base!==scene.current||selection!==handlesRef.current||!latest.current.enabled||modeRef.current!=="select")return;
-    await execute("bridge.gear_mesh",params);props.getCanvas?.()?.focus({preventScroll:true});
+  const selectedGear =
+    !gearOwner || (gearOwner.role === "body" && gearOwner.object.id === insideRef.current)
+      ? gearCandidate
+      : undefined;
+  const gearMates = selectedGear
+    ? cadGearMates(selectedGear).flatMap(
+        (h) =>
+          scene.current?.entities.filter(
+            (e) => e.handle === h && e.gear && cornerAllowed(e.handle),
+          ) ?? [],
+      )
+    : [];
+  const meshCandidates =
+    mode === "select" && handles.length === 2
+      ? handles.map((h) => scene.current?.entities.find((e) => e.handle === h && e.gear))
+      : [];
+  const meshPair =
+    meshCandidates.length === 2 &&
+    meshCandidates.every((e) => {
+      if (!e) return false;
+      const owner = patentObjectAtHandle(sceneBindings.current, e.handle);
+      return !owner || (owner.role === "body" && owner.object.id === insideRef.current);
+    })
+      ? (meshCandidates as [CadScene["entities"][number], CadScene["entities"][number]])
+      : null;
+  async function applyMesh(
+    pair: [CadScene["entities"][number], CadScene["entities"][number]],
+    enabled: boolean,
+  ) {
+    const epoch = selectionEpoch.current,
+      instance = client.current!,
+      base = scene.current,
+      selection = handlesRef.current;
+    const params = { handles: pair.map((e) => e.handle), enabled };
+    await instance.request("query", "bridge.preview_modify", {
+      command: "bridge.gear_mesh",
+      params,
+      compact: true,
+    });
+    if (
+      epoch !== selectionEpoch.current ||
+      instance !== client.current ||
+      base !== scene.current ||
+      selection !== handlesRef.current ||
+      !latest.current.enabled ||
+      modeRef.current !== "select"
+    )
+      return;
+    await execute("bridge.gear_mesh", params);
+    props.getCanvas?.()?.focus({ preventScroll: true });
   }
-  const springCandidate = mode === "select" && handles.length === 1
-    ? scene.current?.entities.find(entity=>entity.handle===handles[0]&&entity.spring)
+  const springCandidate =
+    mode === "select" && handles.length === 1
+      ? scene.current?.entities.find((entity) => entity.handle === handles[0] && entity.spring)
+      : undefined;
+  const springOwner = springCandidate
+    ? patentObjectAtHandle(sceneBindings.current, springCandidate.handle)
     : undefined;
-  const springOwner=springCandidate?patentObjectAtHandle(sceneBindings.current,springCandidate.handle):undefined;
-  const selectedSpring=!springOwner||(springOwner.role==="body"&&springOwner.object.id===insideRef.current)?springCandidate:undefined;
+  const selectedSpring =
+    !springOwner || (springOwner.role === "body" && springOwner.object.id === insideRef.current)
+      ? springCandidate
+      : undefined;
   const activeMethod = mode === "select" ? undefined : drawMethod(methodId);
-  const chainCandidate = mode === "select" && handles.length === 1 ? scene.current?.entities.find(e=>e.handle===handles[0]&&e.chain) : undefined;
-  const chainOwner=chainCandidate?patentObjectAtHandle(sceneBindings.current,chainCandidate.handle):undefined;
-  const selectedChain=!chainOwner||(chainOwner.role==="body"&&chainOwner.object.id===insideRef.current)?chainCandidate:undefined;
+  const chainCandidate =
+    mode === "select" && handles.length === 1
+      ? scene.current?.entities.find((e) => e.handle === handles[0] && e.chain)
+      : undefined;
+  const chainOwner = chainCandidate
+    ? patentObjectAtHandle(sceneBindings.current, chainCandidate.handle)
+    : undefined;
+  const selectedChain =
+    !chainOwner || (chainOwner.role === "body" && chainOwner.object.id === insideRef.current)
+      ? chainCandidate
+      : undefined;
   const methodParameter = activeMethod?.parameter;
-  const parameterTool = ["text", "polygon", "offset", "fillet", "chamfer", "scale"].includes(mode) || !!methodParameter;
+  const parameterTool =
+    ["text", "polygon", "offset", "fillet", "chamfer", "scale"].includes(mode) || !!methodParameter;
   const hasToolSettings =
     props.enabled &&
     (parameterTool ||
@@ -3309,7 +4501,11 @@ export function CadEditingPanel(props: Props) {
       mode === "line" ||
       mode === "pline" ||
       mode === "spline");
-  const toolName = textDraft ? "文字" : activeMethod && methodId !== mode ? activeMethod.label : (TOOLS.find(([id]) => id === mode)?.[1] ?? "绘图");
+  const toolName = textDraft
+    ? "文字"
+    : activeMethod && methodId !== mode
+      ? activeMethod.label
+      : (TOOLS.find(([id]) => id === mode)?.[1] ?? "绘图");
   const canvas = props.getCanvas?.();
   const instructionTitle = props.detailTool?.active
     ? "局部放大"
@@ -3319,27 +4515,50 @@ export function CadEditingPanel(props: Props) {
         ? "框选对象"
         : mode === "select"
           ? "选择对象"
-          : mode === "explode" ? "分解" : (activeMethod && methodId !== mode ? activeMethod.label : TOOLS.find((t) => t[0] === mode)?.[1] ??
-            (mode === "pline"
-              ? "多段线"
-              : mode === "spline"
-                ? "样条曲线"
-                : EXTRA_CAD_TOOLS.find((t) => t[0] === mode)?.[1]));
+          : mode === "explode"
+            ? "分解"
+            : activeMethod && methodId !== mode
+              ? activeMethod.label
+              : (TOOLS.find((t) => t[0] === mode)?.[1] ??
+                (mode === "pline"
+                  ? "多段线"
+                  : mode === "spline"
+                    ? "样条曲线"
+                    : EXTRA_CAD_TOOLS.find((t) => t[0] === mode)?.[1]));
   const instructionMessage = props.detailTool?.active
     ? props.detailTool.hint
     : inside
       ? `在圆内绘制和修改；完成后返回图纸。${hint}`
       : hint;
   const detailSettingsOpen = props.detailTool?.controlsOpen ?? props.detailTool?.active;
-  const settingsTitle = detailSettingsOpen || inside ? "局部放大"
-    : selectedChain ? selectedChain.chain?.single ? "链轮" : "链条"
-    : selectedGear?.gear ? selectedGear.gear.kind === "rack" ? "齿条" : selectedGear.gear.kind === "internal" ? "内齿圈" : "外齿轮"
-    : selectedSpring ? "弹簧" : meshPair ? "齿轮啮合" : isPatternTool(mode) ? instructionTitle ?? "绘图"
-    : hasToolSettings ? toolName : "对象";
+  const settingsTitle =
+    detailSettingsOpen || inside
+      ? "局部放大"
+      : selectedChain
+        ? selectedChain.chain?.single
+          ? "链轮"
+          : "链条"
+        : selectedGear?.gear
+          ? selectedGear.gear.kind === "rack"
+            ? "齿条"
+            : selectedGear.gear.kind === "internal"
+              ? "内齿圈"
+              : "外齿轮"
+          : selectedSpring
+            ? "弹簧"
+            : meshPair
+              ? "齿轮啮合"
+              : isPatternTool(mode)
+                ? (instructionTitle ?? "绘图")
+                : hasToolSettings
+                  ? toolName
+                  : "对象";
   function closeSettings() {
     if (detailSettingsOpen) props.detailTool?.close?.();
     if (insideRef.current) {
-      setInside(undefined); insideRef.current = undefined; props.onInside?.(undefined);
+      setInside(undefined);
+      insideRef.current = undefined;
+      props.onInside?.(undefined);
     }
     cancel();
     props.getCanvas?.()?.focus({ preventScroll: true });
@@ -3347,7 +4566,12 @@ export function CadEditingPanel(props: Props) {
   const instruction = (
     <div
       className="cad-instruction-card"
-      data-tone={rejectedDrawing.current === hint || mode === "hatch" && /未能填充|无法生成|未闭合/.test(hint) ? "error" : undefined}
+      data-tone={
+        rejectedDrawing.current === hint ||
+        (mode === "hatch" && /未能填充|无法生成|未闭合/.test(hint))
+          ? "error"
+          : undefined
+      }
       aria-live="polite"
       aria-atomic="true"
       role="status"
@@ -3366,14 +4590,32 @@ export function CadEditingPanel(props: Props) {
       onKeyDown={(event) => {
         if (event.key === "Enter") {
           const field = event.target;
-          if (event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229 ||
-            event.ctrlKey || event.altKey || event.metaKey || event.shiftKey || event.repeat) return;
+          if (
+            event.defaultPrevented ||
+            event.nativeEvent.isComposing ||
+            event.keyCode === 229 ||
+            event.ctrlKey ||
+            event.altKey ||
+            event.metaKey ||
+            event.shiftKey ||
+            event.repeat
+          )
+            return;
           if (field instanceof HTMLInputElement || field instanceof HTMLSelectElement) {
-            if (disabled || field.matches(":disabled") || field instanceof HTMLInputElement && field.readOnly) return;
+            if (
+              disabled ||
+              field.matches(":disabled") ||
+              (field instanceof HTMLInputElement && field.readOnly)
+            )
+              return;
             // Portal controls bubble through React, while the workspace deliberately
             // ignores editable targets. Reuse the command's confirmation path.
-            if (field.closest(".cad-pattern-panel") &&
-              (field instanceof HTMLSelectElement || field.type === "number" || field.type === "text")) {
+            if (
+              field.closest(".cad-pattern-panel") &&
+              (field instanceof HTMLSelectElement ||
+                field.type === "number" ||
+                field.type === "text")
+            ) {
               event.preventDefault();
               event.stopPropagation();
               finish();
@@ -3381,14 +4623,23 @@ export function CadEditingPanel(props: Props) {
             }
           }
         }
-        if (event.key === "Enter" && mode === "scale" && event.target === parameterInput.current && !event.nativeEvent.isComposing) {
+        if (
+          event.key === "Enter" &&
+          mode === "scale" &&
+          event.target === parameterInput.current &&
+          !event.nativeEvent.isComposing
+        ) {
           event.preventDefault();
           event.stopPropagation();
           applyScaleFactor();
           return;
         }
-        if (event.key === "Enter" && (mode === "fillet" || mode === "chamfer") &&
-          cornerActive.current && event.target === parameterInput.current) {
+        if (
+          event.key === "Enter" &&
+          (mode === "fillet" || mode === "chamfer") &&
+          cornerActive.current &&
+          event.target === parameterInput.current
+        ) {
           event.preventDefault();
           event.stopPropagation();
           applyCornerAmount();
@@ -3422,201 +4673,419 @@ export function CadEditingPanel(props: Props) {
         }
       }}
     >
-      {canvas && pendingTexts.map(draft=>createPortal(
-        <g key={draft.id} data-cad-pending-text transform={`rotate(${-(draft.rotation ?? 0)} ${draft.page.x} ${draft.page.y})`}>
-          <CadTextEditor readOnly value={draft.text} x={draft.page.x} y={draft.page.y}
-            width={draft.width * props.project.cad!.mapping.scale} fontSize={draft.height * props.project.cad!.mapping.scale / 0.729}
-            onChange={()=>{}} onFinish={()=>{}} />
-        </g>,canvas,String(draft.id)))}
+      {canvas &&
+        pendingTexts.map((draft) =>
+          createPortal(
+            <g
+              key={draft.id}
+              data-cad-pending-text
+              transform={`rotate(${-(draft.rotation ?? 0)} ${draft.page.x} ${draft.page.y})`}
+            >
+              <CadTextEditor
+                readOnly
+                value={draft.text}
+                x={draft.page.x}
+                y={draft.page.y}
+                width={draft.width * props.project.cad!.mapping.scale}
+                fontSize={(draft.height * props.project.cad!.mapping.scale) / 0.729}
+                onChange={() => {}}
+                onFinish={() => {}}
+              />
+            </g>,
+            canvas,
+            String(draft.id),
+          ),
+        )}
       {textDraft &&
         canvas &&
         createPortal(
-          <g transform={`rotate(${-(textDraft.rotation ?? 0)} ${textDraft.page.x} ${textDraft.page.y})`}>
-            <CadTextEditor value={text} x={textDraft.page.x} y={textDraft.page.y}
+          <g
+            transform={`rotate(${-(textDraft.rotation ?? 0)} ${textDraft.page.x} ${textDraft.page.y})`}
+          >
+            <CadTextEditor
+              value={text}
+              x={textDraft.page.x}
+              y={textDraft.page.y}
               width={textDraft.width * props.project.cad!.mapping.scale}
-              fontSize={(Number(amount) > 0 ? Number(amount) : 10) * props.project.cad!.mapping.scale / 0.729}
-              onChange={value => {textValue.current=value; setText(value);}}
-              onFinish={finishText} />
+              fontSize={
+                ((Number(amount) > 0 ? Number(amount) : 10) * props.project.cad!.mapping.scale) /
+                0.729
+              }
+              onChange={(value) => {
+                textValue.current = value;
+                setText(value);
+              }}
+              onFinish={finishText}
+            />
           </g>,
           canvas,
         )}
-      <CadTransientWindow target={props.settingsTarget} title={settingsTitle}
-        onClose={closeSettings} focusCanvas={() => props.getCanvas?.()?.focus({ preventScroll: true })}>
-      {selectedChain?.chain && props.enabled && <CadChainProperties key={`${selectedChain.handle}:${JSON.stringify(selectedChain.chain)}`} chain={selectedChain.chain}
-        disabled={disabled||drawingGeometryPending||!!selectedChain.locked} apply={async chain=>{
-          const handle=selectedChain.handle,epoch=selectionEpoch.current,instance=client.current;
-          try{
-            await instance!.request("query","bridge.preview_draw",{command:"bridge.chain",params:{...chain,handle}});
-            if(epoch!==selectionEpoch.current||instance!==client.current||modeRef.current!=="select")return;
-            await execute("bridge.chain",{...chain,handle});
-          }catch(error){setHint(`链轮未修改：${String(error)}`);}
-        }}/>}
-      {meshPair && props.enabled && <CadGearMeshSettings
-        key={`${meshPair.map(e=>`${e.handle}:${cadGearMates(e).join(";")}`).join(",")}`}
-        pair={meshPair} disabled={disabled||drawingGeometryPending||meshPair.some(e=>!!e.locked)}
-        apply={enabled=>applyMesh(meshPair,enabled)}/>}
-      {selectedGear&&props.enabled&&gearMates.map(gearMate=><CadGearMeshStatus key={`${selectedGear.handle}:${gearMate.handle}`} entity={selectedGear} mate={gearMate}
-        disabled={disabled||drawingGeometryPending||!!selectedGear.locked||!!gearMate.locked}
-        select={()=>{setSelection([gearMate.handle]);props.getCanvas?.()?.focus({preventScroll:true});}}
-        disconnect={()=>applyMesh([selectedGear,gearMate],false)}/>)}
-      {selectedGear?.gear && props.enabled && <CadGearProperties
-        key={`${selectedGear.handle}:${JSON.stringify(selectedGear.gear)}`}
-        gear={selectedGear.gear} disabled={disabled||drawingGeometryPending||!!selectedGear.locked}
-        apply={async gear=>{
-          const handle=selectedGear.handle;
-          try {
-            await client.current!.request("query","bridge.preview_draw",{command:"bridge.gear",params:{...gear,handle}});
-            if (handlesRef.current.length!==1||handlesRef.current[0]!==handle||modeRef.current!=="select") return;
-            await execute("bridge.gear",{...gear,handle});
-            props.getCanvas?.()?.focus({preventScroll:true});
-          } catch(error) {setHint(`齿轮未修改：${String(error)}`);}
-        }}/>}
-      {selectedSpring?.spring && props.enabled && <CadSpringProperties
-        key={`${selectedSpring.handle}:${JSON.stringify(selectedSpring.spring)}`}
-        spring={selectedSpring.spring} disabled={disabled||drawingGeometryPending||!!selectedSpring.locked}
-        apply={async spring=>{
-          const handle=selectedSpring.handle;
-          try {
-            await client.current!.request("query","bridge.preview_draw",{command:"bridge.spring",params:{...spring,handle}});
-            if (handlesRef.current.length!==1||handlesRef.current[0]!==handle||modeRef.current!=="select") return;
-            await execute("bridge.spring",{...spring,handle});
-            props.getCanvas?.()?.focus({preventScroll:true});
-          } catch(error) {setHint(`弹簧未修改：${String(error)}`);}
-        }}/>}
-      {hasToolSettings && (
-        <section
-          className="cad-tool-settings function-rail-transient-panel"
-          aria-label={`${toolName}设置`}
-        >
-          <header>
-            <strong>{toolName}设置</strong>
-          </header>
-          {mode === "rectang" && <>
-            <label>角部样式
-              <select aria-label="角部样式" value={rectangleCorner} disabled={disabled}
-                onChange={event=>setRectangleCorner(event.target.value as NonNullable<RectangleOptions["corner"]>)}>
-                <option value="sharp">直角</option><option value="round">圆角</option><option value="chamfer">倒角</option>
-              </select>
-            </label>
-            {rectangleCorner !== "sharp" && <label>{rectangleCorner==="round"?"圆角半径":"倒角大小"}
-              <CadNumberInput aria-label={rectangleCorner==="round"?"矩形圆角半径":"矩形倒角大小"}
-                value={rectangleSize} min={0} step="any" disabled={disabled}
-                onChange={event=>setRectangleSize(event.target.value)}/>
-            </label>}
-            <label className="cad-snap-toggle"><input type="checkbox" checked={rectangleSquare}
-              disabled={disabled} onChange={event=>setRectangleSquare(event.target.checked)}/>正方形</label>
-          </>}
-          {mode === "mirror" && (
-            <label className="cad-snap-toggle">
-              <input
-                type="checkbox"
-                checked={mirrorErase}
-                onChange={(event) => {
-                  setMirrorErase(event.target.checked);
-                  try {
-                    localStorage.setItem("cad.mirror.delete-source", String(event.target.checked));
-                  } catch {
-                    /* Session choice remains usable. */
+      <CadTransientWindow
+        target={props.settingsTarget}
+        title={settingsTitle}
+        onClose={closeSettings}
+        focusCanvas={() => props.getCanvas?.()?.focus({ preventScroll: true })}
+      >
+        {selectedChain?.chain && props.enabled && (
+          <CadChainProperties
+            key={`${selectedChain.handle}:${JSON.stringify(selectedChain.chain)}`}
+            chain={selectedChain.chain}
+            disabled={disabled || drawingGeometryPending || !!selectedChain.locked}
+            apply={async (chain) => {
+              const handle = selectedChain.handle,
+                epoch = selectionEpoch.current,
+                instance = client.current;
+              try {
+                await instance!.request("query", "bridge.preview_draw", {
+                  command: "bridge.chain",
+                  params: { ...chain, handle },
+                });
+                if (
+                  epoch !== selectionEpoch.current ||
+                  instance !== client.current ||
+                  modeRef.current !== "select"
+                )
+                  return;
+                await execute("bridge.chain", { ...chain, handle });
+              } catch (error) {
+                setHint(`链轮未修改：${String(error)}`);
+              }
+            }}
+          />
+        )}
+        {meshPair && props.enabled && (
+          <CadGearMeshSettings
+            key={`${meshPair.map((e) => `${e.handle}:${cadGearMates(e).join(";")}`).join(",")}`}
+            pair={meshPair}
+            disabled={disabled || drawingGeometryPending || meshPair.some((e) => !!e.locked)}
+            apply={(enabled) => applyMesh(meshPair, enabled)}
+          />
+        )}
+        {selectedGear &&
+          props.enabled &&
+          gearMates.map((gearMate) => (
+            <CadGearMeshStatus
+              key={`${selectedGear.handle}:${gearMate.handle}`}
+              entity={selectedGear}
+              mate={gearMate}
+              disabled={
+                disabled || drawingGeometryPending || !!selectedGear.locked || !!gearMate.locked
+              }
+              select={() => {
+                setSelection([gearMate.handle]);
+                props.getCanvas?.()?.focus({ preventScroll: true });
+              }}
+              disconnect={() => applyMesh([selectedGear, gearMate], false)}
+            />
+          ))}
+        {selectedGear?.gear && props.enabled && (
+          <CadGearProperties
+            key={`${selectedGear.handle}:${JSON.stringify(selectedGear.gear)}`}
+            gear={selectedGear.gear}
+            disabled={disabled || drawingGeometryPending || !!selectedGear.locked}
+            apply={async (gear) => {
+              const handle = selectedGear.handle;
+              try {
+                await client.current!.request("query", "bridge.preview_draw", {
+                  command: "bridge.gear",
+                  params: { ...gear, handle },
+                });
+                if (
+                  handlesRef.current.length !== 1 ||
+                  handlesRef.current[0] !== handle ||
+                  modeRef.current !== "select"
+                )
+                  return;
+                await execute("bridge.gear", { ...gear, handle });
+                props.getCanvas?.()?.focus({ preventScroll: true });
+              } catch (error) {
+                setHint(`齿轮未修改：${String(error)}`);
+              }
+            }}
+          />
+        )}
+        {selectedSpring?.spring && props.enabled && (
+          <CadSpringProperties
+            key={`${selectedSpring.handle}:${JSON.stringify(selectedSpring.spring)}`}
+            spring={selectedSpring.spring}
+            disabled={disabled || drawingGeometryPending || !!selectedSpring.locked}
+            apply={async (spring) => {
+              const handle = selectedSpring.handle;
+              try {
+                await client.current!.request("query", "bridge.preview_draw", {
+                  command: "bridge.spring",
+                  params: { ...spring, handle },
+                });
+                if (
+                  handlesRef.current.length !== 1 ||
+                  handlesRef.current[0] !== handle ||
+                  modeRef.current !== "select"
+                )
+                  return;
+                await execute("bridge.spring", { ...spring, handle });
+                props.getCanvas?.()?.focus({ preventScroll: true });
+              } catch (error) {
+                setHint(`弹簧未修改：${String(error)}`);
+              }
+            }}
+          />
+        )}
+        {hasToolSettings && (
+          <section
+            className="cad-tool-settings function-rail-transient-panel"
+            aria-label={`${toolName}设置`}
+          >
+            <header>
+              <strong>{toolName}设置</strong>
+            </header>
+            {mode === "rectang" && (
+              <>
+                <label>
+                  角部样式
+                  <select
+                    aria-label="角部样式"
+                    value={rectangleCorner}
+                    disabled={disabled}
+                    onChange={(event) =>
+                      setRectangleCorner(
+                        event.target.value as NonNullable<RectangleOptions["corner"]>,
+                      )
+                    }
+                  >
+                    <option value="sharp">直角</option>
+                    <option value="round">圆角</option>
+                    <option value="chamfer">倒角</option>
+                  </select>
+                </label>
+                {rectangleCorner !== "sharp" && (
+                  // biome-ignore lint/a11y/noLabelWithoutControl: CadNumberInput renders a nested native number input.
+                  <label>
+                    {rectangleCorner === "round" ? "圆角半径" : "倒角大小"}
+                    <CadNumberInput
+                      aria-label={rectangleCorner === "round" ? "矩形圆角半径" : "矩形倒角大小"}
+                      value={rectangleSize}
+                      min={0}
+                      step="any"
+                      disabled={disabled}
+                      onChange={(event) => setRectangleSize(event.target.value)}
+                    />
+                  </label>
+                )}
+                <label className="cad-snap-toggle">
+                  <input
+                    type="checkbox"
+                    checked={rectangleSquare}
+                    disabled={disabled}
+                    onChange={(event) => setRectangleSquare(event.target.checked)}
+                  />
+                  正方形
+                </label>
+              </>
+            )}
+            {mode === "mirror" && (
+              <label className="cad-snap-toggle">
+                <input
+                  type="checkbox"
+                  checked={mirrorErase}
+                  onChange={(event) => {
+                    setMirrorErase(event.target.checked);
+                    try {
+                      localStorage.setItem(
+                        "cad.mirror.delete-source",
+                        String(event.target.checked),
+                      );
+                    } catch {
+                      /* Session choice remains usable. */
+                    }
+                  }}
+                />
+                删除源对象
+              </label>
+            )}
+            {(parameterTool || !!textDraft) && (
+              <label htmlFor={parameterId}>
+                {methodParameter ??
+                  (mode === "text" || textDraft
+                    ? "字号"
+                    : mode === "scale"
+                      ? "缩放比例"
+                      : mode === "polygon"
+                        ? "边数"
+                        : mode === "offset"
+                          ? "偏移距离"
+                          : mode === "fillet"
+                            ? "圆角半径"
+                            : "倒角大小")}
+                <CadNumberInput
+                  id={parameterId}
+                  ref={parameterInput}
+                  liveRef={mode === "scale" ? scaleDisplay : undefined}
+                  onLiveValueFocus={setAmount}
+                  decimals={
+                    mode === "polygon" || mode === "gear" || mode === "spring" || mode === "chain"
+                      ? null
+                      : 1
                   }
-                }}
-              />
-              删除源对象
-            </label>
-          )}
-          {(parameterTool || !!textDraft) && (
-            <label htmlFor={parameterId}>
-              {methodParameter ?? (mode === "text" || textDraft
-                ? "字号"
-                : mode === "scale" ? "缩放比例"
-                : mode === "polygon"
-                  ? "边数"
-                  : mode === "offset"
-                    ? "偏移距离"
-                    : mode === "fillet"
-                      ? "圆角半径"
-                      : "倒角大小")}
-              <CadNumberInput
-                id={parameterId}
-                ref={parameterInput}
-                liveRef={mode === "scale" ? scaleDisplay : undefined}
-                onLiveValueFocus={setAmount}
-                decimals={mode === "polygon" || mode === "gear" || mode === "spring" || mode === "chain" ? null : 1}
-                min={mode === "chain" ? 8 : mode === "spring" ? 3 : mode === "gear" ? methodId === "gear.rack" ? 2 : 8 : mode === "polygon" ? 3 : methodId === "arc.ser" || methodId === "arc.sea" ? undefined : mode === "fillet" || mode === "chamfer" || mode === "scale" ? 0 : 0.001}
-                max={mode === "spring" ? 24 : mode === "gear" || mode === "chain" ? 120 : mode === "polygon" ? 20 : undefined}
-                step={mode === "polygon" || mode === "gear" || mode === "spring" || mode === "chain" ? 1 : "any"}
-                value={amount}
-                onChange={(event) => {
-                  setAmount(event.target.value);
-                  if (mode === "scale") scaleTyped.current = true;
-                  toolAmounts.current.set(mode, event.target.value);
-                  toolAmounts.current.set(methodId, event.target.value);
-                }}
-                disabled={disabled}
-              />
-            </label>
-          )}
-          {(mode==="fillet"||mode==="chamfer")&&cornerActive.current&&<div className="cad-tool-settings__actions"><button type="button" disabled={disabled||drawingGeometryPending||!(Number(amount)>0)} onClick={applyCornerAmount}>应用</button></div>}
-          {mode === "scale" && <div className="cad-tool-settings__actions"><button type="button" disabled={disabled || drawingGeometryPending || !anchor.current || commandPicking || !(Number(amount)>0) || !Number.isFinite(Number(amount))} onClick={applyScaleFactor}>应用</button></div>}
-          {mode === "polygon" && <small>{methodId === "polygon.edge" ? "输入 3～20 的整数，再指定一条边的两个端点。" : "输入 3～20 的整数，再点选中心与半径。"}</small>}
-          {mode === "gear" && methodId === "gear.external" && <label className="cad-snap-toggle"><input type="checkbox" checked={gearHole} onChange={event=>setGearHole(event.target.checked)}/>中心孔</label>}
-          {mode === "spring" && <label htmlFor={springWireId}>线径（留空自动）<CadNumberInput id={springWireId} aria-label="弹簧线径" min={0.001} step="any" placeholder="自动" value={springWire} onChange={event=>setSpringWire(event.target.value)} disabled={disabled}/></label>}
-          {mode === "line" && (
-            <div className="cad-tool-settings__actions">
-              <button
-                type="button"
-                title={platformShortcut("撤回上一段（Ctrl+Z）")}
-                disabled={disabled || lineTrail.current.length < 2}
-                onClick={props.onUndoSegment}
-              >
-                撤回一段
+                  min={
+                    mode === "chain"
+                      ? 8
+                      : mode === "spring"
+                        ? 3
+                        : mode === "gear"
+                          ? methodId === "gear.rack"
+                            ? 2
+                            : 8
+                          : mode === "polygon"
+                            ? 3
+                            : methodId === "arc.ser" || methodId === "arc.sea"
+                              ? undefined
+                              : mode === "fillet" || mode === "chamfer" || mode === "scale"
+                                ? 0
+                                : 0.001
+                  }
+                  max={
+                    mode === "spring"
+                      ? 24
+                      : mode === "gear" || mode === "chain"
+                        ? 120
+                        : mode === "polygon"
+                          ? 20
+                          : undefined
+                  }
+                  step={
+                    mode === "polygon" || mode === "gear" || mode === "spring" || mode === "chain"
+                      ? 1
+                      : "any"
+                  }
+                  value={amount}
+                  onChange={(event) => {
+                    setAmount(event.target.value);
+                    if (mode === "scale") scaleTyped.current = true;
+                    toolAmounts.current.set(mode, event.target.value);
+                    toolAmounts.current.set(methodId, event.target.value);
+                  }}
+                  disabled={disabled}
+                />
+              </label>
+            )}
+            {(mode === "fillet" || mode === "chamfer") && cornerActive.current && (
+              <div className="cad-tool-settings__actions">
+                <button
+                  type="button"
+                  disabled={disabled || drawingGeometryPending || !(Number(amount) > 0)}
+                  onClick={applyCornerAmount}
+                >
+                  应用
+                </button>
+              </div>
+            )}
+            {mode === "scale" && (
+              <div className="cad-tool-settings__actions">
+                <button
+                  type="button"
+                  disabled={
+                    disabled ||
+                    drawingGeometryPending ||
+                    !anchor.current ||
+                    commandPicking ||
+                    !(Number(amount) > 0) ||
+                    !Number.isFinite(Number(amount))
+                  }
+                  onClick={applyScaleFactor}
+                >
+                  应用
+                </button>
+              </div>
+            )}
+            {mode === "polygon" && (
+              <small>
+                {methodId === "polygon.edge"
+                  ? "输入 3～20 的整数，再指定一条边的两个端点。"
+                  : "输入 3～20 的整数，再点选中心与半径。"}
+              </small>
+            )}
+            {mode === "gear" && methodId === "gear.external" && (
+              <label className="cad-snap-toggle">
+                <input
+                  type="checkbox"
+                  checked={gearHole}
+                  onChange={(event) => setGearHole(event.target.checked)}
+                />
+                中心孔
+              </label>
+            )}
+            {mode === "spring" && (
+              <label htmlFor={springWireId}>
+                线径（留空自动）
+                <CadNumberInput
+                  id={springWireId}
+                  aria-label="弹簧线径"
+                  min={0.001}
+                  step="any"
+                  placeholder="自动"
+                  value={springWire}
+                  onChange={(event) => setSpringWire(event.target.value)}
+                  disabled={disabled}
+                />
+              </label>
+            )}
+            {mode === "line" && (
+              <div className="cad-tool-settings__actions">
+                <button
+                  type="button"
+                  title={platformShortcut("撤回上一段（Ctrl+Z）")}
+                  disabled={disabled || lineTrail.current.length < 2}
+                  onClick={props.onUndoSegment}
+                >
+                  撤回一段
+                </button>
+                <button
+                  type="button"
+                  title="闭合折线（C）"
+                  disabled={disabled || lineTrail.current.length < 2}
+                  onClick={closeLine}
+                >
+                  闭合
+                </button>
+              </div>
+            )}
+            {(mode === "pline" || mode === "spline") && (
+              <button type="button" disabled={disabled || pointCount < 2} onClick={finish}>
+                完成绘制（{pointCount} 点）
               </button>
-              <button
-                type="button"
-                title="闭合折线（C）"
-                disabled={disabled || lineTrail.current.length < 2}
-                onClick={closeLine}
-              >
-                闭合
-              </button>
-            </div>
-          )}
-          {(mode === "pline" || mode === "spline") && (
-            <button type="button" disabled={disabled || pointCount < 2} onClick={finish}>
-              完成绘制（{pointCount} 点）
-            </button>
-          )}
-        </section>
-      )}
-      {detailSettingsOpen && props.detailTool?.controls}
-      {drawingError && (
-        <button
-          type="button"
-          onClick={() => void drawingPipeline.current?.flush().then((ok) => setDrawingError(!ok))}
-        >
-          重试保存图纸
-        </button>
-      )}
-      {inside && (
-        <div className="cad-detail-breadcrumb">
-          <span>
-            详图 {props.project.detailViews?.find((d) => d.id === inside)?.label} · 内部编辑
-          </span>
+            )}
+          </section>
+        )}
+        {detailSettingsOpen && props.detailTool?.controls}
+        {drawingError && (
           <button
             type="button"
-            onClick={() => {
-              setInside(undefined);
-              insideRef.current = undefined;
-              props.onInside?.(undefined);
-              choose("select");
-              setSelection([]);
-            }}
+            onClick={() => void drawingPipeline.current?.flush().then((ok) => setDrawingError(!ok))}
           >
-            完成
+            重试保存图纸
           </button>
-        </div>
-      )}
-      {
-        <>
+        )}
+        {inside && (
+          <div className="cad-detail-breadcrumb">
+            <span>
+              详图 {props.project.detailViews?.find((d) => d.id === inside)?.label} · 内部编辑
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setInside(undefined);
+                insideRef.current = undefined;
+                props.onInside?.(undefined);
+                choose("select");
+                setSelection([]);
+              }}
+            >
+              完成
+            </button>
+          </div>
+        )}
+        {
+          <>
             {isPatternTool(mode) && scene.current && props.enabled && (
               <CadPatternPanel
                 path={patternPath}
@@ -3737,8 +5206,8 @@ export function CadEditingPanel(props: Props) {
                 }}
               />
             )}
-        </>
-      }
+          </>
+        }
       </CadTransientWindow>
       {props.instructionTarget === undefined
         ? instruction
@@ -3754,36 +5223,45 @@ export function CadEditingPanel(props: Props) {
                 )}
               </legend>
               <div className="cad-entity-tools">
-                {group.tools.filter(([id]) => !["extend", "chamfer", "arraypolar"].includes(id)).map(([id, label, Icon]) => (
-                  <Fragment key={id}>
-                  {MENU_TOOLS[id] ? (
-                  <CadToolMenu key={id} name={id === "arc" ? "圆弧" : id === "arrayrect" ? "阵列" : label}
-                    choices={menuChoices(id)} active={props.enabled && MENU_TOOLS[id]!.includes(mode)}
-                    activeChoiceId={methodId}
-                    disabled={disabled || (drawingGeometryPending && !DRAW_COMMANDS.has(id) && id !== "trim")}
-                    focusCanvas={() => props.getCanvas?.()?.focus({ preventScroll: true })}
-                    choose={choice => choose(choice.tool as Mode, choice.id)} />
-                ) : (
-                  <button
-                    key={id}
-                    type="button"
-                    disabled={
-                      disabled ||
-                      (drawingGeometryPending &&
-                        !DRAW_COMMANDS.has(id) &&
-                        (id !== "hatch" || drawingGeometryPending))
-                    }
-                    aria-pressed={props.enabled && mode === id}
-                    aria-label={label}
-                    onClick={() => choose(id)}
-                  >
-                    <Icon size={20} aria-hidden="true" />
-                    <span>{label}</span>
-                  </button>
-                )}
-                  {id === "copy" && props.detailTool?.button}
-                  </Fragment>
-                ))}
+                {group.tools
+                  .filter(([id]) => !["extend", "chamfer", "arraypolar"].includes(id))
+                  .map(([id, label, Icon]) => (
+                    <Fragment key={id}>
+                      {MENU_TOOLS[id] ? (
+                        <CadToolMenu
+                          key={id}
+                          name={id === "arc" ? "圆弧" : id === "arrayrect" ? "阵列" : label}
+                          choices={menuChoices(id)}
+                          active={props.enabled && MENU_TOOLS[id]!.includes(mode)}
+                          activeChoiceId={methodId}
+                          disabled={
+                            disabled ||
+                            (drawingGeometryPending && !DRAW_COMMANDS.has(id) && id !== "trim")
+                          }
+                          focusCanvas={() => props.getCanvas?.()?.focus({ preventScroll: true })}
+                          choose={(choice) => choose(choice.tool as Mode, choice.id)}
+                        />
+                      ) : (
+                        <button
+                          key={id}
+                          type="button"
+                          disabled={
+                            disabled ||
+                            (drawingGeometryPending &&
+                              !DRAW_COMMANDS.has(id) &&
+                              (id !== "hatch" || drawingGeometryPending))
+                          }
+                          aria-pressed={props.enabled && mode === id}
+                          aria-label={label}
+                          onClick={() => choose(id)}
+                        >
+                          <Icon size={20} aria-hidden="true" />
+                          <span>{label}</span>
+                        </button>
+                      )}
+                      {id === "copy" && props.detailTool?.button}
+                    </Fragment>
+                  ))}
                 {group.label === "修改" && (
                   <>
                     <button
@@ -3825,8 +5303,10 @@ export function CadEditingPanel(props: Props) {
                       disabled={
                         disabled ||
                         drawingGeometryPending ||
-                        !scene.current?.groups?.some((group) =>
-                          !group.name.startsWith("PW_GEAR_MESH_")&&group.members.some((handle) => selectedHandles.has(handle)),
+                        !scene.current?.groups?.some(
+                          (group) =>
+                            !group.name.startsWith("PW_GEAR_MESH_") &&
+                            group.members.some((handle) => selectedHandles.has(handle)),
                         )
                       }
                       onClick={() => void execute("ungroup", { handles })}
@@ -3841,13 +5321,52 @@ export function CadEditingPanel(props: Props) {
           ))}
           <CadAppearancePanel
             key={handles.join(":")}
-            defaults={scene.current?.appearance ?? {color:"#000000",lineweight:0.25,linetype:"Continuous"}}
+            defaults={
+              scene.current?.appearance ?? {
+                color: "#000000",
+                lineweight: 0.25,
+                linetype: "Continuous",
+              }
+            }
             selected={selectedAppearances}
             linetypes={scene.current?.linetypes ?? []}
-            disabled={disabled || drawingGeometryPending || (scene.current?.entities.some(e=>selectedHandles.has(e.handle)&&e.locked) ?? false) || (handles.length>0&&!scene.current?.entities.some(e=>selectedHandles.has(e.handle)&&supportsCadAppearance(e,"color")))}
-            available={{lineweight:!handles.length||!!scene.current?.entities.some(e=>selectedHandles.has(e.handle)&&supportsCadAppearance(e,"lineweight")),linetype:!handles.length||!!scene.current?.entities.some(e=>selectedHandles.has(e.handle)&&supportsCadAppearance(e,"linetype"))}}
-            apply={patch=>execute("bridge.appearance",{...patch,...(handles.length?{handles:handles.filter(h=>scene.current?.entities.some(e=>e.handle===h&&supportsCadAppearance(e,Object.keys(patch)[0]!)))}: {})})}
-            focusCanvas={()=>props.getCanvas?.()?.focus({preventScroll:true})}
+            disabled={
+              disabled ||
+              drawingGeometryPending ||
+              (scene.current?.entities.some((e) => selectedHandles.has(e.handle) && e.locked) ??
+                false) ||
+              (handles.length > 0 &&
+                !scene.current?.entities.some(
+                  (e) => selectedHandles.has(e.handle) && supportsCadAppearance(e, "color"),
+                ))
+            }
+            available={{
+              lineweight:
+                !handles.length ||
+                !!scene.current?.entities.some(
+                  (e) => selectedHandles.has(e.handle) && supportsCadAppearance(e, "lineweight"),
+                ),
+              linetype:
+                !handles.length ||
+                !!scene.current?.entities.some(
+                  (e) => selectedHandles.has(e.handle) && supportsCadAppearance(e, "linetype"),
+                ),
+            }}
+            apply={(patch) =>
+              execute("bridge.appearance", {
+                ...patch,
+                ...(handles.length
+                  ? {
+                      handles: handles.filter((h) =>
+                        scene.current?.entities.some(
+                          (e) => e.handle === h && supportsCadAppearance(e, Object.keys(patch)[0]!),
+                        ),
+                      ),
+                    }
+                  : {}),
+              })
+            }
+            focusCanvas={() => props.getCanvas?.()?.focus({ preventScroll: true })}
             onError={props.onError}
           />
           {!!props.project.baseFragments?.length && (
@@ -3876,7 +5395,7 @@ export function CadSelectionOverlay({
   if (!project.cad || !selection?.handles.length) return null;
   if (selection.checkpointId && selection.checkpointId !== project.cad.assetId) return null;
   const selected = new Set(selection.handles);
-  const selectedGears=selection.scene.entities.filter(e=>e.gear&&selected.has(e.handle));
+  const selectedGears = selection.scene.entities.filter((e) => e.gear && selected.has(e.handle));
   const bindings = selection.objects ?? project.cad.objects;
   const proxies = new Set(
     bindings?.flatMap((o) => [...(o.label ?? []), ...(o.frame ?? []), ...(o.source ?? [])]),
@@ -3889,67 +5408,166 @@ export function CadSelectionOverlay({
   );
   const objects = (gripUnit: number) => (
     <>
-      <CadPrimitiveBatch primitives={selection.scene.primitives.filter(
+      <CadPrimitiveBatch
+        primitives={selection.scene.primitives.filter(
           (primitive) =>
             selected.has(primitive.handle) &&
             !proxies.has(primitive.handle) &&
             !masks.has(primitive.handle),
-        )} point={([x,y])=>cadToPage({x,y},project.cad!.mapping)}
-        pointKey={`page:${project.cad!.mapping.originX}:${project.cad!.mapping.originY}:${project.cad!.mapping.scale}`} />
-      {showGrips && selected.size <= CAD_GRIP_OBJECT_LIMIT && <g className="cad-control-points" color="var(--drawing-grip, #c45a00)" stroke="currentColor">
-      {selection.scene.entities
-        .filter(
-          (entity) =>
-            selected.has(entity.handle) &&
-            !entity.locked &&
-            entity.type.toLowerCase() !== "hatch" &&
-            !proxies.has(entity.handle) &&
-            !masks.has(entity.handle) &&
-            !wholeBody.has(entity.handle),
-        )
-        .flatMap((entity) =>
-          (entity.grips ?? []).map(([x, y], index) => {
-            const point = cadToPage({ x, y }, project.cad!.mapping);
-            if(entity.chain) return <g key={`${entity.handle}-grip-${index}`} data-cad-chain-grip={index} data-cad-chain-handle={entity.handle} aria-label={chainGripLabel(entity.chain,index)}>
-              <title>{chainGripLabel(entity.chain,index)}</title>
-              <rect x={point.x-3.5*gripUnit} y={point.y-3.5*gripUnit} width={7*gripUnit} height={7*gripUnit} fill="white" vectorEffect="non-scaling-stroke"/>
-            </g>;
-            if (entity.spring && index < 2) return <rect key={`${entity.handle}-grip-${index}`}
-              x={point.x-4*gripUnit} y={point.y-4*gripUnit} width={8*gripUnit} height={8*gripUnit}
-              fill="white" vectorEffect="non-scaling-stroke"/>;
-            if (entity.spring && index === 2) return <polygon key={`${entity.handle}-grip-${index}`}
-              points={`${point.x},${point.y-5*gripUnit} ${point.x+5*gripUnit},${point.y} ${point.x},${point.y+5*gripUnit} ${point.x-5*gripUnit},${point.y}`}
-              fill="white" vectorEffect="non-scaling-stroke"/>;
-            if (entity.spring && index === 3) return <g key={`${entity.handle}-grip-${index}`}>
-              <circle cx={point.x} cy={point.y} r={5*gripUnit} fill="white" vectorEffect="non-scaling-stroke"/>
-              <circle cx={point.x} cy={point.y} r={2*gripUnit} fill="currentColor" stroke="none"/></g>;
-            if(entity.gear) {
-              const s=3.5*gripUnit;
-              const label=cadGearGripLabel(entity.gear,index);
-              const companion=selectedGears.length===2?selectedGears.find(e=>e.handle!==entity.handle)?.handle:undefined;
-              const color="var(--drawing-grip, #c45a00)";
-              return <g key={`${entity.handle}-grip-${index}`} data-cad-gear-grip={index} data-cad-gear-handle={entity.handle} aria-label={`${cadGearName(entity,companion)} · ${label}`} color={color} stroke={color}>
-                <title>{label}</title>
-                {index===1 ? <rect x={point.x-s} y={point.y-s} width={s*2} height={s*2} fill="white" vectorEffect="non-scaling-stroke"/>
-                  : index===2 ? <path d={`M${point.x} ${point.y-s*1.3}L${point.x+s*1.3} ${point.y}L${point.x} ${point.y+s*1.3}L${point.x-s*1.3} ${point.y}Z`} fill="white" vectorEffect="non-scaling-stroke"/>
-                    : <circle cx={point.x} cy={point.y} r={s} fill="white" vectorEffect="non-scaling-stroke"/>}
-                {index===3&&<path d={`M${point.x-s*.5} ${point.y-s*.25}a${s*.6} ${s*.6} 0 1 1 ${s*.8} ${s*.7}m0 ${-s*.55}v${s*.55}h${s*.55}`} strokeWidth={1} vectorEffect="non-scaling-stroke"/>}
-              </g>;
-            }
-            return (
-              <circle
-                // biome-ignore lint/suspicious/noArrayIndexKey: Index is the CAD engine's stable grip identifier.
-                key={`${entity.handle}-grip-${index}`}
-                cx={point.x}
-                cy={point.y}
-                r={3 * gripUnit}
-                fill="white"
-                vectorEffect="non-scaling-stroke"
-              />
-            );
-          }),
         )}
-      </g>}
+        point={([x, y]) => cadToPage({ x, y }, project.cad!.mapping)}
+        pointKey={`page:${project.cad!.mapping.originX}:${project.cad!.mapping.originY}:${project.cad!.mapping.scale}`}
+      />
+      {showGrips && selected.size <= CAD_GRIP_OBJECT_LIMIT && (
+        <g
+          className="cad-control-points"
+          color="var(--drawing-grip, #c45a00)"
+          stroke="currentColor"
+        >
+          {selection.scene.entities
+            .filter(
+              (entity) =>
+                selected.has(entity.handle) &&
+                !entity.locked &&
+                entity.type.toLowerCase() !== "hatch" &&
+                !proxies.has(entity.handle) &&
+                !masks.has(entity.handle) &&
+                !wholeBody.has(entity.handle),
+            )
+            .flatMap((entity) =>
+              (entity.grips ?? []).map(([x, y], index) => {
+                const point = cadToPage({ x, y }, project.cad!.mapping);
+                if (entity.chain)
+                  return (
+                    <g
+                      // biome-ignore lint/suspicious/noArrayIndexKey: Index is the CAD engine's stable grip identifier.
+                      key={`${entity.handle}-grip-${index}`}
+                      data-cad-chain-grip={index}
+                      data-cad-chain-handle={entity.handle}
+                      aria-label={chainGripLabel(entity.chain, index)}
+                    >
+                      <title>{chainGripLabel(entity.chain, index)}</title>
+                      <rect
+                        x={point.x - 3.5 * gripUnit}
+                        y={point.y - 3.5 * gripUnit}
+                        width={7 * gripUnit}
+                        height={7 * gripUnit}
+                        fill="white"
+                        vectorEffect="non-scaling-stroke"
+                      />
+                    </g>
+                  );
+                if (entity.spring && index < 2)
+                  return (
+                    <rect
+                      // biome-ignore lint/suspicious/noArrayIndexKey: Index is the CAD engine's stable grip identifier.
+                      key={`${entity.handle}-grip-${index}`}
+                      x={point.x - 4 * gripUnit}
+                      y={point.y - 4 * gripUnit}
+                      width={8 * gripUnit}
+                      height={8 * gripUnit}
+                      fill="white"
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  );
+                if (entity.spring && index === 2)
+                  return (
+                    <polygon
+                      // biome-ignore lint/suspicious/noArrayIndexKey: Index is the CAD engine's stable grip identifier.
+                      key={`${entity.handle}-grip-${index}`}
+                      points={`${point.x},${point.y - 5 * gripUnit} ${point.x + 5 * gripUnit},${point.y} ${point.x},${point.y + 5 * gripUnit} ${point.x - 5 * gripUnit},${point.y}`}
+                      fill="white"
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  );
+                if (entity.spring && index === 3)
+                  return (
+                    // biome-ignore lint/suspicious/noArrayIndexKey: Index is the CAD engine's stable grip identifier.
+                    <g key={`${entity.handle}-grip-${index}`}>
+                      <circle
+                        cx={point.x}
+                        cy={point.y}
+                        r={5 * gripUnit}
+                        fill="white"
+                        vectorEffect="non-scaling-stroke"
+                      />
+                      <circle
+                        cx={point.x}
+                        cy={point.y}
+                        r={2 * gripUnit}
+                        fill="currentColor"
+                        stroke="none"
+                      />
+                    </g>
+                  );
+                if (entity.gear) {
+                  const s = 3.5 * gripUnit;
+                  const label = cadGearGripLabel(entity.gear, index);
+                  const companion =
+                    selectedGears.length === 2
+                      ? selectedGears.find((e) => e.handle !== entity.handle)?.handle
+                      : undefined;
+                  const color = "var(--drawing-grip, #c45a00)";
+                  return (
+                    <g
+                      // biome-ignore lint/suspicious/noArrayIndexKey: Index is the CAD engine's stable grip identifier.
+                      key={`${entity.handle}-grip-${index}`}
+                      data-cad-gear-grip={index}
+                      data-cad-gear-handle={entity.handle}
+                      aria-label={`${cadGearName(entity, companion)} · ${label}`}
+                      color={color}
+                      stroke={color}
+                    >
+                      <title>{label}</title>
+                      {index === 1 ? (
+                        <rect
+                          x={point.x - s}
+                          y={point.y - s}
+                          width={s * 2}
+                          height={s * 2}
+                          fill="white"
+                          vectorEffect="non-scaling-stroke"
+                        />
+                      ) : index === 2 ? (
+                        <path
+                          d={`M${point.x} ${point.y - s * 1.3}L${point.x + s * 1.3} ${point.y}L${point.x} ${point.y + s * 1.3}L${point.x - s * 1.3} ${point.y}Z`}
+                          fill="white"
+                          vectorEffect="non-scaling-stroke"
+                        />
+                      ) : (
+                        <circle
+                          cx={point.x}
+                          cy={point.y}
+                          r={s}
+                          fill="white"
+                          vectorEffect="non-scaling-stroke"
+                        />
+                      )}
+                      {index === 3 && (
+                        <path
+                          d={`M${point.x - s * 0.5} ${point.y - s * 0.25}a${s * 0.6} ${s * 0.6} 0 1 1 ${s * 0.8} ${s * 0.7}m0 ${-s * 0.55}v${s * 0.55}h${s * 0.55}`}
+                          strokeWidth={1}
+                          vectorEffect="non-scaling-stroke"
+                        />
+                      )}
+                    </g>
+                  );
+                }
+                return (
+                  <circle
+                    // biome-ignore lint/suspicious/noArrayIndexKey: Index is the CAD engine's stable grip identifier.
+                    key={`${entity.handle}-grip-${index}`}
+                    cx={point.x}
+                    cy={point.y}
+                    r={3 * gripUnit}
+                    fill="white"
+                    vectorEffect="non-scaling-stroke"
+                  />
+                );
+              }),
+            )}
+        </g>
+      )}
     </>
   );
   return (
@@ -3961,31 +5579,33 @@ export function CadSelectionOverlay({
       strokeWidth={2}
       fill="none"
     >
-      {project.cad.unified ? objects(unit) : baseFragments(project).map((fragment, index) => {
-        const prefix = `cad-selection-${project.projectId}-${index}`;
-        const clipped = fragment.clips.reduce(
-          (children, clip, clipIndex) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: The stateless clip stack is recreated per immutable scene revision.
-            <g key={`${prefix}-${clipIndex}`} clipPath={`url(#${prefix}-${clipIndex})`}>
-              {children}
-              <defs>
-                <clipPath id={`${prefix}-${clipIndex}`}>
-                  <polygon points={clip.map((point) => `${point.x},${point.y}`).join(" ")} />
-                </clipPath>
-              </defs>
-            </g>
-          ),
-          objects(unit / (fragment.scale ?? 1)),
-        );
-        return (
-          <g
-            key={fragment.id}
-            transform={`translate(${fragment.offset.x} ${fragment.offset.y}) rotate(${fragment.rotation ?? 0}) scale(${fragment.scale ?? 1})`}
-          >
-            {clipped}
-          </g>
-        );
-      })}
+      {project.cad.unified
+        ? objects(unit)
+        : baseFragments(project).map((fragment, index) => {
+            const prefix = `cad-selection-${project.projectId}-${index}`;
+            const clipped = fragment.clips.reduce(
+              (children, clip, clipIndex) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: The stateless clip stack is recreated per immutable scene revision.
+                <g key={`${prefix}-${clipIndex}`} clipPath={`url(#${prefix}-${clipIndex})`}>
+                  {children}
+                  <defs>
+                    <clipPath id={`${prefix}-${clipIndex}`}>
+                      <polygon points={clip.map((point) => `${point.x},${point.y}`).join(" ")} />
+                    </clipPath>
+                  </defs>
+                </g>
+              ),
+              objects(unit / (fragment.scale ?? 1)),
+            );
+            return (
+              <g
+                key={fragment.id}
+                transform={`translate(${fragment.offset.x} ${fragment.offset.y}) rotate(${fragment.rotation ?? 0}) scale(${fragment.scale ?? 1})`}
+              >
+                {clipped}
+              </g>
+            );
+          })}
     </g>
   );
 }

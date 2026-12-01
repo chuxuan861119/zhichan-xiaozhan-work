@@ -29,6 +29,7 @@ import { magicWandSelection, type MagicWandOptions } from '../../../../src/rende
 import { ColorRangeSession } from './color-range-session';
 import type { ColorRangeOptions } from '../../../../src/shared/settings/design-color-range';
 import {DEFAULT_FILL,FillOptionsSchema,type FillOptions,BucketOptionsSchema,type BucketOptions} from '../../../../src/shared/settings/design-fill';
+import { selectionMask } from './selection-mask';
 import {resolveFillColor} from '../../../../src/renderer/src/design-patent/correction/klecks-fill';
 import{WhitespaceSession}from'./whitespace-session';
 import{ToneSession}from'./tone-session';
@@ -41,6 +42,9 @@ import {planWhitespace} from '../../../../src/renderer/src/design-patent/correct
 type Tool = ReturnType<KlecksPointerDriver['getTool']>;
 type Callbacks = { changed(): void; error(error: unknown): void };
 type PaintPoint = readonly [number, number, number];
+const identityTransform: KlecksTransformMatrix = {a:1,b:0,c:0,d:1,e:0,f:0};
+type MoveControlBox = { kind: 'transform'; bounds: KlecksTransformBounds; matrix: KlecksTransformMatrix };
+
 type PaintEndpoint = { imageId: string; point: PaintPoint; layerId: string; contentId: string };
 
 /** UI-independent assembly; the case owner must retain it across workflow-step changes. */
@@ -80,7 +84,17 @@ export class HostEditorRuntime {
     private adjustingBrush=false;
     private cursorPreferences={tip:'normal' as 'normal'|'full'|'precise',crosshair:false};
     private cropDraft: { id: string; rect: { left: number; top: number; width: number; height: number } } | null = null;
+    private cropPreviewFrame: number | null = null;
+    private cropPreviewKey = '';
+    private cropPreviewRelease: (() => void) | null = null;
+    private cropPreviewFailed = false;
     private transformDraft: { id: string; target:'pixels'|'selection'; layerId: string; identity: string; bounds: KlecksTransformBounds; matrix: KlecksTransformMatrix; past: KlecksTransformMatrix[]; future: KlecksTransformMatrix[]; release: () => void } | null = null;
+    private moveControlsCache: {
+        image: HostDocument;
+        composed: ReturnType<HostDocument['history']['getComposed']>;
+        editingMask: boolean;
+        box: MoveControlBox | null;
+    } | null = null;
     private deleteCroppedPixels = false;
     private closed = false;
     private loadingIntent = 0;
@@ -93,7 +107,7 @@ export class HostEditorRuntime {
     private pointerSelectionMode:KlecksSelectionOptions['mode']|null=null;
     private transformLinked=true;
     private activePointerTool:Tool|null=null;
-    private tool: Tool = 'hand';
+    private tool: Tool = 'move';
     private marquee: Tool = 'rectangle';
     private lasso: Tool = 'lasso';
     private stroke: TStrokeOptions = { tool: 'brush', size: 8, opacity: 1, color: { r: 0, g: 0, b: 0 }, backgroundColor: { r: 255, g: 255, b: 255 } };
@@ -144,16 +158,21 @@ export class HostEditorRuntime {
     applyWhitespace():void{this.requireWhitespace().apply();}
     cancelWhitespace():void{this.whitespace?.cancel();}
     private requireWhitespace():WhitespaceSession{this.assertOpen();if(!this.whitespace||this.inputLock)throw new KlecksOperationRejected('请先打开白边与留白设置。');return this.whitespace;}
-    beginFill():void{this.setTool('bucket');}
+    beginFill():void {
+        this.assertEditable();
+        this.requireDocument();
+        this.fillState = { dialog:true, busy:false, error:'' };
+        this.pending = true;
+        this.emit();
+    }
     private invalidBucketInputs=new Set<string>();
     setBucketInputValidity(field:string,valid:boolean):void{if(valid)this.invalidBucketInputs.delete(field);else this.invalidBucketInputs.add(field);}
     setBucketOptions(options:Partial<BucketOptions>):void{this.assertEditable();this.toolMemory.bucket=BucketOptionsSchema.parse({...this.toolMemory.bucket,...options});this.emit();}
     bucketAt(point:PaintPoint):void{
         try{
             this.assertEditable();const image=this.requireDocument(),[x,y]=point;
-            if(['opacity','color',...(!image.canvas.getSelection()?['tolerance']:[])].some(field=>this.invalidBucketInputs.has(field)))throw new KlecksOperationRejected('请先修正油漆桶工具栏中标红的参数或颜色。');
+            if(['opacity','color','tolerance'].some(field=>this.invalidBucketInputs.has(field)))throw new KlecksOperationRejected('请先修正油漆桶工具栏中标红的参数或颜色。');
             if(x<0||y<0||x>=image.canvas.getWidth()||y>=image.canvas.getHeight())throw new KlecksOperationRejected('请在图片范围内点击油漆桶。');
-            if(image.canvas.getSelection()&&!image.selectionContains(x,y))throw new KlecksOperationRejected('点击位置在选区外，请点击选区内部进行填充。');
             const layers=image.layerState().layers,selected=image.selectedLayerIds(),active=layers.find(layer=>layer.id===selected[0]);
             if(selected.length!==1||!active)throw new KlecksOperationRejected('请先选择一个图层，再使用油漆桶。');
             if(!active.visible||active.locks.all||active.locks.pixels)throw new KlecksOperationRejected('当前图层已隐藏或像素已锁定，请显示并解锁后再填充。');
@@ -168,17 +187,26 @@ export class HostEditorRuntime {
         this.assertOpen();if(this.fillAbort||this.inputLock)throw new KlecksOperationRejected('请等待当前填充完成或取消后再操作。');
         if(!this.fillState)this.assertEditable();
         if(!FillOptionsSchema.safeParse(options).success)throw new KlecksOperationRejected('填充参数无效。');
-        const image=this.requireDocument(),bucket={...this.toolMemory.bucket},release=this.reserveImageWork(point?12:6),controller=new AbortController(),dialog=false;
+        const image=this.requireDocument(),bucket={...this.toolMemory.bucket},release=this.reserveImageWork(point?12:6),controller=new AbortController();
+        const dialog = this.fillState?.dialog === true;
         this.fillState={dialog,busy:true,error:''};this.fillAbort=controller;this.pending=true;this.emit();
         const color=resolveFillColor(options,this.stroke.color,this.stroke.backgroundColor??{r:255,g:255,b:255});
         const sourceIdentity=image.contentIdentity(),sourceSelection=JSON.stringify(image.history.getComposed().selection),sourceId=this.workspace.activeId;
         void (async()=>{
             let coverage:import('../../../../src/shared/patent/design-selection-coverage').DesignSelectionCoverage|undefined;
-            if(point&&!image.canvas.getSelection()){
+            if(point){
                 await new Promise<void>(resolve=>setTimeout(resolve,0));if(controller.signal.aborted)throw new DOMException('已取消','AbortError');
                 const width=image.canvas.getWidth(),height=image.canvas.getHeight();
+                const selection = selectionMask(width, height, image.history.getComposed().selection);
+                let limit: Uint8ClampedArray | undefined;
+                if (selection) {
+                    try { limit = selection.getContext('2d')!.getImageData(0,0,width,height).data; }
+                    finally { selection.width = selection.height = 0; }
+                    if (!limit[(Math.floor(point[1])*width+Math.floor(point[0]))*4+3])
+                        throw new KlecksOperationRejected('点击位置在选区外，请点击选区内部进行填充。');
+                }
                 const pixels=image.readToolPixels(bucket.sampleAllLayers);
-                const value=await magicWandSelection(pixels,point[0],point[1],{...bucket,sampleSize:1},{signal:controller.signal});
+                const value=await magicWandSelection(pixels,point[0],point[1],{...bucket,sampleSize:1},{signal:controller.signal,limit});
                 if(controller.signal.aborted)throw new DOMException('已取消','AbortError');
                 if(this.closed||this.workspace.document!==image||this.workspace.activeId!==sourceId||image.contentIdentity()!==sourceIdentity||JSON.stringify(image.history.getComposed().selection)!==sourceSelection)throw new KlecksOperationRejected('图片或选区已改变，本次油漆桶填充未提交，请重试。');
                 if(!value.length)throw new KlecksOperationRejected('此处没有可填充区域，请调整容差后重试。');
@@ -193,7 +221,7 @@ export class HostEditorRuntime {
             else if(dialog)this.fillState={dialog:true,busy:false,error:error instanceof KlecksOperationRejected?error.message:'填充未完成，原图片与编辑内容已保留，请重试。'};
             else{this.fillState=null;this.callbacks.error(error);}
         }).finally(()=>{
-            release();if(this.closed)return;this.fillAbort=null;this.pending=!!this.fillState||this.inputPending||!!this.cropDraft||!!this.transformDraft||!!this.wandAbort||!!this.colorRange;if(controller.signal.aborted&&!this.pending)this.setTool('hand');this.display.redraw();this.emit();
+            release();if(this.closed)return;this.fillAbort=null;this.pending=!!this.fillState||this.inputPending||!!this.cropDraft||!!this.transformDraft||!!this.wandAbort||!!this.colorRange;if(controller.signal.aborted&&!this.pending&&!dialog)this.setTool('hand');this.display.redraw();this.emit();
         });
     }
     private rememberTool():void {
@@ -221,7 +249,7 @@ export class HostEditorRuntime {
 
     constructor(container: HTMLElement, platform: 'windows' | 'mac' | 'harmony', private readonly callbacks: Callbacks, resourcePolicy?: KlecksResourcePolicy) {
         this.resources = new KlecksResourceBudget(() => this.workspace.resourceUsage().minimumKnownPixelBytes, resourcePolicy);
-        this.display = new HostCanvasSurface(container, this.workspace);
+        this.display = new HostCanvasSurface(container, this.workspace, () => this.refreshCropExpansion());
         const canvas = this.display.canvas;
         this.cursor = bindKlecksToolCursor(canvas, () => ({ tool: this.colorRange&&!this.inputPending?(this.colorRangeSpace?'hand':'eyedropper'):this.activePointerTool??this.tool, size: this.stroke.size, viewport: this.workspace.viewport,
             drawingSelection: this.inputPending && ['rectangle', 'ellipse'].includes(this.tool),
@@ -359,11 +387,13 @@ export class HostEditorRuntime {
             transformHistoryWhilePending:!!this.transformDraft && !this.inputPending,
             activeTool: this.tool,
             maskTarget:!!this.workspace.document?.editingMask,
+            hasPixelSelection:!!this.workspace.document?.canvas.getSelection(),
             paintingTool: this.tool === 'brush' || this.tool === 'eraser'||this.tool==='clone'||this.tool==='blur' ? this.tool : null,
             strokeScope: `${this.workspace.activeId}:${this.workspace.activeId ? this.saves.token(this.workspace.activeId).generation : 0}:${this.tool}`,
         }), command => this.dispatch(command)));
         this.releases.push(bindKlecksToolExit(container,
-            () => !this.closed && !!this.workspace.document && !this.inputLock && !this.fillState,
+            () => !this.closed && !!this.workspace.document && !this.inputLock && !this.fillState &&
+                !(this.tool === 'crop' && (this.cropDraft || this.inputPending)),
             () => {
                 try {
                     // Reuse each input owner's rollback and capture-release path.
@@ -390,7 +420,7 @@ export class HostEditorRuntime {
         const rangeKey=(event:KeyboardEvent)=>{if(this.fillState&&event.key==='Escape'&&!event.isComposing){event.preventDefault();event.stopImmediatePropagation();this.cancelFill();return;}if(this.colorRange&&!event.isComposing&&['Enter','Escape'].includes(event.key)){event.preventDefault();event.stopImmediatePropagation();try{if(event.key==='Enter')this.applyColorRange();else{this.cancelColorRange();this.setTool('hand');}}catch(error){this.callbacks.error(error);}}};
         canvas.addEventListener('keydown',rangeKey,true);this.releases.push(()=>canvas.removeEventListener('keydown',rangeKey,true));
         this.releases.push(() => canvas.removeEventListener('keydown', cropKey, true));
-        this.releases.push(bindKlecksWheelInput(canvas, { viewport: () => this.workspace.viewport,
+        this.releases.push(bindKlecksWheelInput(canvas, { platform, viewport: () => this.workspace.viewport,
             enabled: () => !this.closed && (!this.pending||this.polygonNavigable||!!this.colorRange) && !this.inputLock, zoomWithWheel: () => this.zoomWithWheel,
             changed: view => { this.workspace.setViewport(view); this.pointerInput?.refreshViewport();this.display.redraw(); this.emit(); },
             error: error => this.callbacks.error(error) }));
@@ -407,6 +437,7 @@ export class HostEditorRuntime {
         size: image ? { width: image.canvas.getWidth(), height: image.canvas.getHeight() } : null }; }
 
     layer(command: KlecksLayerCommand): void {
+        if (this.transformDraft && (command.operation === 'select' || command.operation === 'selectMany')) this.applyTransform();
         this.assertEditable(); const image = this.requireDocument();
         const release = ['new', 'duplicate', 'mergeDown', 'duplicateMany', 'mergeMany', 'stampMany'].includes(command.operation)||command.operation==='mask'&&['add','addHide','apply','invert','selection'].includes(command.maskOperation) ? this.reserveImageWork(6) : () => {};
         try {
@@ -587,7 +618,71 @@ export class HostEditorRuntime {
         finally { release(); }
         this.cancelCrop(); this.display.redraw();
     }
-    setDeleteCroppedPixels(value: boolean): void { this.assertOpen(); this.deleteCroppedPixels = value; }
+    setDeleteCroppedPixels(value: boolean): void {
+        this.assertOpen();
+        if (this.deleteCroppedPixels === value) return;
+        this.deleteCroppedPixels = value;
+        this.clearCropExpansion();
+        this.refreshCropExpansion();
+    }
+
+    private clearCropExpansion(): void {
+        if (this.cropPreviewFrame !== null) cancelAnimationFrame(this.cropPreviewFrame);
+        this.cropPreviewFrame = null;
+        this.cropPreviewKey = '';
+        this.cropPreviewFailed = false;
+        this.cropPreviewRelease?.();
+        this.cropPreviewRelease = null;
+        this.display.previewCropExpansion(null, false);
+    }
+
+    private refreshCropExpansion(): void {
+        const draft = this.cropDraft, image = this.workspace.document, view = this.workspace.viewport;
+        if (!draft || !image || !view || draft.id !== this.workspace.activeId) {
+            if (this.cropPreviewKey) this.clearCropExpansion();
+            return;
+        }
+        const {rect} = draft, documentWidth = image.canvas.getWidth(), documentHeight = image.canvas.getHeight();
+        const surface = this.canvas.getBoundingClientRect();
+        const first = screenToImage(view, {x: 0, y: 0}), last = screenToImage(view, {x: surface.width, y: surface.height});
+        const left = Math.max(rect.left, Math.floor(first.x)), top = Math.max(rect.top, Math.floor(first.y));
+        const right = Math.min(rect.left + rect.width, Math.ceil(last.x)), bottom = Math.min(rect.top + rect.height, Math.ceil(last.y));
+        if (right <= left || bottom <= top || (left >= 0 && top >= 0 && right <= documentWidth && bottom <= documentHeight)) {
+            if (this.cropPreviewKey) this.clearCropExpansion();
+            return;
+        }
+        const color = this.stroke.backgroundColor ?? {r: 255, g: 255, b: 255};
+        const key = JSON.stringify([draft.id, left, top, right, bottom, color, this.deleteCroppedPixels]);
+        if (key === this.cropPreviewKey) return;
+        this.cropPreviewKey = key;
+        if (this.cropPreviewFrame !== null) cancelAnimationFrame(this.cropPreviewFrame);
+        // Pointer moves can arrive more often than painting. Render only the latest visible crop region.
+        this.cropPreviewFrame = requestAnimationFrame(() => {
+            this.cropPreviewFrame = null;
+            const bounds = {left, top, width: right - left, height: bottom - top};
+            let releaseWork: (() => void) | undefined, releasePreview: (() => void) | undefined;
+            // Replace the old preview even if the new region cannot fit in the budget.
+            this.display.previewCropExpansion(null, false);
+            this.cropPreviewRelease?.();
+            this.cropPreviewRelease = null;
+            try {
+                releaseWork = this.reserveImageWork(3, bounds.width, bounds.height);
+                releasePreview = this.resources.reserve(bounds.width * bounds.height * 4);
+                const canvas = image.previewCropExpansion(bounds, this.deleteCroppedPixels, color);
+                this.display.previewCropExpansion({canvas, bounds}, false);
+                this.cropPreviewRelease = releasePreview;
+                releasePreview = undefined;
+                this.cropPreviewFailed = false;
+            } catch (error) {
+                if (!this.cropPreviewFailed) this.callbacks.error(error);
+                this.cropPreviewFailed = true;
+            } finally {
+                releaseWork?.();
+                releasePreview?.();
+                this.display.redraw();
+            }
+        });
+    }
     async exportImageRevision(id: string) {
         this.assertOpen();
         if (id === this.workspace.activeId) return this.exportActiveRevision();
@@ -621,6 +716,7 @@ export class HostEditorRuntime {
         return { ...revision, imageId, saveToken, pixelDirty, unapplied: this.applied.get(imageId)?.contentId !== saveToken.contentId };
     }
     beginColorRange():void{
+        if (this.transformDraft) this.applyTransform();
         this.assertEditable();const image=this.requireDocument(),release=this.resources.reserve(image.canvas.getWidth()*image.canvas.getHeight()*40+image.resourceUsage().selectionMaskWorkBytes+8000000);
         try{this.colorRange=new ColorRangeSession(image,this.toolMemory.colorRange,{
             read:all=>{const layers=image.layerState().layers,ids=image.selectedLayerIds();if(!all&&(ids.length!==1||!layers.find(l=>l.id===ids[0])?.visible))throw new KlecksOperationRejected('请选择一个可见图层，或使用所有可见图层取样。');
@@ -672,7 +768,8 @@ export class HostEditorRuntime {
         }
     }
     setTool(tool: Tool): void {
-        this.assertEditable(); this.rememberTool(); this.tool = tool; this.restoreTool();
+        if (this.transformDraft) this.applyTransform();
+        this.assertEditable(); this.boxCursor = null; this.rememberTool(); this.tool = tool; this.restoreTool();
         if (tool === 'rectangle' || tool === 'ellipse') this.marquee = tool;
         if (tool === 'lasso' || tool === 'polygon') this.lasso = tool;
         this.emit();
@@ -719,6 +816,11 @@ export class HostEditorRuntime {
         this.display.setPixelGrid(options.pixelGrid); this.display.setSelectionEdges(options.selectionEdges); this.emit();
     }
     setSampleSource(source: 'current' | 'merged'): void { this.assertEditable(); if (!['current', 'merged'].includes(source)) throw new Error('Invalid sample source'); this.sampleSource = source;this.emit(); }
+    setShowTransformControls(enabled: boolean): void {
+        this.assertEditable();
+        this.toolMemory.showTransformControls = enabled;
+        this.emit();
+    }
     setAutoSelect(enabled:boolean):void{this.assertEditable();if(typeof enabled!=='boolean')throw new Error('Invalid automatic layer selection');this.autoSelect=enabled;this.emit();}
     focusCanvas():void{if(!this.closed&&!this.inputLock)this.display.canvas.focus({preventScroll:true});}
     forwardToolKey(key: string, shiftKey: boolean): void {
@@ -785,7 +887,7 @@ export class HostEditorRuntime {
                     if(next){const ids=command.action.startsWith('extend')?layers.filter(layer=>image.selectedLayerIds().includes(layer.id)||layer.id===next.id).map(layer=>layer.id):[next.id];image.setSelectedLayers(ids,next.id);}
                     return true;
                 }
-                if(command.action==='deleteLayers'){const image=this.requireDocument();if(image.canvas.getSelection()&&image.selectedLayerIds().length===1)this.mutateImage(()=>image.clearPixels(this.stroke.backgroundColor));else image.deleteLayers(image.selectedLayerIds());return true;}
+                if(command.action==='deleteLayers'){const image=this.requireDocument();image.deleteLayers(image.selectedLayerIds());return true;}
                 if(['layerForward','layerBackward','layerToFront','layerToBack'].includes(command.action)){
                     const image=this.requireDocument(),ids=image.selectedLayerIds(),layers=image.layerState().layers,min=Math.min(...ids.map(id=>layers.findIndex(layer=>layer.id===id))),max=Math.max(...ids.map(id=>layers.findIndex(layer=>layer.id===id)));
                     const floor=layers[0].background?1:0;
@@ -844,14 +946,19 @@ export class HostEditorRuntime {
     }
 
     beginTransform(target:'pixels'|'selection'='pixels'): void {
+        this.startTransform(target);
+    }
+
+    private startTransform(target: 'pixels' | 'selection', initialBounds?: KlecksTransformBounds): void {
         this.assertEditable();
         if(!['pixels','selection'].includes(target)||target==='selection'&&!this.requireDocument().canvas.getSelection())throw new Error('No selection to transform');
         const image = this.requireDocument(), release = this.reserveImageWork(8);
-        const matrix = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
+        const matrix = {...identityTransform};
         try {
+            const bounds = initialBounds ?? image.transformBounds();
             if(target==='pixels')this.withTransformBudget(admit => this.display.previewComposite(image.previewPixelTransform(matrix, admit),false));
             this.transformDraft = { id: this.workspace.activeId!, layerId: image.layerState().activeLayerId,
-                target,identity: image.contentIdentity(), bounds: image.transformBounds(), matrix, past:[], future:[], release };
+                target,identity: image.contentIdentity(), bounds, matrix, past:[], future:[], release };
             this.display.previewControlBox(this.activeControlBox());
             this.pending = true; this.emit();
         } catch (error) { release(); throw error; }
@@ -884,8 +991,10 @@ export class HostEditorRuntime {
 
     applyTransform(): void {
         const draft = this.requireTransform();
-        if(draft.target==='pixels')this.withTransformBudget(admit => this.requireDocument().transformPixels(draft.matrix, admit));
-        else this.requireDocument().transformSelection(draft.matrix);
+        if ((['a','b','c','d','e','f'] as const).some(key => draft.matrix[key] !== identityTransform[key])) {
+            if(draft.target==='pixels')this.withTransformBudget(admit => this.requireDocument().transformPixels(draft.matrix, admit));
+            else this.requireDocument().transformSelection(draft.matrix);
+        }
         this.cancelTransform();
     }
 
@@ -905,31 +1014,106 @@ export class HostEditorRuntime {
         return null;
     }
 
+    private idleControlBox() {
+        if (this.tool !== 'crop') return this.moveControlBox();
+        const image = this.workspace.document;
+        if (!image || this.pending || this.inputLock) return null;
+        return {
+            kind: 'crop' as const, matrix: identityTransform,
+            bounds: {left: 0, top: 0, width: image.canvas.getWidth(), height: image.canvas.getHeight()},
+        };
+    }
+
+    private moveControlBox(): MoveControlBox | null {
+        const image = this.workspace.document;
+        if (this.moveControlsCache?.image !== image) this.moveControlsCache = null;
+        if (!image) return null;
+        if (this.tool !== 'move' || !this.toolMemory.showTransformControls || this.pending || this.inputLock) return null;
+        // Layer focus and edits replace the composed state. Hovering or zooming reuses its bounds.
+        const composed = image.history.getComposed(), editingMask = image.editingMask, cached = this.moveControlsCache;
+        if (cached?.image === image && cached.composed === composed && cached.editingMask === editingMask) return cached.box;
+        const entry = {image, composed, editingMask, box:null as MoveControlBox | null};
+        this.moveControlsCache = entry;
+        const {layers, selectedLayerIds} = image.layerState();
+        if (!selectedLayerIds.length || layers.some(layer => selectedLayerIds.includes(layer.id) &&
+            (!layer.visible || layer.locks.all || layer.locks.position || (layer.locks.pixels && !layer.mask?.active)))) return null;
+        try {
+            entry.box = {kind:'transform', bounds:image.transformBounds(), matrix:identityTransform};
+        } catch (error) {
+            if (!(error instanceof KlecksOperationRejected)) this.callbacks.error(error);
+        }
+        return entry.box;
+    }
+
     private bindBoxInput(): () => void {
         const controller=new AbortController(),options={signal:controller.signal,capture:true},canvas=this.canvas;
-        let drag: { id:number; handle:BoxHandle; box:NonNullable<ReturnType<HostEditorRuntime['activeControlBox']>>; start:{x:number;y:number} } | null=null;
+        let drag: { id:number; handle:BoxHandle; box:NonNullable<ReturnType<HostEditorRuntime['activeControlBox']>>; startedFromIdle:boolean; moved:boolean; start:{x:number;y:number} } | null=null;
         const point=(event:PointerEvent)=> { const box=canvas.getBoundingClientRect();return screenToImage(this.workspace.viewport!,{x:event.clientX-box.left,y:event.clientY-box.top}); };
         const setCursor=(handle:BoxHandle|null)=>{this.boxCursor=handle==='move'?klecksToolShape('move'):handle==='rotate'?klecksToolShape('rotate'):handle?`${handle}-resize`:this.transformDraft?'default':null;this.cursor.refresh();};
         const finish=()=>{ const previous=drag;drag=null;if(previous&&canvas.hasPointerCapture(previous.id))canvas.releasePointerCapture(previous.id);this.inputPending=false;this.pending=!!this.transformDraft||!!this.cropDraft;this.emit(); };
         const update=(event:PointerEvent)=>{
-            if(!drag)return;
+            if (!drag) return;
+            const end = point(event);
+            if (!drag.moved && end.x === drag.start.x && end.y === drag.start.y) return;
+            drag.moved = true;
             try {
-                const matrix=dragTransformHandle(drag.box.bounds,drag.box.matrix,drag.handle,drag.start,point(event),{shift:event.shiftKey,alt:event.altKey,linked:drag.box.kind==='transform'&&this.transformLinked});
+                const matrix=dragTransformHandle(drag.box.bounds,drag.box.matrix,drag.handle,drag.start,end,{shift:event.shiftKey,alt:event.altKey,linked:drag.box.kind==='transform'&&this.transformLinked});
                 if(drag.box.kind==='transform')this.previewTransformFromHandle(matrix);
                 else this.previewCrop(klecksTransformPixelBounds(drag.box.bounds,matrix));
             }catch(error){this.callbacks.error(error);}
         };
         canvas.addEventListener('pointerdown',event=>{
-            const box=this.activeControlBox(),view=this.workspace.viewport;if(!box||!view||this.inputLock||event.button!==0)return;
-            const start=point(event),handle=hitTransformHandle(box.bounds,box.matrix,start,7*view.pixelRatio/view.zoom);
-            if(!handle||(box.kind==='crop'&&handle==='rotate'))return;
-            drag={id:event.pointerId,handle,box:structuredClone(box),start};canvas.focus({preventScroll:true});canvas.setPointerCapture(event.pointerId);this.inputPending=true;this.pending=true;
-            setCursor(handle);
-            event.preventDefault();event.stopImmediatePropagation();this.emit();
+            if (this.inputLock || this.inputPending || event.button !== 0 || this.pointerInput?.isTemporaryNavigationHeld()) return;
+            const active = this.activeControlBox(), box = active ?? this.idleControlBox(), view = this.workspace.viewport;
+            if (!box || !view) return;
+            const start = point(event), handle = hitTransformHandle(box.bounds,box.matrix,start,7*view.pixelRatio/view.zoom);
+            if (box.kind === 'crop' && (!handle || handle === 'rotate')) return;
+            if (!active && (!handle || handle === 'move')) return;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            try {
+                if (!handle) {
+                    if (this.transformDraft) this.applyTransform();
+                    return;
+                }
+                if (!active && box.kind === 'transform') this.startTransform('pixels', box.bounds);
+                drag = {id:event.pointerId, handle, box:structuredClone(box), start, startedFromIdle:!active, moved:false};
+                canvas.focus({preventScroll:true});
+                canvas.setPointerCapture(event.pointerId);
+                this.inputPending = this.pending = true;
+                setCursor(handle);
+                this.emit();
+            } catch (error) { this.callbacks.error(error); }
         },options);
-        canvas.addEventListener('pointermove',event=>{if(!drag){const box=this.activeControlBox(),view=this.workspace.viewport;setCursor(box&&view?hitTransformHandle(box.bounds,box.matrix,point(event),7*view.pixelRatio/view.zoom):null);return;}if(drag.id!==event.pointerId)return;event.preventDefault();event.stopImmediatePropagation();update(event);},options);
-        canvas.addEventListener('pointerup',event=>{if(!drag||drag.id!==event.pointerId)return;event.preventDefault();event.stopImmediatePropagation();const initial=drag.box;update(event);if(initial.kind==='transform'&&this.transformDraft)this.recordTransformStep(initial.matrix,this.transformDraft.matrix);finish();},options);
-        const cancel=()=>{if(!drag)return;const initial=drag.box;finish();if(initial.kind==='transform')this.previewTransform(initial.matrix,false);else this.previewCrop(initial.bounds);};
+        canvas.addEventListener('pointermove',event=>{if(!drag){
+            const active=this.activeControlBox(),box=active??this.idleControlBox(),view=this.workspace.viewport;
+            const handle=box&&view&&!this.pointerInput?.isTemporaryNavigationHeld()?hitTransformHandle(box.bounds,box.matrix,point(event),7*view.pixelRatio/view.zoom):null;
+            setCursor((!active&&handle==='move') || (box?.kind==='crop'&&handle==='rotate') ? null : handle);return;
+        }if(drag.id!==event.pointerId)return;event.preventDefault();event.stopImmediatePropagation();update(event);},options);
+        canvas.addEventListener('pointerup', event => {
+            if (!drag || drag.id !== event.pointerId) return;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            update(event);
+            const {box, handle, moved, startedFromIdle} = drag;
+            if (box.kind === 'transform' && this.transformDraft) this.recordTransformStep(box.matrix, this.transformDraft.matrix);
+            finish();
+            if (box.kind === 'transform' && startedFromIdle && !this.transformDraft?.past.length) this.cancelTransform();
+            else if (box.kind === 'transform' && handle === 'rotate' && !moved) {
+                try { this.applyTransform(); } catch (error) { this.callbacks.error(error); }
+            }
+        }, options);
+        const cancel=()=>{
+            if(!drag)return;
+            const {box, startedFromIdle} = drag;
+            finish();
+            if(box.kind==='transform') {
+                if(startedFromIdle)this.cancelTransform();
+                else this.previewTransform(box.matrix,false);
+            }
+            else if(startedFromIdle)this.cancelCrop();
+            else this.previewCrop(box.bounds);
+        };
         canvas.addEventListener('dblclick',event=>{const box=this.activeControlBox(),view=this.workspace.viewport;if(box?.kind!=='transform'||!view||this.inputPending||this.inputLock)return;if(hitTransformHandle(box.bounds,box.matrix,point(event),7*view.pixelRatio/view.zoom)!=='move')return;event.preventDefault();event.stopImmediatePropagation();try{this.applyTransform();}catch(error){this.callbacks.error(error);}},options);
         canvas.addEventListener('pointercancel',event=>{if(drag?.id===event.pointerId){event.stopImmediatePropagation();cancel();}},options);
         canvas.addEventListener('lostpointercapture',event=>{if(drag?.id===event.pointerId)cancel();},options);
@@ -962,12 +1146,12 @@ export class HostEditorRuntime {
         try{this.workspace.copy(cut,merged,this.stroke.backgroundColor);this.display.redraw();this.emit();const image=await this.workspace.exportClipboardPng();return image?{...image,bytes:Uint8Array.from(image.bytes)}:null;}
         finally{release();}
     }
-    async pasteForSystem(image:ClipboardImage|null,inPlace:boolean,revision:number,signal:AbortSignal):Promise<boolean>{
+    async pasteForSystem(image:ClipboardImage|null,inPlace:boolean,revision:number,signal:AbortSignal,layerName?:string):Promise<boolean>{
         this.assertEditable();if(signal.aborted||revision!==this.state.checkpointRevision)return false;
         const release=this.reserveImageWork(8,image?.width,image?.height);
         try{
             if(!image){this.workspace.paste(inPlace);this.display.redraw();this.emit();return true;}
-            const accepted=await this.workspace.pasteExternalPng(image,this.workspace.captureTarget(),()=>!this.closed&&!signal.aborted&&!this.pending&&!this.inputLock&&this.state.checkpointRevision===revision);
+            const accepted=await this.workspace.pasteExternalPng(image,this.workspace.captureTarget(),()=>!this.closed&&!signal.aborted&&!this.pending&&!this.inputLock&&this.state.checkpointRevision===revision,layerName);
             if(accepted){this.display.redraw();this.emit();}return accepted;
         }finally{release();}
     }
@@ -980,7 +1164,9 @@ export class HostEditorRuntime {
         this.wandAbort?.abort();this.wandAbort=null;
         if (this.closed) return;
         this.closed = true;
+        this.clearCropExpansion();
         this.transformDraft?.release(); this.transformDraft = null;
+        this.moveControlsCache = null;
         this.releaseGesture();
         for (const release of this.releases.reverse()) release();
         this.display.destroy(); this.workspace.destroy();
@@ -1015,7 +1201,7 @@ export class HostEditorRuntime {
                 items.push({label:'大小 px',number:{value:this.stroke.size,min:1,max:5000,change:value=>run(()=>{this.stroke={...this.stroke,size:value};this.emit();})()}},{label:'硬度 %',number:{value:(this.stroke.hardness??1)*100,min:0,max:100,change:value=>run(()=>{this.stroke={...this.stroke,hardness:value/100};this.emit();})()}});
             } else if(['rectangle','ellipse','lasso','polygon','magicWand'].includes(currentTool)){
                 const selected=!!image.canvas.getSelection()?.length;
-                items.push(command('取消选区','deselect',!selected),command('反选','invertSelection',!selected),command('油漆桶','fillDialog'),command('复制','copy',!selected),command('合并复制','copyMerged',!selected),command('剪切','cut',!selected),command('粘贴','paste'),command('通过拷贝的图层','layerViaCopy',!selected),command('自由变换','transform',!selected),{label:'变换选区',disabled:!selected,run:run(()=>this.beginTransform('selection'))});
+                items.push(command('取消选区','deselect',!selected),command('反选','invertSelection',!selected),command('填充…','fillDialog'),command('复制','copy',!selected),command('合并复制','copyMerged',!selected),command('剪切','cut',!selected),command('粘贴','paste'),command('通过拷贝的图层','layerViaCopy',!selected),command('自由变换','transform',!selected),{label:'变换选区',disabled:!selected,run:run(()=>this.beginTransform('selection'))});
             } else if(currentTool==='move'){
                 const rect=this.canvas.getBoundingClientRect(),view=this.workspace.viewport;
                 if(view){const point=screenToImage(view,{x:event.clientX-rect.left,y:event.clientY-rect.top}),x=Math.floor(point.x),y=Math.floor(point.y);
@@ -1082,5 +1268,16 @@ export class HostEditorRuntime {
         if(mask!==this.paletteMask){const current={foreground:{...this.stroke.color},background:{...(this.stroke.backgroundColor??{r:255,g:255,b:255})}};if(this.paletteMask)this.maskPalette=current;else this.imagePalette=current;const next=mask?this.maskPalette:this.imagePalette;this.stroke={...this.stroke,color:{...next.foreground},backgroundColor:{...next.background}};this.paletteMask=mask;}
         if(mask){const gray=(color:TStrokeOptions['color'])=>{const n=Math.round(.299*color.r+.587*color.g+.114*color.b);return{r:n,g:n,b:n};};this.stroke={...this.stroke,color:gray(this.stroke.color),backgroundColor:gray(this.stroke.backgroundColor??{r:0,g:0,b:0})};}
     }
-    private emit(): void { if (!this.closed) { this.syncMaskPalette();this.cursor.refresh(); this.updateContent(); this.callbacks.changed(); for (const listener of this.listeners) listener(); } }
+    private emit(): void {
+        if (this.closed) return;
+        this.syncMaskPalette();
+        const controls = this.idleControlBox();
+        if (!controls && !this.activeControlBox()) this.boxCursor = null;
+        this.display.showIdleControls(controls);
+        this.refreshCropExpansion();
+        this.cursor.refresh();
+        this.updateContent();
+        this.callbacks.changed();
+        for (const listener of this.listeners) listener();
+    }
 }

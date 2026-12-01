@@ -17,18 +17,64 @@ const run = (k: CadcraftSession, c: string, p: object) =>
   JSON.parse(k.execute(c, JSON.stringify(p)));
 const scene = (k: CadcraftSession): CadScene => JSON.parse(k.scene());
 const spec = { kind: "external", teeth: 20, hole: true, at: [50, 50], size: 20, rotation: 0 };
-test("invalid offset is a rejected gesture, not a save failure, and can immediately be corrected",()=>{
-  const kernel=new CadcraftSession();
-  try{
-    const handle=run(kernel,"circle",{center:[0,0],radius:10}).handle as string;
-    const before=kernel.export_dxf();
-    expect(editCadTransaction(kernel,"offset",{handle,distance:20,side:[0,0]}).rejected).toBeTruthy();
+test("paste as block is a compact native insert, survives export and is one undo step", () => {
+  const source = new CadcraftSession();
+  const target = new CadcraftSession();
+  try {
+    const handles = [
+      run(source, "line", {
+        points: [
+          [0, 0],
+          [10, 0],
+        ],
+      }).handles[0],
+      run(source, "circle", { center: [5, 5], radius: 2 }).handle,
+    ];
+    const pasted = editCadTransaction(
+      target,
+      "bridge.paste",
+      { handles, delta: [20, 30], asBlock: true },
+      undefined,
+      source.export_dxf(),
+    );
+    expect(pasted.rejected).toBeUndefined();
+    expect(pasted.scene?.partial).toBe(true);
+    expect(pasted.scene?.entities).toHaveLength(1);
+    expect(pasted.scene?.entities[0]?.type).toBe("Block Reference");
+    expect(pasted.result?.handles).toHaveLength(1);
+    const snapshot = target.export_dxf();
+    run(target, "undo", {});
+    expect(scene(target).entities).toHaveLength(0);
+    run(target, "redo", {});
+    expect(scene(target).entities).toHaveLength(1);
+    source.load_dxf(snapshot);
+    expect(scene(source).entities).toHaveLength(1);
+    expect(scene(source).primitives.length).toBeGreaterThan(1);
+    const exploded = run(source, "explode", { handles: pasted.result!.handles });
+    expect(exploded.handles).toHaveLength(2);
+  } finally {
+    source.free();
+    target.free();
+  }
+});
+test("invalid offset is a rejected gesture, not a save failure, and can immediately be corrected", () => {
+  const kernel = new CadcraftSession();
+  try {
+    const handle = run(kernel, "circle", { center: [0, 0], radius: 10 }).handle as string;
+    const before = kernel.export_dxf();
+    expect(
+      editCadTransaction(kernel, "offset", { handle, distance: 20, side: [0, 0] }).rejected,
+    ).toBeTruthy();
     expect(kernel.export_dxf()).toEqual(before);
-    expect(editCadTransaction(kernel,"offset",{handle,distance:2,side:[20,0]}).rejected).toBeUndefined();
+    expect(
+      editCadTransaction(kernel, "offset", { handle, distance: 2, side: [20, 0] }).rejected,
+    ).toBeUndefined();
     expect(scene(kernel).entities).toHaveLength(2);
-    run(kernel,"undo",{});
+    run(kernel, "undo", {});
     expect(scene(kernel).entities).toHaveLength(1);
-  }finally{kernel.free();}
+  } finally {
+    kernel.free();
+  }
 });
 function fixture() {
   const kernel = new CadcraftSession();
