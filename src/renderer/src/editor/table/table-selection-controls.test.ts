@@ -28,6 +28,25 @@ test("metadata-only transactions preserve table handle DOM during pointer select
   editor.destroy();
 });
 
+test("typing before a table reuses its handles and still selects the shifted cells", async () => {
+  const editor = new Editor({
+    extensions: createPatentExtensions(),
+    content: "<p>正文</p><table><tr><td>甲</td><td>乙</td></tr></table>",
+  });
+  try {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const handle = editor.view.dom.querySelector<HTMLElement>("[data-table-selection-table]");
+    if (!handle) throw new Error("missing table handle");
+    editor.view.dispatch(editor.state.tr.insertText("原格式不变", 1));
+    expect(editor.view.dom.querySelector("[data-table-selection-table]")).toBe(handle);
+    handle.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+    expect(inspectTableSelection(editor)).toMatchObject({ kind: "table", selectedCellCount: 2 });
+    expect(editor.state.doc.textContent).toBe("原格式不变正文甲乙");
+  } finally {
+    editor.destroy();
+  }
+});
+
 test("marks pointer selection drags so resize hover guides stay quiet", () => {
   const editor = new Editor({
     extensions: createPatentExtensions(),

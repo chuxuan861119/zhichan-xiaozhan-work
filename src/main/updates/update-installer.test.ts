@@ -1,12 +1,12 @@
 // @vitest-environment node
 import { createHash } from "node:crypto";
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
 import type { UpdateRelease, UpdateState } from "../../shared/updates/model.js";
 import { UpdateInstaller } from "./update-installer.js";
-import { SoftwareUpdateService, type UpdateInstallRequest } from "./update-service.js";
+import { SoftwareUpdateService } from "./update-service.js";
 
 it("resumes an interrupted installer and restores the verified file after restart", async () => {
   const root = await mkdtemp(join(tmpdir(), "update-installer-"));
@@ -25,6 +25,7 @@ it("resumes an interrupted installer and restores the verified file after restar
     if (String(url).endsWith(".sha256")) {
       return new Response(`${digest}  zhichan-work-2.3.0-windows-x64.exe\n`);
     }
+    expect(new URL(String(url)).searchParams.get("download_source")).toBe("update");
     if (first) {
       first = false;
       return new Response(bytes.subarray(0, 3), {
@@ -37,15 +38,28 @@ it("resumes an interrupted installer and restores the verified file after restar
       headers: { "content-range": `bytes 3-${bytes.length - 1}/${bytes.length}` },
     });
   });
-  const installer = new UpdateInstaller(root, fetcher);
+  const downloads = join(root, "Downloads");
+  await mkdir(downloads);
+  const filename = "zhichan-xiaozhan-work-2.3.0-Windows-x64.exe";
+  await writeFile(join(downloads, filename), "existing file");
+  const installer = new UpdateInstaller(root, () => downloads, fetcher);
   await expect(
     installer.download(release, new AbortController().signal, () => {}),
   ).rejects.toThrow();
   expect(await installer.partialBytes(release)).toBe(3);
   await installer.download(release, new AbortController().signal, () => {});
-  const restarted = new UpdateInstaller(root, fetcher);
+  let destination = join(downloads, filename);
+  const restarted = new UpdateInstaller(root, () => destination, fetcher);
   expect(await restarted.restore()).toEqual(release);
-  expect(await readFile(await restarted.verifiedPath(release))).toEqual(bytes);
+  await expect(restarted.verifiedPath(release)).rejects.toThrow("Downloads");
+  expect(await restarted.restore()).toEqual(release);
+  destination = downloads;
+  const downloaded = join(downloads, "zhichan-xiaozhan-work-2.3.0-Windows-x64 (1).exe");
+  expect(await restarted.verifiedPath(release)).toBe(downloaded);
+  expect(await readFile(downloaded)).toEqual(bytes);
+  expect(await readFile(join(downloads, filename), "utf8")).toBe("existing file");
+  await expect(readFile(join(root, "work-2.3.0.exe"))).rejects.toMatchObject({ code: "ENOENT" });
+  expect(await new UpdateInstaller(root, () => downloads, fetcher).restore()).toEqual(release);
   const newer = {
     ...release,
     version: "2.4.0",
@@ -57,7 +71,7 @@ it("resumes an interrupted installer and restores the verified file after restar
   await expect(restarted.restore()).resolves.toBeNull();
 });
 
-it("requests installation once per verified download, restores after cancellation, and prefers newer versions", async () => {
+it("reveals only verified installers, restores downloaded packages, and prefers newer versions", async () => {
   const root = await mkdtemp(join(tmpdir(), "update-selection-"));
   const bytes = Buffer.from("MZisolated");
   const digest = createHash("sha256").update(bytes).digest("hex");
@@ -71,8 +85,9 @@ it("requests installation once per verified download, restores after cancellatio
     const address = String(input);
     if (address.endsWith(".sha256"))
       return new Response(`${digest}  ${address.split("/").at(-1)?.slice(0, -7)}\n`);
-    if (address.endsWith(".exe"))
+    if (new URL(address).pathname.endsWith(".exe")) {
       return new Response(invalidInstaller ? Buffer.from("MZchanged") : bytes);
+    }
     return Response.json({
       schemaVersion: 1,
       channel: "stable",
@@ -88,41 +103,41 @@ it("requests installation once per verified download, restores after cancellatio
       ],
     });
   });
-  const requestInstall = vi.fn<(request: UpdateInstallRequest) => void>();
-  let cancelWhenPreparing: (() => void) | undefined;
+  const revealInstaller = vi.fn(async (_path: string) => {});
+  let cancelWhenVerifying: (() => void) | undefined;
   const options = {
     currentVersion: "2.2.0",
     platform: "win32",
     arch: "x64",
     statePath: join(root, "history.json"),
     installerDirectory: join(root, "installers"),
+    downloadsDirectory: () => join(root, "Downloads"),
     config: { feedUrl: "https://zcxzz.cn/stable.json", downloadOrigins: ["https://zcxzz.cn"] },
     automaticAllowed: true,
     readEnabled: async () => true,
     openExternal: async () => {},
     fetcher,
-    requestInstall,
+    revealInstaller,
     onChanged: (state: UpdateState) => {
-      if (state.installer?.phase === "preparing") cancelWhenPreparing?.();
+      if (state.installer?.phase === "verifying") cancelWhenVerifying?.();
     },
   };
   const first = new SoftwareUpdateService(options);
   await first.check("automatic");
   await Promise.all([first.download(latest), first.download(latest)]);
-  expect(requestInstall).toHaveBeenCalledTimes(1);
-  expect((await first.check("automatic")).installer?.phase).toBe("preparing");
-  const request = requestInstall.mock.calls[0]?.[0];
-  expect(request).toBeDefined();
-  await expect(request?.verify()).resolves.toContain("work-2.3.0.exe");
-  request?.cancel();
-  expect(first.state().installer?.phase).toBe("ready");
+  expect(revealInstaller).toHaveBeenCalledExactlyOnceWith(
+    join(root, "Downloads", "zhichan-xiaozhan-work-2.3.0-Windows-x64.exe"),
+  );
+  expect((await first.check("automatic")).installer?.phase).toBe("ready");
   await first.dismiss(latest, "later");
   await first.close();
 
   offline = true;
   const second = new SoftwareUpdateService(options);
   expect((await second.check("automatic")).installer?.phase).toBe("ready");
-  await expect(second.verifiedInstaller("2.3.0")).resolves.toContain("work-2.3.0.exe");
+  expect(revealInstaller).toHaveBeenCalledTimes(1);
+  await second.showInstaller("2.3.0");
+  expect(revealInstaller).toHaveBeenCalledTimes(2);
   offline = false;
   latest = "2.4.0";
   expect(await second.check("automatic")).toMatchObject({
@@ -130,19 +145,37 @@ it("requests installation once per verified download, restores after cancellatio
     installer: { phase: "available" },
     notification: true,
   });
-  await expect(second.verifiedInstaller("2.3.0")).rejects.toThrow();
+  await expect(second.showInstaller("2.3.0")).rejects.toThrow();
   invalidInstaller = true;
   await second.download(latest);
   expect(second.state().installer?.phase).toBe("error");
-  expect(requestInstall).toHaveBeenCalledTimes(1);
+  expect(revealInstaller).toHaveBeenCalledTimes(2);
+  expect(
+    await readFile(join(root, "Downloads", "zhichan-xiaozhan-work-2.3.0-Windows-x64.exe")),
+  ).toEqual(bytes);
   await second.close();
   const third = new SoftwareUpdateService(options);
   expect((await third.read()).release).toBeNull();
   invalidInstaller = false;
   await third.check("automatic");
-  cancelWhenPreparing = () => third.cancelDownload(latest);
+  cancelWhenVerifying = () => third.cancelDownload(latest);
+  await third.download(latest);
+  expect(third.state().installer?.phase).not.toBe("ready");
+  expect(revealInstaller).toHaveBeenCalledTimes(2);
+  cancelWhenVerifying = undefined;
+  revealInstaller.mockRejectedValueOnce(new Error("Explorer unavailable"));
   await third.download(latest);
   expect(third.state().installer?.phase).toBe("ready");
-  expect(requestInstall).toHaveBeenCalledTimes(1);
+  expect(third.state().message).toContain("无法打开文件位置");
+  await third.showInstaller(latest);
+  expect(revealInstaller).toHaveBeenLastCalledWith(
+    join(root, "Downloads", "zhichan-xiaozhan-work-2.4.0-Windows-x64.exe"),
+  );
+  await writeFile(
+    join(root, "Downloads", "zhichan-xiaozhan-work-2.4.0-Windows-x64.exe"),
+    "MZchanged",
+  );
+  await expect(third.showInstaller(latest)).rejects.toThrow();
+  expect(revealInstaller).toHaveBeenCalledTimes(4);
   await third.close();
 });

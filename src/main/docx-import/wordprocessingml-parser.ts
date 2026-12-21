@@ -6,8 +6,11 @@ import {
 } from "@xmldom/xmldom";
 import { LIST_CONTINUATION_STYLE_ID } from "../../shared/document/docx-list-style.js";
 import type { TableNode } from "../../shared/document/model.js";
-import { ommlXmlToLatex } from "../../shared/document/omml-to-latex.js";
+import { ommlXmlToLatex, splitOmmlFormulaGroup } from "../../shared/document/omml-to-latex.js";
 import type { DocxPackage } from "./docx-package-reader.js";
+
+const OFFICE_MATH_NAMESPACE = "http://schemas.openxmlformats.org/officeDocument/2006/math";
+const WORDPROCESSING_NAMESPACE = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 
 export type WordRunStyle = Readonly<{
   bold?: boolean;
@@ -24,7 +27,14 @@ export type WordInline =
   | Readonly<{ type: "text"; text: string; style: WordRunStyle }>
   | Readonly<{ type: "break" }>
   | Readonly<{ type: "page-break" }>
-  | Readonly<{ type: "formula"; latex: string }>
+  | Readonly<{
+      type: "formula";
+      latex: string;
+      display?: true;
+      alignment?: "left" | "center" | "right";
+      fontSizePt?: number;
+      color?: string;
+    }>
   | Readonly<{
       type: "image";
       relationshipId: string;
@@ -71,9 +81,12 @@ export type WordTableBlock = Readonly<{
   columnWidthsTwips: readonly number[];
   layoutMode?: "fit-page" | "fixed";
   widthTwips?: number;
+  tableAlignment?: "left" | "center" | "right";
   rows: readonly Readonly<{
     cells: readonly WordTableCell[];
     header?: boolean;
+    gridBefore?: number;
+    gridAfter?: number;
     rowHeightMm?: number;
     rowHeightRule?: "exact" | "at-least";
   }>[];
@@ -205,6 +218,16 @@ export async function parseWordprocessingDocument(pkg: DocxPackage): Promise<Par
       );
       const sectionProperties = child(child(bodyChild, "pPr"), "sectPr");
       if (sectionProperties) finishSection(sectionProperties);
+    } else if (name === "oMathPara" && bodyChild.namespaceURI === OFFICE_MATH_NAMESPACE) {
+      blocks.push({
+        type: "paragraph",
+        headingLevel: null,
+        alignment: "center",
+        firstLineIndentMm: null,
+        lineSpacing: null,
+        list: null,
+        inlines: parseWordFormulas(bodyChild, warnings),
+      });
     } else if (name === "tbl") {
       blocks.push(parseTable(bodyChild, relationships, numbering, headingStyles, styles, warnings));
     } else if (name === "sectPr") {
@@ -326,9 +349,7 @@ function appendParagraphChildren(
         ...parseRun(element, relationships, styles, paragraphRunStyle, fieldState, warnings),
       );
     } else if (name === "oMath" || name === "oMathPara") {
-      const latex = ommlXmlToLatex(new XMLSerializer().serializeToString(element));
-      if (latex) output.push({ type: "formula", latex });
-      else output.push(unsupportedInline("公式", "UNSUPPORTED_FORMULA", warnings));
+      output.push(...parseWordFormulas(element, warnings));
     } else if (name === "fldSimple") {
       if (paginationField(attribute(element, "instr") ?? "")) continue;
       appendParagraphChildren(
@@ -352,6 +373,57 @@ function appendParagraphChildren(
       );
     }
   }
+}
+
+function parseWordFormulas(element: XmlElement, warnings: WordImportWarning[]): WordInline[] {
+  const display = localName(element) === "oMathPara";
+  const alignmentNode = child(child(element, "oMathParaPr"), "jc");
+  const alignment =
+    alignmentNode?.getAttributeNS(OFFICE_MATH_NAMESPACE, "val") ?? attribute(alignmentNode, "val");
+  return splitOmmlFormulaGroup(element).map((equation) =>
+    parseWordFormula(equation, warnings, display, alignment),
+  );
+}
+
+function parseWordFormula(
+  element: XmlElement,
+  warnings: WordImportWarning[],
+  display: boolean,
+  alignment: string | null,
+): WordInline {
+  const runs = Array.from(element.getElementsByTagNameNS(OFFICE_MATH_NAMESPACE, "r")).map((run) =>
+    parseRunStyleDefinition(
+      elementChildren(run).find(
+        (properties) =>
+          properties.namespaceURI === WORDPROCESSING_NAMESPACE && localName(properties) === "rPr",
+      ) ?? null,
+    ),
+  );
+  const first = runs[0];
+  const fontSizePt = first?.fontSizePt;
+  const color =
+    first?.color && runs.every((run) => run.color === first.color) ? first.color : undefined;
+  const latex = ommlXmlToLatex(new XMLSerializer().serializeToString(element), {
+    preserveRunColors: !color && runs.some((run) => Boolean(run.color)),
+  });
+  if (!latex) return unsupportedInline("公式", "UNSUPPORTED_FORMULA", warnings);
+  return {
+    type: "formula",
+    latex,
+    ...(display ? { display: true } : {}),
+    ...(alignment === "left" || alignment === "right" || alignment === "center"
+      ? { alignment }
+      : alignment === "centerGroup"
+        ? { alignment: "center" }
+        : {}),
+    ...(fontSizePt != null &&
+    fontSizePt >= 8 &&
+    fontSizePt <= 72 &&
+    runs.every((run) => run.fontSizePt === fontSizePt)
+      ? { fontSizePt }
+      : {}),
+    ...(color ? { color } : {}),
+  };
 }
 
 function parseRun(
@@ -462,6 +534,8 @@ function parseTable(
 ): WordTableBlock {
   const grid = child(table, "tblGrid");
   const tableWidth = child(child(table, "tblPr"), "tblW");
+  const alignment = attribute(child(child(table, "tblPr"), "jc"), "val");
+  const tableAlignment = alignment === "start" ? "left" : alignment === "end" ? "right" : alignment;
   const widthTwips =
     attribute(tableWidth, "type") === "dxa" ? numberAttribute(tableWidth, "w") : null;
   const columnWidthsTwips = grid
@@ -531,6 +605,9 @@ function parseTable(
     type: "table",
     columnWidthsTwips,
     rows,
+    ...(tableAlignment === "left" || tableAlignment === "center" || tableAlignment === "right"
+      ? { tableAlignment }
+      : {}),
     layoutMode: widthTwips && widthTwips > 0 ? "fixed" : "fit-page",
     ...(widthTwips && widthTwips > 0 ? { widthTwips } : {}),
   };
@@ -540,9 +617,15 @@ function parseTableRowProperties(properties: XmlElement | null) {
   const header = child(properties, "tblHeader");
   const height = child(properties, "trHeight");
   const value = numberAttribute(height, "val");
+  const gridBefore = numberAttribute(child(properties, "gridBefore"), "val");
+  const gridAfter = numberAttribute(child(properties, "gridAfter"), "val");
   const rowHeightMm = value === null ? 0 : (value * 25.4) / 1440;
   return {
     header: !!header && !["0", "false", "off"].includes(attribute(header, "val") ?? ""),
+    ...(gridBefore !== null && Number.isInteger(gridBefore) && gridBefore > 0
+      ? { gridBefore }
+      : {}),
+    ...(gridAfter !== null && Number.isInteger(gridAfter) && gridAfter > 0 ? { gridAfter } : {}),
     // DOCX integer twips can round a supported boundary height slightly out of range.
     ...(rowHeightMm >= 2.99 && rowHeightMm <= 300.01
       ? {

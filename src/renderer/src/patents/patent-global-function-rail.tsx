@@ -12,8 +12,8 @@ import { createPortal } from "react-dom";
 import { DialogCloseIcon } from "../shared/dialog-close-icon";
 import { prefersReducedMotion as isMotionReduced } from "../shared/motion-preference";
 import { FIXED_MOTION_DURATIONS } from "../shared/spatial-motion";
-import { useDialogDrag } from "../shared/use-dialog-drag";
 import { hasOptimizedTouch, isTabletInteraction, isTextEntry } from "../shared/tablet-input";
+import { useDialogDrag } from "../shared/use-dialog-drag";
 import "../shared/standard-dialog.css";
 import type { PatentBookKind } from "../../../shared/patent/model";
 import {

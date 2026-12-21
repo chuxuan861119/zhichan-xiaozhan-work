@@ -153,6 +153,11 @@ export type AutomationScope = z.infer<typeof AutomationScopeSchema>;
 export type ResolvedAutomationScope = Omit<AutomationScope, "workspace"> & {
   workspace: { importDirectory: string; exportDirectory: string };
 };
+export const AutomationRequestIdSchema = z.string().min(1).max(128);
+export const AutomationOperationLocatorSchema = z.union([
+  z.object({ id: z.string().uuid() }).strict(),
+  z.object({ requestId: AutomationRequestIdSchema, command: z.string().min(1).max(80) }).strict(),
+]);
 export const AutomationRequestSchema = z
   .object({
     protocolVersion: z.literal(AUTOMATION_PROTOCOL_VERSION),
@@ -160,7 +165,7 @@ export const AutomationRequestSchema = z
     libraryId: z.string().uuid(),
     accessKey: z.string().min(32).max(128),
     command: z.enum(AUTOMATION_COMMANDS),
-    requestId: z.string().min(1).max(128),
+    requestId: AutomationRequestIdSchema,
     token: z.string().max(128).optional(),
     clientProof: z.string().min(32).max(128).optional(),
     payload: z.record(z.string(), z.unknown()),

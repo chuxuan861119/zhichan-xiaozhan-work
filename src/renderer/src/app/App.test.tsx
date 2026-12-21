@@ -22,13 +22,33 @@ import type { StartupRecoveryReport } from "../../../shared/recovery/startup-rec
 import { DEFAULT_APP_SETTINGS } from "../../../shared/settings/model";
 import { type DetailedSearchResult, searchPreparedChunks } from "../editor/find-replace";
 import type { FindSearchRequest } from "../editor/find-search-task";
+import {
+  captureAssistantTurn,
+  stageAssistantDocumentEdits,
+} from "../patents/ai-correction/assistant-live-editor";
+import * as assistantHook from "../patents/ai-correction/use-text-polish";
 import { dualPaneZoomLimit } from "../patents/dual-pane-zoom-limit";
 import { applyInspectionPatch, type InspectionRequest } from "../patents/inspection-protocol";
+import * as patentContext from "../patents/patent-context";
 import * as appDialogs from "../shared/app-dialog";
 import { App, resolveCorrectionEditor, resolvePatentCheckEditor } from "./App";
 import { EditorCommandBus } from "./command-bus";
 
 // App routing tests exercise the real print controller, not PDF.js workers/canvas.
+vi.mock("../chemistry/ketcher-editor", () => ({
+  KetcherEditor: ({
+    initialKet,
+    onCanvasChange,
+  }: {
+    initialKet?: string;
+    onCanvasChange(): void;
+  }) => (
+    <button type="button" onClick={onCanvasChange}>
+      模拟修改结构草稿 {initialKet}
+    </button>
+  ),
+}));
+
 vi.mock("../exports/pdf-page-renderer", () => ({
   createPdfPageRenderer: () => ({
     open: async () => ({ totalPages: 1 }),
@@ -689,7 +709,7 @@ beforeEach(() => {
   vi.spyOn(appDialogs, "showAppAlert")
     .mockClear()
     .mockImplementation(() => undefined);
-  vi.spyOn(appDialogs, "confirmAppAction").mockResolvedValue(true);
+  vi.spyOn(appDialogs, "confirmAppAction").mockReset().mockResolvedValue(true);
   vi.spyOn(appDialogs, "promptAppText").mockImplementation(async (_message, value) =>
     String(value ?? ""),
   );
@@ -2191,6 +2211,96 @@ test("drops desktop images on the description drawings tab, appends them, and op
   );
 });
 
+test("suppresses the generic toolbar for an open design patent", async () => {
+  const user = userEvent.setup();
+  const existing = { ...patentSummary("折叠椅", 2), patentType: "design" as const };
+  const opened = openedPatent("折叠椅", 2);
+  opened.patent = createBlankPatent({ patentType: "design", name: "折叠椅" });
+  opened.patent.patentId = opened.patentId;
+  (window.patentApi as PatentApi & { patents: PatentApi["patents"] }).patents = {
+    list: vi.fn(async (scope: "active" | "trash") => ({
+      ok: true as const,
+      value: scope === "active" ? [existing] : [],
+    })),
+    create: vi.fn(),
+    open: vi.fn(async () => ({ ok: true as const, value: opened })),
+    openPath: vi.fn(),
+    recover: vi.fn(),
+    updateSettings: vi.fn(),
+    setDrawingBooksEnabled: vi.fn(),
+    applyBookEdit: vi.fn(),
+    applyFigureEdit: vi.fn(),
+    flush: vi.fn(),
+    moveToTrash: vi.fn(),
+    restore: vi.fn(),
+    permanentlyDelete: vi.fn(),
+    purgeExpired: vi.fn(),
+    importPatdoc: vi.fn(),
+    exportPatdoc: vi.fn(),
+    release: vi.fn(),
+  };
+
+  render(<App />);
+  await openPatentFromLibrary(user, "折叠椅");
+
+  expect(await screen.findByRole("main", { name: "外观设计工作区" })).toBeDefined();
+  expect(screen.queryByRole("toolbar", { name: "常用工具" })).toBeNull();
+  expect(screen.getByTestId("app-shell").classList.contains("is-design-workspace")).toBe(true);
+});
+
+test("retains the design editor and panel state while switching patents and returning to the library", async () => {
+  const user = userEvent.setup();
+  const designOpened = openedPatent("折叠椅", 2);
+  designOpened.patent = createBlankPatent({ patentType: "design", name: "折叠椅" });
+  designOpened.patent.patentId = designOpened.patentId;
+  if (!designOpened.patent.designPatent) throw new Error("fixture");
+  designOpened.patent.designPatent.views = [
+    {
+      viewId: testUuid(992),
+      kind: "front",
+      label: "主视图",
+      assetId: testUuid(993),
+      expression: "line-drawing",
+      subjectBounds: null,
+      subjectBoundsSource: null,
+      subjectBoundsConfirmed: false,
+      assignmentStatus: "confirmed",
+      assignmentEvidence: null,
+      operations: [],
+      note: null,
+    },
+  ];
+  installPatentTrashTestApi({
+    additionalPatent: {
+      summary: { ...patentSummary("折叠椅", 2), patentType: "design" },
+      opened: designOpened,
+    },
+  });
+  (window.patentApi as PatentApi).assets.getPreview = vi.fn(async () => ({
+    ok: true as const,
+    value: Uint8Array.from([1]),
+  }));
+  render(<App />);
+
+  await openPatentFromLibrary(user);
+  await user.click(screen.getByRole("tab", { name: "专利库" }));
+  await openPatentFromLibrary(user, "折叠椅");
+  await screen.findByRole("main", { name: "外观设计工作区" });
+  await user.click(await screen.findByRole("tab", { name: /小栈修图/u }));
+  const editor = document.querySelector(".klecks-panels");
+  await user.click(screen.getByRole("button", { name: "显示或隐藏图层" }));
+  await user.click(screen.getByRole("tab", { name: "往复式夹具" }));
+  expect(screen.getByRole("tab", { name: "往复式夹具" }).getAttribute("aria-selected")).toBe(
+    "true",
+  );
+  await user.click(screen.getByRole("tab", { name: "专利库" }));
+  await user.click(screen.getByRole("tab", { name: "折叠椅" }));
+  expect(document.querySelector(".klecks-panels")).toBe(editor);
+  expect(screen.queryByRole("complementary", { name: "图层面板" })).toBeNull();
+  expect(screen.queryByRole("dialog", { name: "未应用的图片修改" })).toBeNull();
+  expect(appDialogs.showAppAlert).not.toHaveBeenCalled();
+});
+
 test("does not leave a patent open when library settings restore drawing books", async () => {
   const user = userEvent.setup();
   const existing = {
@@ -2528,6 +2638,41 @@ test("exports without showing or navigating to existing inspection problems", as
   expect(screen.getByRole("tab", { name: "权利要求书", selected: true })).toBeDefined();
   expect(appDialogs.showAppAlert).not.toHaveBeenCalled();
 });
+
+test.each([false, true])(
+  "asks before exporting remaining extra formatting (continue=%s)",
+  async (proceed) => {
+    const user = userEvent.setup();
+    const opened = openedPatent("往复式夹具", 1);
+    opened.patent.books
+      .find((book) => book.kind === "description")!
+      .document.content.push({
+        id: testUuid(999),
+        type: "paragraph",
+        attrs: {
+          alignment: "left",
+          paragraphIndentMm: 0,
+          lineSpacing: 1.5,
+          defaultFontFamily: "SimSun",
+          defaultFontSizePt: 14,
+        },
+        content: [{ type: "text", text: "未清理的正文", marks: [{ type: "bold" }] }],
+      });
+    installPatentTrashTestApi({ firstOpenedOverride: opened });
+    vi.mocked(appDialogs.confirmAppAction).mockResolvedValue(proceed);
+    render(<App />);
+    await openPatentFromLibrary(user);
+    await chooseToolbarExport(user, "DOCX");
+    const dialog = await screen.findByRole("dialog", { name: "导出专利文档" });
+    await user.click(within(dialog).getByRole("button", { name: "导出" }));
+    await waitFor(() => expect(appDialogs.confirmAppAction).toHaveBeenCalled());
+    if (proceed) await waitFor(() => expect(exportPatentDocx).toHaveBeenCalledOnce());
+    else {
+      expect(exportPatentDocx).not.toHaveBeenCalled();
+      expect(screen.getByRole("dialog", { name: "导出专利文档" })).toBe(dialog);
+    }
+  },
+);
 
 test("opens AI model settings from the AI correction panel", async () => {
   const user = userEvent.setup();
@@ -3116,6 +3261,7 @@ function installPatentTrashTestApi(options: {
   });
   (window.patentApi as PatentApi & { patents: PatentApi["patents"] }).patents = {
     list,
+    inspectFormatting: vi.fn(async () => ({ ok: true as const, value: [] })),
     create: vi.fn(),
     open,
     openPath: vi.fn(),
@@ -3199,24 +3345,90 @@ function installPatentTrashTestApi(options: {
   };
 }
 
+test("opens a design material folder and routes export to the design workflow with the saved format", async () => {
+  const user = userEvent.setup();
+  const opened = openedPatent("外观文件夹样例", 2);
+  opened.patent = createBlankPatent({ patentType: "design", name: "外观文件夹样例" });
+  opened.patent.patentId = opened.patentId;
+  opened.patent.designPatent!.views = [
+    {
+      viewId: testUuid(992),
+      kind: "front",
+      label: "椅子主视图",
+      assetId: testUuid(993),
+      expression: "line-drawing",
+      subjectBounds: null,
+      subjectBoundsSource: null,
+      subjectBoundsConfirmed: false,
+      assignmentStatus: "confirmed",
+      assignmentEvidence: null,
+      operations: [],
+      note: null,
+    },
+  ];
+  const { open } = installPatentTrashTestApi({
+    additionalPatent: {
+      summary: { ...patentSummary("外观文件夹样例", 2), patentType: "design" },
+      opened,
+    },
+  });
+  open.mockReset().mockResolvedValue({ ok: true, value: opened });
+  const settings = await window.patentApi.settings.read();
+  if (!settings.ok) throw new Error("settings fixture");
+  vi.mocked(window.patentApi.settings.read).mockResolvedValue({
+    ok: true,
+    value: { ...settings.value, designBriefExportFormat: "pdf" },
+  });
+  const exportFolder = vi.fn();
+  window.patentApi.patents.exportFolder = exportFolder;
+  render(<App />);
+  const card = await screen.findByRole("article", { name: "外观文件夹样例" });
+  await user.click(within(card).getByRole("button", { name: "更多操作" }));
+  await user.click(screen.getByRole("menuitem", { name: "打开文件夹" }));
+  const folder = await screen.findByRole("dialog", { name: "外观文件夹样例" });
+  expect(within(folder).getByRole("region", { name: "视图与照片" })).toBeDefined();
+  expect(within(folder).getByText("椅子主视图")).toBeDefined();
+  expect(within(folder).getByText("共 1 张 · 已分配 1 张 · 待分配 0 张")).toBeDefined();
+  expect(within(folder).getByRole("region", { name: "简要说明" })).toBeDefined();
+  expect(within(folder).queryByRole("listbox", { name: "专利文件" })).toBeNull();
+  await user.click(within(folder).getByRole("button", { name: "前往导出" }));
+  const format = await screen.findByRole("group", { name: "简要说明格式" });
+  expect(within(format).getByRole("button", { name: "PDF" }).getAttribute("aria-pressed")).toBe(
+    "true",
+  );
+  expect(exportFolder).not.toHaveBeenCalled();
+});
+
 test("patent folder opens from the library, exports selected files and navigates to the selected book", async () => {
   const user = userEvent.setup();
   const { firstOpened } = installPatentTrashTestApi({});
-  const exportFolder = vi.fn(async () => ({ok: true as const, value: null}));
+  const exportFolder = vi.fn(async () => ({ ok: true as const, value: null }));
   window.patentApi.patents.exportFolder = exportFolder;
   render(<App />);
-  const card = await screen.findByRole("article", {name: "往复式夹具"});
-  await user.click(within(card).getByRole("button", {name: "更多操作"}));
-  await user.click(screen.getByRole("menuitem", {name: "打开文件夹"}));
-  const folder = await screen.findByRole("dialog", {name: "往复式夹具"});
-  await user.click(within(folder).getByRole("option", {name: /说明书摘要/u}));
+  const card = await screen.findByRole("article", { name: "往复式夹具" });
+  await user.click(within(card).getByRole("button", { name: "更多操作" }));
+  await user.click(screen.getByRole("menuitem", { name: "打开文件夹" }));
+  const folder = await screen.findByRole("dialog", { name: "往复式夹具" });
+  await user.click(within(folder).getByRole("option", { name: /说明书摘要/u }));
   await user.selectOptions(within(folder).getByLabelText("导出格式"), "pdf");
-  await user.click(within(folder).getByRole("button", {name: "导出所选"}));
-  await waitFor(() => expect(exportFolder).toHaveBeenCalledWith({patentId: firstOpened.patentId, sessionId: firstOpened.sessionId, expectedRevision: firstOpened.revision, items: [{key: "book:abstract", format: "pdf"}], cad: []}));
+  await user.click(within(folder).getByRole("button", { name: "导出所选" }));
+  await waitFor(() =>
+    expect(exportFolder).toHaveBeenCalledWith({
+      patentId: firstOpened.patentId,
+      sessionId: firstOpened.sessionId,
+      expectedRevision: firstOpened.revision,
+      items: [{ key: "book:abstract", format: "pdf" }],
+      cad: [],
+    }),
+  );
   expect(within(folder).queryByText(/已成功导出/u)).toBeNull();
-  await user.dblClick(within(folder).getByRole("option", {name: /说明书摘要/u}));
-  await waitFor(() => expect(screen.queryByRole("dialog", {name: "往复式夹具"})).toBeNull());
-  await waitFor(() => expect(screen.getByRole("tab", {name: "说明书摘要"}).getAttribute("aria-selected")).toBe("true"));
+  await user.dblClick(within(folder).getByRole("option", { name: /说明书摘要/u }));
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "往复式夹具" })).toBeNull());
+  await waitFor(() =>
+    expect(screen.getByRole("tab", { name: "说明书摘要" }).getAttribute("aria-selected")).toBe(
+      "true",
+    ),
+  );
 });
 
 test.each(["text", "CAD标号", "插入流程图"])(
@@ -3259,7 +3471,9 @@ test.each(["text", "CAD标号", "插入流程图"])(
     await user.type(within(library).getByRole("searchbox"), "搜索目标");
     await user.click(await screen.findByRole("button", { name: "说明书摘要：搜索目标文字" }));
     await waitFor(() =>
-      expect(screen.getByRole("tab", { name: "说明书摘要" }).getAttribute("aria-selected")).toBe("true"),
+      expect(screen.getByRole("tab", { name: "说明书摘要" }).getAttribute("aria-selected")).toBe(
+        "true",
+      ),
     );
     expect(screen.queryByRole("main", { name: "流程图编辑工作区" })).toBeNull();
     expect(screen.queryByRole("region", { name: "CAD标号" })).toBeNull();
@@ -3907,27 +4121,30 @@ test("does not stack the fallback content motion onto the native library-editor 
   }
 });
 
-test.each(["CAD标号", "插入流程图"])("does not double animate %s closing to the library", async (tool) => {
-  const originalAnimate = HTMLElement.prototype.animate;
-  const stageAnimations = vi.fn();
-  HTMLElement.prototype.animate = function (...args) {
-    if (this.classList.contains("app-view-transition-stage")) stageAnimations(...args);
-    return { cancel: vi.fn(), finished: Promise.resolve() } as unknown as Animation;
-  };
-  try {
-    const user = userEvent.setup();
-    installPatentTrashTestApi({});
-    render(<App />);
-    await openPatentFromLibrary(user);
-    await user.click(screen.getByRole("button", { name: tool }));
-    stageAnimations.mockClear();
-    await user.click(screen.getByRole("button", { name: "关闭往复式夹具" }));
-    await screen.findByRole("heading", { name: "专利库" });
-    expect(stageAnimations).not.toHaveBeenCalled();
-  } finally {
-    HTMLElement.prototype.animate = originalAnimate;
-  }
-});
+test.each(["CAD标号", "插入流程图"])(
+  "does not double animate %s closing to the library",
+  async (tool) => {
+    const originalAnimate = HTMLElement.prototype.animate;
+    const stageAnimations = vi.fn();
+    HTMLElement.prototype.animate = function (...args) {
+      if (this.classList.contains("app-view-transition-stage")) stageAnimations(...args);
+      return { cancel: vi.fn(), finished: Promise.resolve() } as unknown as Animation;
+    };
+    try {
+      const user = userEvent.setup();
+      installPatentTrashTestApi({});
+      render(<App />);
+      await openPatentFromLibrary(user);
+      await user.click(screen.getByRole("button", { name: tool }));
+      stageAnimations.mockClear();
+      await user.click(screen.getByRole("button", { name: "关闭往复式夹具" }));
+      await screen.findByRole("heading", { name: "专利库" });
+      expect(stageAnimations).not.toHaveBeenCalled();
+    } finally {
+      HTMLElement.prototype.animate = originalAnimate;
+    }
+  },
+);
 
 test("uses one two-phase workspace transition when entering dual view", async () => {
   vi.setSystemTime(new Date("2026-08-02T23:59:59Z"));
@@ -4243,6 +4460,25 @@ test.each(["查找", "替换"] as const)(
   },
 );
 
+test("tablet closes find by restoring its bookmark without text focus", async () => {
+  const user = userEvent.setup();
+  installPatentTrashTestApi({});
+  document.documentElement.dataset.deviceForm = "tablet";
+  const restore = vi.spyOn(EditorCommandBus.prototype, "restoreSelection").mockReturnValue(true);
+  const view = render(<App />);
+  try {
+    await openPatentFromLibrary(user);
+    await user.click(screen.getByRole("button", { name: "查找" }));
+    await user.click(screen.getByRole("button", { name: "关闭查找" }));
+    await waitFor(() =>
+      expect(restore).toHaveBeenCalledWith(expect.any(String), expect.anything(), false),
+    );
+  } finally {
+    view.unmount();
+    restore.mockRestore();
+    delete document.documentElement.dataset.deviceForm;
+  }
+});
 test("clears the complete find and replace draft when the panel closes", async () => {
   const user = userEvent.setup();
   installPatentTrashTestApi({});
@@ -4881,35 +5117,47 @@ test("manual save feedback never reports snapshot success after a failure", asyn
   expect(screen.queryByText("已保存，当前版本已有快照")).toBeNull();
 });
 
-test("dropping DWG on a patent document opens CAD markup and imports its bytes", async () => {
-  const user = userEvent.setup();
-  installPatentTrashTestApi({});
-  const prepareCad = vi.fn(async (_request: unknown) => ({
-    ok: false as const,
-    error: { code: "INVALID_INPUT" as const, message: "测试转换失败" },
-  }));
-  window.patentApi.assets.prepareCad = prepareCad as typeof window.patentApi.assets.prepareCad;
-  render(<App />);
-  await openPatentFromLibrary(user);
-  const file = {
-    name: "drop.dwg",
-    type: "",
-    size: 6,
-    arrayBuffer: async () => new TextEncoder().encode("AC1032").buffer,
-  } as File;
-  fireEvent.drop(screen.getByTestId("app-shell"), {
-    dataTransfer: { files: [file], types: ["Files"] },
-  });
-  await screen.findByRole("region", { name: "CAD标号" });
-  await waitFor(() => expect(prepareCad).toHaveBeenCalledOnce());
-  expect(prepareCad.mock.calls[0]?.[0]).toMatchObject({
-    originalName: "drop.dwg",
-    format: "dwg",
-  });
-  const request = prepareCad.mock.calls[0]?.[0] as { bytes: Uint8Array };
-  expect(Array.from(request.bytes)).toEqual([65, 67, 49, 48, 51, 50]);
-  await screen.findByText("测试转换失败");
-});
+test.each([
+  ["dwg", false, "AC1032"],
+  ["dxf", false, "0\nSECTION\n2\nENTITIES\n0\nENDSEC\n0\nEOF\n"],
+  ["dxf", true, "0\nSECTION\n2\nENTITIES\n0\nENDSEC\n0\nEOF\n"],
+] as const)(
+  "dropping %s routes its bytes to CAD import (already open: %s)",
+  async (format, cadOpen, contents) => {
+    const user = userEvent.setup();
+    installPatentTrashTestApi({});
+    const prepareCad = vi.fn(async (_request: unknown) => ({
+      ok: false as const,
+      error: { code: "INVALID_INPUT" as const, message: "测试转换失败" },
+    }));
+    window.patentApi.assets.prepareCad = prepareCad as typeof window.patentApi.assets.prepareCad;
+    render(<App />);
+    await openPatentFromLibrary(user);
+    if (cadOpen) await user.click(screen.getByRole("button", { name: "CAD标号" }));
+    const bytes = new TextEncoder().encode(contents);
+    const file = {
+      name: `drop.${format}`,
+      type: format === "dxf" ? "image/vnd.dxf" : "",
+      size: bytes.length,
+      arrayBuffer: async () => bytes.buffer,
+    } as File;
+    const target = cadOpen
+      ? screen.getByRole("region", { name: "CAD标号" })
+      : screen.getByTestId("app-shell");
+    fireEvent.drop(target, {
+      dataTransfer: { files: [file], types: ["Files"] },
+    });
+    await screen.findByRole("region", { name: "CAD标号" });
+    await waitFor(() => expect(prepareCad).toHaveBeenCalledOnce());
+    expect(prepareCad.mock.calls[0]?.[0]).toMatchObject({
+      originalName: `drop.${format}`,
+      format,
+    });
+    const request = prepareCad.mock.calls[0]?.[0] as { bytes: Uint8Array };
+    expect(Array.from(request.bytes)).toEqual(Array.from(bytes));
+    await screen.findByText("测试转换失败");
+  },
+);
 
 test("opens CAD markup from the description drawings function rail", async () => {
   const user = userEvent.setup();
@@ -5056,6 +5304,70 @@ test("routes an embedded flowchart save action to one manual patent snapshot", a
   });
 });
 
+test("confirms before switching away from a dirty chemical figure draft", async () => {
+  const user = userEvent.setup();
+  const opened = openedPatent("往复式夹具", 1);
+  const assets = [1, 2].map((index) => ({
+    ...importedPatentImage(index).descriptor,
+    kind: "chemical-preview" as const,
+    extension: "svg" as const,
+    mediaType: "image/svg+xml" as const,
+  }));
+  installPatentTrashTestApi({
+    firstOpenedOverride: {
+      ...opened,
+      patent: {
+        ...opened.patent,
+        assets,
+        figures: assets.map((asset, i) => ({
+          figureId: testUuid(970 + i),
+          assetId: asset.assetId,
+          widthMm: 50,
+        })),
+      },
+    },
+  });
+  window.patentApi.chemistry = {
+    ...window.patentApi.chemistry,
+    readStructureSource: vi.fn(async ({ assetId }) => ({
+      ok: true as const,
+      value: {
+        ketSource: assetId === assets[0]?.assetId ? "A" : "B",
+        editorMode: "molecule" as const,
+      },
+    })),
+  };
+  render(<App />);
+  await openPatentFromLibrary(user);
+  await user.click(screen.getByRole("tab", { name: "说明书附图" }));
+  await user.dblClick(await screen.findByRole("article", { name: "图1" }));
+  await user.click(await screen.findByRole("button", { name: "模拟修改结构草稿 A" }));
+  await user.click(screen.getByRole("button", { name: /^关闭$/u }));
+  vi.mocked(appDialogs.confirmAppAction).mockResolvedValueOnce(false);
+  await user.dblClick(screen.getByRole("article", { name: "图2" }));
+  await waitFor(() =>
+    expect(appDialogs.confirmAppAction).toHaveBeenCalledWith(
+      expect.stringContaining("未保存"),
+      expect.anything(),
+    ),
+  );
+  expect(screen.queryByRole("button", { name: "模拟修改结构草稿 B" })).toBeNull();
+  await user.dblClick(screen.getByRole("article", { name: "图1" }));
+  expect(await screen.findByRole("button", { name: "模拟修改结构草稿 A" })).toBeDefined();
+  await user.dblClick(screen.getByRole("article", { name: "图2" }));
+  expect(await screen.findByRole("button", { name: "模拟修改结构草稿 B" })).toBeDefined();
+
+  const slow = deferred<Awaited<ReturnType<PatentApi["chemistry"]["readStructureSource"]>>>();
+  vi.mocked(window.patentApi.chemistry.readStructureSource).mockReturnValueOnce(slow.promise);
+  await user.dblClick(screen.getByRole("article", { name: "图1" }));
+  await user.dblClick(screen.getByRole("article", { name: "图2" }));
+  await act(async () =>
+    slow.resolve({ ok: true, value: { ketSource: "A", editorMode: "molecule" } }),
+  );
+  expect(screen.getByRole("button", { name: "模拟修改结构草稿 B" })).toBeDefined();
+  expect(screen.queryByRole("button", { name: "模拟修改结构草稿 A" })).toBeNull();
+});
+
 test("updates remaining toolbar structural capabilities for the active patent book", async () => {
   const user = userEvent.setup();
   installPatentTrashTestApi({});
@@ -5185,6 +5497,63 @@ test("returns to the patent library after closing the last open patent", async (
 
   expect(await screen.findByRole("heading", { name: "专利库" })).toBeDefined();
 });
+
+test.each([false, true])(
+  "keeps the last design workspace visible until its close succeeds (succeeds: %s)",
+  async (succeeds) => {
+    const user = userEvent.setup();
+    const name = "折叠椅";
+    const opened = openedPatent(name, 2);
+    opened.patent = createBlankPatent({ patentType: "design", name });
+    opened.patent.patentId = opened.patentId;
+    installPatentTrashTestApi({
+      additionalPatent: {
+        summary: { ...patentSummary(name, 2), patentType: "design" },
+        opened,
+      },
+      firstOpenedOverride: opened,
+    });
+    const pendingRelease = deferred<Awaited<ReturnType<PatentApi["patents"]["release"]>>>();
+    const releasePatent = vi.fn(() => pendingRelease.promise);
+    window.patentApi.patents.release = releasePatent;
+    render(<App />);
+    await openPatentFromLibrary(user, name);
+    const workspace = await screen.findByRole("main", { name: "外观设计工作区" });
+    const nativeTransitions: Array<() => void> = [];
+    Object.defineProperty(document, "startViewTransition", {
+      configurable: true,
+      value: (update: () => void) => {
+        nativeTransitions.push(update);
+        return { finished: Promise.resolve() } as ViewTransition;
+      },
+    });
+
+    await user.click(screen.getByRole("button", { name: `关闭${name}` }));
+    await waitFor(() => expect(releasePatent).toHaveBeenCalledWith(opened.sessionId));
+    expect(screen.getByRole("main", { name: "外观设计工作区" })).toBe(workspace);
+    if (succeeds) expect(nativeTransitions).toHaveLength(0);
+    await act(async () => {
+      pendingRelease.resolve(
+        succeeds
+          ? { ok: true, value: undefined }
+          : { ok: false, error: { code: "CANCELLED", message: "测试取消关闭" } },
+      );
+    });
+    if (succeeds) await waitFor(() => expect(nativeTransitions).toHaveLength(1));
+    // Chromium may not commit a scheduled view until after the close promise resolves.
+    await act(async () => {
+      for (const update of nativeTransitions) update();
+    });
+
+    if (succeeds) {
+      expect(screen.queryByRole("tab", { name })).toBeNull();
+      expect(screen.getByRole("tab", { name: "专利库", selected: true })).toBeDefined();
+    } else {
+      expect(screen.getByRole("tab", { name, selected: true })).toBeDefined();
+      expect(screen.getByRole("main", { name: "外观设计工作区" })).toBe(workspace);
+    }
+  },
+);
 
 test.each([
   { differentPatent: false, sameBatch: false },
@@ -5610,6 +5979,47 @@ test("waits for both save providers and replies once when application close succ
   });
 });
 
+test.each(["patent", "application"] as const)(
+  "lets the user return to the document instead of discarding unwritten AI revisions on %s close",
+  async (kind) => {
+    const user = userEvent.setup();
+    vi.mocked(appDialogs.confirmAppAction).mockRestore();
+    const token = testUuid(901);
+    const setup = installPatentCloseTestApi({
+      flushResult: {
+        ok: true,
+        value: { patentId: testUuid(501), revision: 0, flushedAt: "2026-08-02T08:00:00.000Z" },
+      },
+    });
+    const realHook = assistantHook.useTextPolish;
+    const spy = vi.spyOn(assistantHook, "useTextPolish").mockImplementation((props) => ({
+      ...realHook(props),
+      hasUnwrittenRevisions: (id) => !id || id === setup.opened.sessionId,
+    }));
+    const ui = render(<App />);
+    try {
+      await openPatentFromLibrary(user);
+      if (kind === "patent")
+        await user.click(screen.getByRole("button", { name: "关闭往复式夹具" }));
+      else
+        await act(async () => {
+          for (const listener of setup.prepareCloseListeners) listener(token);
+        });
+      const prompt = await screen.findByRole("dialog", { name: "尚有 AI 修订未写入" });
+      await user.click(within(prompt).getByRole("button", { name: "返回文档" }));
+      if (kind === "application")
+        await waitFor(() =>
+          expect(setup.closeResult).toHaveBeenCalledWith({ token, proceed: false }),
+        );
+      expect(window.patentApi.patents.release).not.toHaveBeenCalled();
+      expect(screen.getByRole("tab", { name: "往复式夹具" })).toBeTruthy();
+    } finally {
+      ui.unmount();
+      spy.mockRestore();
+    }
+  },
+);
+
 test("does not let an empty legacy provider bypass a patent close failure", async () => {
   const user = userEvent.setup();
   const token = testUuid(902);
@@ -5777,7 +6187,9 @@ test("accepts a different custom preset during entering motion while deduplicati
     const held = isStage && stageAnimations === 2;
     return {
       finished: held ? entering.promise : Promise.resolve(),
-      cancel: () => { if (held) entering.resolve(); },
+      cancel: () => {
+        if (held) entering.resolve();
+      },
     } as unknown as Animation;
   };
   try {
@@ -6182,6 +6594,156 @@ test("exports the active patent as a combined PDF in patent mode", async () => {
   expect(await screen.findByText("C:\\exports\\五书合并导出.pdf")).toBeDefined();
 });
 
+test("assistant edits and draft output target the visible auxiliary document, not the retained book", async () => {
+  const user = userEvent.setup();
+  const opened = openedPatent("往复式夹具", 1),
+    id = testUuid(997);
+  const source = opened.patent.books.find((b) => b.kind === "description")!.document;
+  const para = source.content.find((b) => b.type === "paragraph")!;
+  opened.patent.auxiliaryDocuments.push({
+    auxiliaryDocumentId: id,
+    title: "试验",
+    document: {
+      ...source,
+      documentId: testUuid(998),
+      title: "试验",
+      content: [
+        {
+          ...para,
+          id: testUuid(999),
+          content: [{ type: "text", marks: [], text: "辅助资料中的正文。" }],
+        },
+      ],
+    },
+    editorState: {},
+    localRevision: 0,
+    persistedRevision: 0,
+    sourceFileName: null,
+  });
+  installPatentTrashTestApi({ firstOpenedOverride: opened });
+  const saveAuxiliary = vi.fn<NonNullable<PatentApi["patents"]["applyAuxiliaryDocumentEdit"]>>(
+    async ({ patentId, expectedRevision }) => ({
+      ok: true,
+      value: { patentId, revision: expectedRevision + 1, savedAt: "2026-08-02T08:00:00.000Z" },
+    }),
+  );
+  window.patentApi.patents.applyAuxiliaryDocumentEdit = saveAuxiliary;
+  const ctx = vi.spyOn(patentContext, "usePatents"),
+    hook = vi.spyOn(assistantHook, "useTextPolish");
+  const ui = render(<App />);
+  try {
+    await openPatentFromLibrary(user);
+    await waitFor(() => expect(hook.mock.lastCall?.[0].editor).toBeTruthy());
+    const official = hook.mock.lastCall![0].editor!,
+      before = official.getHTML();
+    act(() => ctx.mock.results.at(-1)!.value.activateAuxiliaryDocument(opened.patentId, id));
+    await waitFor(() => {
+      expect(hook.mock.lastCall?.[0].surface).toEqual({ kind: "auxiliary", id });
+      expect(hook.mock.lastCall?.[0].editor?.state.doc.textContent).toBe("辅助资料中的正文。");
+    });
+    const { editor, bookKind, surface } = hook.mock.lastCall![0];
+    const capture = captureAssistantTurn(editor, bookKind, surface, "修改这段文字");
+    act(() => {
+      expect(
+        stageAssistantDocumentEdits(editor!, capture, [
+          {
+            blockId: testUuid(999),
+            part: 0,
+            originalText: "辅助资料中的正文。",
+            replacement: "已修订。",
+          },
+        ]),
+      ).toBe("");
+    });
+    expect(editor!.getHTML()).toContain("data-ai-revision");
+    expect(official.getHTML()).toBe(before);
+    await waitFor(() => expect(saveAuxiliary).toHaveBeenCalled());
+    const confirm = vi.mocked(appDialogs.confirmAppAction);
+    const expectDraftConfirmation = () =>
+      waitFor(() =>
+        expect(confirm).toHaveBeenCalledWith(expect.stringContaining("试验有待审 AI 修订"), {
+          title: "此文档含待审 AI 修订",
+          confirmLabel: "保留AI编辑的文字并继续",
+          cancelLabel: "返回审阅",
+        }),
+      );
+    for (const [format, exportCall] of [
+      ["DOCX", exportAuxiliaryDocx],
+      ["PDF", exportAuxiliaryPdf],
+    ] as const) {
+      confirm.mockClear().mockResolvedValue(false);
+      await chooseToolbarExport(user, format);
+      await expectDraftConfirmation();
+      expect(exportCall).not.toHaveBeenCalled();
+      confirm.mockResolvedValue(true);
+      await chooseToolbarExport(user, format);
+      await waitFor(() =>
+        expect(exportCall).toHaveBeenCalledWith(
+          expect.objectContaining({ auxiliaryDocumentId: id, expectedRevision: 1 }),
+        ),
+      );
+      const report = await screen.findByRole("dialog", { name: `${format} 导出成功` });
+      await user.click(within(report).getByRole("button", { name: "确认" }));
+    }
+    const openPrint = async () => {
+      await user.click(screen.getByRole("button", { name: "文件" }));
+      await user.click(screen.getByRole("menuitem", { name: "打印…" }));
+    };
+    confirm.mockClear().mockResolvedValue(false);
+    previewPdf.mockClear();
+    await openPrint();
+    await expectDraftConfirmation();
+    expect(screen.queryByRole("dialog", { name: "打印中心" })).toBeNull();
+    expect(previewPdf).not.toHaveBeenCalled();
+    confirm.mockResolvedValue(true);
+    await openPrint();
+    const print = await screen.findByRole("dialog", { name: "打印中心" });
+    await waitFor(() =>
+      expect(previewPdf).toHaveBeenCalledWith(
+        expect.objectContaining({
+          document: expect.objectContaining({ title: "试验", documentId: testUuid(998) }),
+        }),
+      ),
+    );
+    await user.click(within(print).getByRole("button", { name: "关闭打印中心" }));
+    confirm.mockClear();
+    await user.click(screen.getByRole("button", { name: "导出" }));
+    await user.click(screen.getByRole("menuitem", { name: "导出整件专利（PATDOC）" }));
+    expect(await screen.findByRole("dialog", { name: "导出专利文档" })).toBeDefined();
+    expect(confirm).not.toHaveBeenCalled();
+    expect(exportAuxiliaryPdf).toHaveBeenCalledTimes(1);
+    expect(editor!.getHTML()).toContain("data-ai-revision");
+  } finally {
+    ui.unmount();
+    hook.mockRestore();
+    ctx.mockRestore();
+  }
+});
+
+test("a closed assistant can open on a drawing page for whole-patent reading, without a writable editor", async () => {
+  const user = userEvent.setup();
+  installPatentTrashTestApi({});
+  const hook = vi.spyOn(assistantHook, "useTextPolish");
+  const ui = render(<App />);
+  try {
+    await openPatentFromLibrary(user);
+    await user.click(screen.getByRole("tab", { name: "说明书附图" }));
+    await user.click(
+      within(screen.getByRole("toolbar", { name: "常用工具" })).getByRole("button", {
+        name: "小栈AI助手",
+      }),
+    );
+    expect(screen.getByRole("complementary", { name: "小栈AI助手" })).toBeTruthy();
+    expect(hook.mock.lastCall?.[0]).toMatchObject({
+      surface: { kind: "read-only", view: "description-drawings" },
+      editor: null,
+    });
+  } finally {
+    ui.unmount();
+    hook.mockRestore();
+  }
+});
+
 test("hides retired auxiliary documents without removing historical data", async () => {
   const user = userEvent.setup();
   const existing = patentSummary("往复式夹具", 1);
@@ -6240,6 +6802,127 @@ test("hides retired auxiliary documents without removing historical data", async
   expect(screen.queryByRole("button", { name: "新建其他文档" })).toBeNull();
   expect(opened.patent.auxiliaryDocuments[0]?.title).toBe("实验记录");
 });
+
+test.each(["DOCX", "PDF"] as const)(
+  "checks pending AI revisions against the final saved %s export revision",
+  async (format) => {
+    const user = userEvent.setup();
+    installPatentTrashTestApi({});
+    const calls = format === "DOCX" ? exportPatentDocx : exportPatentPdf;
+    window.patentApi.patents.applyBookEdit = vi.fn<PatentApi["patents"]["applyBookEdit"]>(
+      async (request) => ({
+        ok: true,
+        value: {
+          patentId: request.patentId,
+          revision: request.expectedRevision + 1,
+          savedAt: "2026-08-02T08:00:00.000Z",
+        },
+      }),
+    );
+    const flush = vi.mocked(window.patentApi.patents.flush);
+    let release!: () => void;
+    const held = new Promise<void>((done) => {
+      release = done;
+    });
+    const hook = vi.spyOn(assistantHook, "useTextPolish");
+    const ui = render(<App />);
+    try {
+      await openPatentFromLibrary(user);
+      await user.click(screen.getByRole("tab", { name: "说明书" }));
+      await waitFor(() => {
+        expect(hook.mock.lastCall?.[0].bookKind).toBe("description");
+        expect(hook.mock.lastCall?.[0].editor?.view.dom.getAttribute("aria-label")).toBe(
+          "编辑 说明书",
+        );
+      });
+      const editor = hook.mock.lastCall![0].editor!;
+      const original = editor.state.doc;
+      let paragraph: { id: string; text: string } | undefined;
+      original.forEach((node) => {
+        if (!paragraph && node.type.name === "paragraph" && node.attrs.nodeId && node.textContent)
+          paragraph = { id: node.attrs.nodeId as string, text: node.textContent };
+      });
+      if (!paragraph) throw Error("Test fixture requires a prose paragraph");
+      const target = paragraph;
+      const turn = captureAssistantTurn(editor, "description", undefined, "修改当前文档");
+      flush.mockClear();
+      flush.mockImplementationOnce(flush.getMockImplementation()!);
+      flush.mockImplementationOnce(async (request) => {
+        await held;
+        return {
+          ok: true,
+          value: {
+            patentId: request.patentId,
+            revision: request.expectedRevision,
+            flushedAt: "2026-08-02T08:00:00.000Z",
+          },
+        };
+      });
+      const exportSingle = async () => {
+        await chooseToolbarExport(user, format);
+        const dialog = await screen.findByRole("dialog", { name: "导出专利文档" });
+        await user.selectOptions(
+          within(dialog).getByRole("combobox", { name: "导出范围" }),
+          "single",
+        );
+        await user.click(within(dialog).getByRole("button", { name: /^(?:导出|仍导出草稿)$/u }));
+      };
+      await exportSingle();
+      // The first flush precedes the formatting check. Hold the final output preparation.
+      await waitFor(() => expect(flush).toHaveBeenCalledTimes(2));
+      vi.mocked(appDialogs.confirmAppAction).mockResolvedValue(false);
+      await act(async () => {
+        expect(
+          stageAssistantDocumentEdits(editor, turn, [
+            {
+              blockId: target.id,
+              part: 0,
+              originalText: target.text,
+              replacement: target.text + "拟稿。",
+            },
+          ]),
+        ).toBe("");
+      });
+      await waitFor(() => expect(window.patentApi.patents.applyBookEdit).toHaveBeenCalled());
+      await act(async () => {
+        release();
+      });
+      await waitFor(() =>
+        expect(flush).toHaveBeenLastCalledWith({
+          patentId: expect.any(String),
+          expectedRevision: 1,
+        }),
+      );
+      expect(vi.mocked(window.patentApi.patents.applyBookEdit).mock.lastCall?.[0]).toMatchObject({
+        bookKind: "description",
+      });
+      await waitFor(() =>
+        expect(appDialogs.confirmAppAction).toHaveBeenCalledWith(
+          expect.stringContaining("说明书有待审 AI 修订"),
+          {
+            title: "此文档含待审 AI 修订",
+            confirmLabel: "保留AI编辑的文字并继续",
+            cancelLabel: "返回审阅",
+          },
+        ),
+      );
+      expect(calls).not.toHaveBeenCalled();
+      expect(editor.getHTML()).toContain("data-ai-revision-id");
+      vi.mocked(appDialogs.confirmAppAction).mockResolvedValue(true);
+      await exportSingle();
+      await waitFor(() =>
+        expect(calls).toHaveBeenCalledWith(
+          expect.objectContaining({ expectedRevision: 1, mode: "single", bookKind: "description" }),
+        ),
+      );
+      expect(editor.getHTML()).toContain("data-ai-revision-id");
+    } finally {
+      release();
+      ui.unmount();
+      hook.mockRestore();
+    }
+  },
+);
 
 test("exports only the active patent book when single-book export is selected", async () => {
   const user = userEvent.setup();

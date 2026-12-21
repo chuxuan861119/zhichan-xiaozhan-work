@@ -2,6 +2,15 @@ import { expect, test } from "vitest";
 import { stripTextPolishReasoning, validateTextPolishHistoryEntry } from "./text-polish-history.js";
 
 const id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+test("allows well-formed patent preferences but rejects corrupt pinned history", () => {
+  const check = (pin: string) =>
+    validateTextPolishHistoryEntry(
+      "text-polish-history/" + id + "/preferences.json",
+      new TextEncoder().encode(JSON.stringify({ patentNotes: "术语", pins: [pin] })),
+    );
+  expect(() => check(id)).not.toThrow();
+  expect(() => check("unknown")).toThrow();
+});
 test("strips only the transient snapshot field from parseable recovery data", () => {
   const record = {
     snapshot: {

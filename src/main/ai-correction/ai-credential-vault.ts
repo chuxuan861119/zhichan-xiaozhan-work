@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
-import { chmod, copyFile, readFile, unlink } from "node:fs/promises";
+import { access, chmod, copyFile, readFile, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import writeFileAtomic from "write-file-atomic";
 import { z } from "zod";
@@ -48,6 +48,31 @@ function isNodeError(error: unknown, code: string): boolean {
 }
 
 export class AiCredentialVault {
+  #credentialRevision = 0;
+  // A crash between writing the encrypted envelope and persisting settings must
+  // not allow this profile to be used with unconfirmed settings after restart.
+  #marker(id: string) {
+    return join(this.userDataPath, "ai-key-pending-" + z.uuid().parse(id));
+  }
+  async #pending(id: string) {
+    try {
+      await access(this.#marker(id));
+      return true;
+    } catch (error) {
+      return !isNodeError(error, "ENOENT");
+    }
+  }
+  async #confirm(id: string) {
+    try {
+      await unlink(this.#marker(id));
+    } catch (error) {
+      if (!isNodeError(error, "ENOENT")) throw new AiCredentialError();
+    }
+  }
+  get credentialRevision() {
+    return this.#credentialRevision;
+  }
+
   #mutation: Promise<void> = Promise.resolve();
   #unlocked: { identity: string; keys: Record<string, string> } | null = null;
 
@@ -85,8 +110,10 @@ export class AiCredentialVault {
 
   async hasApiKey(profileId: string): Promise<boolean> {
     try {
-      return await this.#serialize(async () =>
-        Boolean((await this.#readKeyMap({ indexLegacy: true }))[profileId]),
+      return await this.#serialize(
+        async () =>
+          !(await this.#pending(profileId)) &&
+          Boolean((await this.#readKeyMap({ indexLegacy: true }))[profileId]),
       );
     } catch {
       return false;
@@ -96,9 +123,16 @@ export class AiCredentialVault {
   async listProfileIds(): Promise<string[]> {
     try {
       const { envelope, identity } = await this.#readEnvelope();
-      if (envelope.version === 3) return [...envelope.profileIds];
-      if (envelope.version === 1) return [LEGACY_AI_PROFILE_ID];
-      return this.#unlocked?.identity === identity ? Object.keys(this.#unlocked.keys) : [];
+      const ids =
+        envelope.version === 3
+          ? envelope.profileIds
+          : envelope.version === 1
+            ? [LEGACY_AI_PROFILE_ID]
+            : this.#unlocked?.identity === identity
+              ? Object.keys(this.#unlocked.keys)
+              : [];
+      const blocked = await Promise.all(ids.map((id) => this.#pending(id)));
+      return ids.filter((_, i) => !blocked[i]);
     } catch {
       return [];
     }
@@ -116,7 +150,9 @@ export class AiCredentialVault {
   async setApiKey(
     profileId: string,
     apiKey: string,
-    optionsOrBeforeWrite: { resetUnavailable?: boolean } | (() => void) = {},
+    optionsOrBeforeWrite:
+      | { resetUnavailable?: boolean; commitSettings?: () => Promise<void> }
+      | (() => void) = {},
   ): Promise<void> {
     const options = typeof optionsOrBeforeWrite === "function" ? {} : optionsOrBeforeWrite;
     const beforeWrite =
@@ -126,19 +162,52 @@ export class AiCredentialVault {
     if (value.length === 0 || value.length > 4_000) throw new AiCredentialError();
     await this.#serialize(async () => {
       let keys: Record<string, string>;
+      let backup: string | undefined;
       try {
         keys = await this.#readKeyMap({ allowMissing: true });
       } catch (error) {
         if (!options.resetUnavailable) throw error;
         this.#requireEncryption();
         // Explicit recovery preserves the original before any atomic replacement.
-        const backup = join(this.userDataPath, `ai-credentials.unavailable-${randomUUID()}.json`);
+        backup = join(this.userDataPath, `ai-credentials.unavailable-${randomUUID()}.json`);
         await copyFile(this.#path(), backup, constants.COPYFILE_EXCL);
         await chmod(backup, 0o600);
         keys = {};
       }
       beforeWrite?.();
-      await this.#writeKeyMap({ ...keys, [id]: value });
+      const previousEnvelope = this.#unlocked?.identity;
+      const pending = await this.#pending(id);
+      if (options.commitSettings && !pending)
+        await writeFileAtomic(this.#marker(id), "pending", { encoding: "utf8", mode: 0o600 });
+      try {
+        await this.#writeKeyMap({ ...keys, [id]: value });
+      } catch (error) {
+        if (options.commitSettings && !pending) await this.#confirm(id);
+        throw error;
+      }
+      // Readers queue behind this mutation. Restore the exact encrypted bytes,
+      // including legacy formats, before releasing them on settings failure.
+      try {
+        await options.commitSettings?.();
+      } catch (error) {
+        this.clearSessionCache();
+        try {
+          if (backup) await copyFile(backup, this.#path());
+          else if (previousEnvelope)
+            await this.writeAtomic(this.#path(), previousEnvelope, {
+              encoding: "utf8",
+              mode: 0o600,
+            });
+          else await unlink(this.#path());
+        } catch {
+          this.#credentialRevision++;
+          throw new Error("模型配置保存失败，密钥未能恢复。请重新设置密钥后再使用 AI。");
+        }
+        if (!pending) await this.#confirm(id);
+        throw error;
+      }
+      this.#credentialRevision++;
+      if (pending || options.commitSettings) await this.#confirm(id);
     });
   }
 
@@ -155,15 +224,19 @@ export class AiCredentialVault {
           if (!isNodeError(error, "ENOENT")) throw new AiCredentialError();
         }
         this.clearSessionCache();
+        this.#credentialRevision++;
         return;
       }
       await this.#writeKeyMap(keys);
+      this.#credentialRevision++;
     });
   }
 
   async withApiKey<T>(profileId: string, use: (apiKey: string) => Promise<T>): Promise<T> {
     const key = await this.#serialize(
-      async () => (await this.#readKeyMap({ indexLegacy: true }))[profileId],
+      async () =>
+        !(await this.#pending(profileId)) &&
+        (await this.#readKeyMap({ indexLegacy: true }))[profileId],
     );
     if (!key) throw new AiCredentialError();
     return await use(key);

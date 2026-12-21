@@ -5,9 +5,14 @@ import type {
 } from "../../shared/ai-correction/contract.js";
 import { aiContentBlocks, mixedSelection } from "../../shared/ai-correction/mixed-content.js";
 import type { TextPolishSelectionScope } from "../../shared/ai-correction/text-polish-contract.js";
+import {
+  isDeletedAiRevision,
+  projectAiRevisionBlocks,
+} from "../../shared/document/ai-revisions.js";
 import type { BlockNode, InlineNode, ParagraphNode } from "../../shared/document/model.js";
 import { parseClaimParagraphs } from "../../shared/patent/claim-text-tools.js";
 import type { CanonicalPatent } from "../../shared/patent/model.js";
+import { nestedBlocks } from "../../shared/patent-inspection/blocks.js";
 import type { ProviderSegment } from "./prompt.js";
 import { calculateDocumentCoverage } from "./prompt-context.js";
 
@@ -76,9 +81,42 @@ function sha256(value: string): string {
   return createHash("sha256").update(value).digest("hex");
 }
 
+// IPC selection offsets refer to the live, marked-up editor, while provider
+// context and correction anchors always use the proposed (deletions omitted) text.
+function projectedSelection<T extends AiCorrectionScope>(blocks: BlockNode[], scope: T): T {
+  if (scope.kind !== "selection") return scope;
+  const byId = new Map(nestedBlocks(blocks).map((node) => [node.id, node]));
+  return {
+    ...scope,
+    blocks: scope.blocks.map((span) => {
+      const node = byId.get(span.blockId);
+      if (node?.type !== "paragraph" && node?.type !== "heading") return span;
+      let offset = 0,
+        omitted = 0;
+      for (const run of node.content) {
+        const end = offset + (run.type === "text" ? run.text.length : 1);
+        if (run.type === "text" && isDeletedAiRevision(run)) {
+          if (offset < span.endOffset && end > span.startOffset)
+            throw new PatentContextError(
+              "INVALID_SELECTION",
+              "选区包含待删除文字，请先处理修订或重新选择。",
+            );
+          if (end <= span.startOffset) omitted += run.text.length;
+        }
+        offset = end;
+      }
+      return {
+        ...span,
+        startOffset: span.startOffset - omitted,
+        endOffset: span.endOffset - omitted,
+      };
+    }),
+  };
+}
+
 export function buildPatentCorrectionContext(
   patent: CanonicalPatent,
-  scope: AiCorrectionScope,
+  editorScope: AiCorrectionScope,
   maxCharacters: number,
 ): {
   segments: PatentCorrectionSegment[];
@@ -86,10 +124,15 @@ export function buildPatentCorrectionContext(
   sourceTexts: Record<string, string>;
   documentComplete: boolean;
 } {
-  const book = patent.books.find((candidate) => candidate.kind === scope.bookKind);
+  const book = patent.books.find((candidate) => candidate.kind === editorScope.bookKind);
   if (!book) throw new PatentContextError("BOOK_NOT_FOUND", "未找到需要检查的专利书册。");
-  const legacy = new Map(book.document.content.flatMap(textBlocks).map((b) => [b.id, b]));
-  const contentBlocks = aiContentBlocks(book.document.content);
+  const draft = projectAiRevisionBlocks(book.document.content);
+  const scope =
+    draft === book.document.content
+      ? editorScope
+      : projectedSelection(book.document.content, editorScope);
+  const legacy = new Map(draft.flatMap(textBlocks).map((b) => [b.id, b]));
+  const contentBlocks = aiContentBlocks(draft);
   const blocks = contentBlocks.map((block) => ({
     id: block.id,
     type: block.type,
@@ -262,13 +305,18 @@ export function buildPatentCorrectionContext(
 
 export function buildPatentPolishSelection(
   patent: CanonicalPatent,
-  scope: TextPolishSelectionScope,
+  editorScope: TextPolishSelectionScope,
   maxCharacters: number,
 ): { text: string; blocks: TextPolishSelectionScope["blocks"]; formatVersion?: 2 } {
-  const book = patent.books.find((candidate) => candidate.kind === scope.bookKind);
+  const book = patent.books.find((candidate) => candidate.kind === editorScope.bookKind);
   if (!book) throw new PatentContextError("BOOK_NOT_FOUND", "未找到需要润色的专利书册。");
+  const draft = projectAiRevisionBlocks(book.document.content);
+  const scope =
+    draft === book.document.content
+      ? editorScope
+      : projectedSelection(book.document.content, editorScope);
   if (scope.formatVersion === 2) {
-    const mixed = mixedSelection(aiContentBlocks(book.document.content), scope.blocks);
+    const mixed = mixedSelection(aiContentBlocks(draft), scope.blocks);
     if (!mixed.text.trim() || sha256(mixed.text) !== scope.selectedTextHash)
       throw new PatentContextError("INVALID_SELECTION", "选区内容或结构已变化，请重新选择。");
     if (mixed.text.length > maxCharacters)
@@ -276,9 +324,9 @@ export function buildPatentPolishSelection(
         "CONTENT_TOO_LARGE",
         "选区超过当前处理容量，请分段选择；公式和表格无需转换图片。",
       );
-    return { text: mixed.text, blocks: scope.blocks, formatVersion: 2 };
+    return { text: mixed.text, blocks: editorScope.blocks, formatVersion: 2 };
   }
-  const blocks = book.document.content.flatMap((block, sourceIndex) =>
+  const blocks = draft.flatMap((block, sourceIndex) =>
     block.type === "paragraph" || block.type === "heading"
       ? [
           {
@@ -325,5 +373,5 @@ export function buildPatentPolishSelection(
       "当前选区超过单次最大提交字符数，请缩小范围。",
     );
   }
-  return { text, blocks: scope.blocks };
+  return { text, blocks: editorScope.blocks };
 }

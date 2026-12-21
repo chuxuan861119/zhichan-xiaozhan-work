@@ -8,7 +8,10 @@ import {
 export const MAX_TEXT_POLISH_HISTORY_JSON_BYTES = 16 * 1024 * 1024;
 
 const uuid = "[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}";
-const file = `(?:active\\.json|draft-(?:new|${uuid})\\.json|conversation-${uuid}\\.json)`;
+const file = `(?:preferences\\.json|active\\.json|draft-(?:new|${uuid})\\.json|conversation-${uuid}\\.json)`;
+export const assistantPreferencesSchema = z
+  .object({ patentNotes: z.string().max(2000), pins: z.array(z.uuid()) })
+  .strict();
 export const textPolishHistoryPathPattern = new RegExp(
   `^text-polish-history/(${uuid})/(${file})(?:\\.unreadable-${uuid})?$`,
   "u",
@@ -41,11 +44,13 @@ export function validateTextPolishHistoryEntry(logicalPath: string, bytes: Uint8
   const name = match[2] ?? "";
   if (name === "active.json")
     z.object({ conversationId: z.uuid().nullable() }).strict().parse(value);
+  else if (name === "preferences.json") assistantPreferencesSchema.parse(value);
   else if (name.startsWith("draft-")) TextPolishInputDraftSchema.parse(value);
   else {
     const record = z
       .object({
         updatedAt: z.string(),
+        folder: z.enum(["archive", "trash"]).optional(),
         title: z.string().trim().min(1).max(80).optional(),
         snapshot: TextPolishConversationSnapshotSchema,
       })

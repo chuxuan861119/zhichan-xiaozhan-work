@@ -197,7 +197,7 @@ type PatentContextValue = {
     drawingProjectEdits?: DrawingProjectEdits,
     preserveReplacementWidths?: boolean,
     naturalSizeFigureIds?: readonly string[],
-  ): void;
+  ): boolean | void;
   appendImportedPatentFigures(
     patentId: string,
     importedFigures: PatentFigure[],
@@ -314,7 +314,7 @@ type PatentContextValue = {
   preparePatentExport(
     patentId: string,
   ): ReturnType<PatentContextValue["prepareActivePatentExport"]>;
-  prepareActiveAiCorrection(): Promise<{
+  prepareActiveAiCorrection(targetSessionId?: string): Promise<{
     patentId: string;
     sessionId: string;
     expectedRevision: number;
@@ -2209,11 +2209,11 @@ export function PatentProvider({
       preserveReplacementWidths = false,
       naturalSizeFigureIds: readonly string[] = [],
     ) => {
-      if (automationLocks.current.has(patentId)) return;
+      if (automationLocks.current.has(patentId)) return false;
       const session = stateRef.current.sessions.find(
         (candidate) => candidate.patentId === patentId,
       );
-      if (!session) return;
+      if (!session) return false;
       const queue = ensureQueue(session);
       const before = history ? captureDescriptionDrawingState(queue.snapshot().patent) : null;
       const snapshot = queue.enqueueFigureEdit({
@@ -2242,6 +2242,7 @@ export function PatentProvider({
           after: captureDescriptionDrawingState(snapshot.patent),
         });
       }
+      return true;
     },
     [ensureQueue],
   );
@@ -2812,15 +2813,21 @@ export function PatentProvider({
     return activeSession ? preparePatentExport(activeSession.patentId) : null;
   }, [activeSession, preparePatentExport]);
 
-  const prepareActiveAiCorrection = useCallback(async () => {
-    if (!activeSession || !(await drainPatent(activeSession))) return null;
-    const snapshot = ensureQueue(activeSession).snapshot();
-    return {
-      patentId: activeSession.patentId,
-      sessionId: activeSession.sessionId,
-      expectedRevision: snapshot.persistedRevision,
-    };
-  }, [activeSession, drainPatent, ensureQueue]);
+  const prepareActiveAiCorrection = useCallback(
+    async (targetSessionId?: string) => {
+      const session = targetSessionId
+        ? stateRef.current.sessions.find((s) => s.sessionId === targetSessionId)
+        : activeSession;
+      if (!session || !(await drainPatent(session))) return null;
+      const snapshot = ensureQueue(session).snapshot();
+      return {
+        patentId: session.patentId,
+        sessionId: session.sessionId,
+        expectedRevision: snapshot.persistedRevision,
+      };
+    },
+    [activeSession, drainPatent, ensureQueue],
+  );
 
   const exportActivePatdoc = useCallback(
     async (suggestedName?: string, workspace?: PatdocWorkspace) => {

@@ -45,7 +45,7 @@ export async function prepareCadAssets(
     : z
         .object({ svgFrame: FrameSchema, entityCount: z.number().int().nonnegative().optional() })
         .parse(
-          JSON.parse(Buffer.from(await run(root, "dxf-to-scene", dxf, options)).toString("utf8")),
+          JSON.parse(Buffer.from(await run(root, "dxf-to-frame", dxf, options)).toString("utf8")),
         );
   // An empty kernel has a one-unit sentinel extent, not a useful engineering sheet.
   const natural =

@@ -77,7 +77,9 @@ it("uses only the configured preview channel and labels current releases honestl
   version = "1.1.4";
   expect((await service.check()).status).toBe("available");
   await service.openDownload("1.1.4");
-  expect(opened).toHaveBeenCalledWith("https://zcxzz.cn/downloads/work-1.1.4.exe");
+  expect(opened).toHaveBeenCalledWith(
+    "https://zcxzz.cn/downloads/work-1.1.4.exe?download_source=update",
+  );
   channel = "stable";
   expect((await service.check()).status).toBe("error");
   await expect(service.openDownload("1.1.4")).rejects.toThrow();

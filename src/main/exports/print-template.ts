@@ -19,6 +19,7 @@ import {
 import { resolveTableColumnWidthsMm } from "../../shared/document/table-column-widths.js";
 import { pageBodyWidthMm, tableExceedsPage } from "../../shared/document/table-page-fit.js";
 import "katex/contrib/mhchem";
+import { projectAiRevisionBlocks } from "../../shared/document/ai-revisions.js";
 import {
   type BlockNode,
   type CanonicalDocument,
@@ -31,7 +32,7 @@ import {
   type TableCell,
   type TextMark,
 } from "../../shared/document/model.js";
-import type { ExportIssue } from "../../shared/exports/report.js";
+import { type ExportIssue, pendingAiRevisionExportIssue } from "../../shared/exports/report.js";
 import {
   createDefaultPrintSettings,
   type PrintLayoutSettings,
@@ -43,6 +44,7 @@ import type { StoredAsset } from "../assets/asset-store.js";
 import { isVectorSvgSafeForExport } from "../assets/vector-image-safety.js";
 import { prepareChemicalStructureExport, sanitizeExportSvg } from "./chemical-structure-export.js";
 import { type FormulaFallbackImage, renderFormulaFallback } from "./formula-fallback.js";
+import { PrintTableWidthError } from "./print-error.js";
 
 const require = createRequire(import.meta.url);
 const katexCssPath = require.resolve("katex/dist/katex.min.css");
@@ -415,8 +417,14 @@ async function renderBlock(node: BlockNode, context: RenderContext): Promise<str
       const columns = resolvedWidths
         .map((width) => `<col${styleAttribute({ width: `${width}mm` })}>`)
         .join("");
+      // HTML cannot span a cell from THEAD into TBODY. Keep the merged cells
+      // in one group in that case, including TH semantics, without repeating the header.
+      const crossesHeader = node.rows
+        .slice(0, headerRowCount)
+        .some((row, index) => row.cells.some((cell) => index + cell.rowSpan > headerRowCount));
+      const groupedHeader = crossesHeader ? 0 : headerRowCount;
       const head =
-        headerRowCount > 0 ? `<thead>${rows.slice(0, headerRowCount).join("")}</thead>` : "";
+        groupedHeader > 0 ? `<thead>${rows.slice(0, groupedHeader).join("")}</thead>` : "";
       const annotations = visibleTableAnnotations(node, context.tableNameNumbers.get(node.id));
       const width = formatMillimetres(resolvedWidths.reduce((sum, width) => sum + width, 0));
       const margins = {
@@ -441,7 +449,7 @@ async function renderBlock(node: BlockNode, context: RenderContext): Promise<str
       const note = annotations.note
         ? `<div class="table-note"${styleAttribute({ ...annotationStyles, "text-align": "left", "margin-top": "2mm", "break-before": "avoid" })}>${escapeHtml(annotations.note).replaceAll("\n", "<br>")}</div>`
         : "";
-      return `${name}<table${styleAttribute({ width, "table-layout": "fixed", ...margins })}><colgroup>${columns}</colgroup>${head}<tbody>${rows.slice(headerRowCount).join("")}</tbody></table>${note}`;
+      return `${name}<table${styleAttribute({ width, "table-layout": "fixed", ...margins })}><colgroup>${columns}</colgroup>${head}<tbody>${rows.slice(groupedHeader).join("")}</tbody></table>${note}`;
     }
     case "block-formula":
       return `<div class="block-formula" style="text-align: ${node.alignment ?? "center"}${node.fontSizePt != null ? `; font-size: ${node.fontSizePt}pt` : ""}${node.color ? `; color: ${node.color}` : ""}">${await renderFormula(node.source, true, context, node.color)}</div>`;
@@ -466,7 +474,7 @@ async function renderBlock(node: BlockNode, context: RenderContext): Promise<str
   }
 }
 
-function isLayoutCandidate(value: unknown): boolean {
+function isLayoutCandidate(value: unknown): value is PrintLayoutSettings {
   return (
     typeof value === "object" &&
     value !== null &&
@@ -496,6 +504,20 @@ function resolveMargins(document: PrintableDocument, margins: PrintMargins): str
 
 type PrintableDocument = CanonicalDocument | PatentBookDocument;
 
+function printBodyWidthPx(document: PrintableDocument, layout: PrintLayoutSettings | null): number {
+  const page = layout
+    ? getPaperSizeMillimetres(layout.paperSize, layout.orientation)
+    : document.page;
+  const margins = layout?.margins;
+  const horizontalMargins =
+    margins?.mode === "none"
+      ? 0
+      : margins?.mode === "custom"
+        ? margins.leftMm + margins.rightMm
+        : document.page.marginLeftMm + document.page.marginRightMm;
+  return (Math.max(1, page.widthMm - horizontalMargins) * 96) / 25.4;
+}
+
 function fixedStyles(
   document: PrintableDocument,
   layout: PrintLayoutSettings | null,
@@ -521,6 +543,7 @@ function fixedStyles(
         : document.page.marginTopMm;
   return `
 @page { size: ${pageSize}; margin: ${margin}; }
+:root { --patent-print-body-width: ${printBodyWidthPx(document, layout)}px; }
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; background: #fff; color: #000; }
 body { width: auto; font-family: SimSun, serif; font-size: 14pt; }
@@ -598,7 +621,7 @@ export async function renderPrintHtml(
       (node) => node.type === "table" && tableExceedsPage(node, pageBodyWidthMm(document.page)),
     )
   ) {
-    throw new Error("表格超出正文宽度，请在编辑器中适配正文宽度或减少列数后再导出、打印。");
+    throw new PrintTableWidthError();
   }
   const layout = isLayoutCandidate(layoutOrOverrides)
     ? PrintLayoutSettingsSchema.parse(layoutOrOverrides)
@@ -608,6 +631,11 @@ export async function renderPrintHtml(
   const dependenciesOverrides = isLayoutCandidate(layoutOrOverrides)
     ? overrides
     : layoutOrOverrides;
+  const projected = projectAiRevisionBlocks(document.content);
+  if (projected !== document.content) {
+    dependenciesOverrides.onIssue?.(pendingAiRevisionExportIssue);
+    document.content = projected;
+  }
   const assetMap = new Map(assets.map((asset) => [asset.descriptor.assetId, asset]));
   const context: RenderContext = {
     tableNameNumbers: tableNameNumbers(document.content),
@@ -657,7 +685,7 @@ export async function renderPrintDocumentsHtml(
     );
     const body = /<body>([\s\S]*)<\/body>/u.exec(html)?.[1] ?? "";
     sections.push(
-      `<section style="page:${name};min-height:1px;${index ? "break-before:page" : ""}">${body}</section>`,
+      `<section data-print-book style="--patent-print-body-width:${printBodyWidthPx(document, layout)}px;page:${name};min-height:1px;${index ? "break-before:page" : ""}">${body}</section>`,
     );
   }
   return `<!doctype html><html lang="zh-CN"><head><meta charset="UTF-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'"><style>${KATEX_CSS}\n${KATEX_DATA_FONT_CSS}\n${styles.join("\n")}</style></head><body>${sections.join("")}</body></html>`;

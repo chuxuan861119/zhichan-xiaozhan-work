@@ -6,8 +6,15 @@ import {
   convertOmmlElement,
   expandSelfClosingMathElements,
   inferFormulaKind,
+  splitOmmlFormulaGroup,
 } from "../../../shared/document/omml-to-latex";
-import { PATENT_FIRST_LINE_INDENT_MM } from "../../../shared/patent/formatting";
+import {
+  PATENT_FIRST_LINE_INDENT_MM,
+  startsWithManualFirstLineIndent,
+} from "../../../shared/patent/formatting";
+
+export { startsWithManualFirstLineIndent } from "../../../shared/patent/formatting";
+
 import { imageImportLimitError } from "./image/image-import-limits";
 import { preserveTablePasteFormatting } from "./table/paste-table-formatting";
 
@@ -75,17 +82,6 @@ function lengthToMillimeters(
   }
   if (!Number.isFinite(millimeters) || millimeters < 0) return null;
   return Math.round(millimeters * 100) / 100;
-}
-
-/**
- * 段落开头是否已经用空白字符自行表达首行缩进：一个制表符或全角空格相当于一个字符
- * 宽度以上，半角空格（含粘贴后展开的不换行空格）需两个才算一个缩进。
- * 这类段落不再叠加正文默认缩进，避免双重缩进。
- */
-export function startsWithManualFirstLineIndent(text: string): boolean {
-  const run = /^[\t \u00A0\u3000]+/u.exec(text)?.[0] ?? "";
-  if (/^[\r\n]/u.test(text.slice(run.length))) return false;
-  return /[\t\u3000]/u.test(run) || run.length >= 2;
 }
 
 /** 常见 CSS 颜色名 → 6 位十六进制（不含 #）。 */
@@ -569,7 +565,11 @@ function cleanStyle(
       const indentMm = lengthToMillimeters(style.textIndent, fontSizePt);
       if (indentMm !== null && indentMm <= 80) {
         element.setAttribute("data-paragraph-indent-mm", String(indentMm));
-      } else if (sourceParagraphs && !element.hasAttribute("data-paragraph-indent-mm")) {
+      } else if (
+        sourceParagraphs &&
+        element.tagName !== "P" &&
+        !element.hasAttribute("data-paragraph-indent-mm")
+      ) {
         element.setAttribute("data-paragraph-indent-mm", "0");
       }
     }
@@ -930,45 +930,50 @@ export function sanitizePastedHtmlWithFormulas(
     if (!isFormulaElement(element)) continue;
     if (element.parentElement && isFormulaElement(element.parentElement)) continue;
     const tag = element.nodeName.toLowerCase();
-    let latex: string | null = null;
-    if (tag === "math") {
-      try {
-        const mathMl = element.outerHTML;
-        latex = MathMLToLaTeX.convert(
-          mathMl.includes("xmlns")
-            ? mathMl
-            : mathMl.replace(/^<math/, '<math xmlns="http://www.w3.org/1998/Math/MathML"'),
-        );
-      } catch {
-        latex = null;
-      }
-    } else {
-      try {
-        latex = convertOmmlElement(element).replace(/\s+/gu, " ").trim();
-      } catch {
-        latex = null;
-      }
-    }
     if (capabilities && !capabilities.formulas) {
       simplifications.push("当前文档不支持公式，请核对转换后的文字");
-      // 编辑器不支持公式：降级为公式内部纯文本，避免内容丢失。
-      element.replaceWith(parsed.createTextNode(element.textContent ?? ""));
-      continue;
-    }
-    if (!latex) {
-      simplifications.push("部分公式未能转换，请通过公式功能补充");
-      // 转换失败：保留内部文本，不丢内容。
       element.replaceWith(parsed.createTextNode(element.textContent ?? ""));
       continue;
     }
     const block = tag === "m:omathpara" || element.getAttribute("display") === "block";
-    const index = formulas.length;
-    formulas.push({ latex, kind: inferFormulaKind(latex), block });
-    const token = parsed.createElement(
-      block && !element.parentElement?.closest("p,h1,h2,h3,h4,h5,h6") ? "p" : "span",
-    );
-    token.textContent = formulaToken(index);
-    element.replaceWith(token);
+    const tokenTag = block && !element.parentElement?.closest("p,h1,h2,h3,h4,h5,h6") ? "p" : "span";
+    const replacements: Node[] = [];
+    for (const equation of splitOmmlFormulaGroup(element)) {
+      if (tokenTag === "span" && replacements.length) replacements.push(parsed.createElement("br"));
+      let latex: string | null = null;
+      if (tag === "math") {
+        try {
+          const mathMl = element.outerHTML;
+          latex = MathMLToLaTeX.convert(
+            mathMl.includes("xmlns")
+              ? mathMl
+              : mathMl.replace(/^<math/, '<math xmlns="http://www.w3.org/1998/Math/MathML"'),
+          );
+        } catch {
+          latex = null;
+        }
+      } else {
+        try {
+          latex = convertOmmlElement(equation).replace(/\s+/gu, " ").trim();
+        } catch {
+          latex = null;
+        }
+      }
+      if (!latex) {
+        simplifications.push("部分公式未能转换，请通过公式功能补充");
+        // 转换失败：保留内部文本，不丢内容。
+        const fallback = parsed.createElement(tokenTag);
+        fallback.textContent = equation.textContent ?? "";
+        replacements.push(fallback);
+        continue;
+      }
+      const index = formulas.length;
+      formulas.push({ latex, kind: inferFormulaKind(latex), block });
+      const token = parsed.createElement(tokenTag);
+      token.textContent = formulaToken(index);
+      replacements.push(token);
+    }
+    element.replaceWith(...replacements);
   }
 
   const nestedTables = [...parsed.body.querySelectorAll("table table")].reverse();
@@ -1037,6 +1042,18 @@ export function sanitizePastedHtmlWithFormulas(
   }
   // cleanStyle 已定下显式缩进与对齐，此时再为其余正文段落补默认首行缩进。
   if (!internalProseMirrorSlice) {
+    // Keep literal whitespace, suppress duplicate layout indentation, and honor
+    // an explicit request to keep source layout for otherwise unspecified lines.
+    for (const paragraph of parsed.body.querySelectorAll<HTMLElement>("p")) {
+      if (
+        !paragraph.closest("li, td, th") &&
+        startsWithManualFirstLineIndent(paragraph.textContent ?? "") &&
+        Number(paragraph.getAttribute("data-paragraph-indent-mm")) > 0
+      )
+        paragraph.setAttribute("data-paragraph-indent-mm", "0");
+      else if (requestedMode === "source" && !paragraph.hasAttribute("data-paragraph-indent-mm"))
+        paragraph.setAttribute("data-paragraph-indent-mm", "0");
+    }
     if (requestedMode === "body") {
       for (const paragraph of parsed.body.querySelectorAll<HTMLElement>("p")) {
         if (
@@ -1048,7 +1065,7 @@ export function sanitizePastedHtmlWithFormulas(
         paragraph.removeAttribute("data-paragraph-indent-mm");
       }
     }
-    if (paragraphMode === "body") applyDefaultParagraphIndent(parsed.body);
+    applyDefaultParagraphIndent(parsed.body);
   }
   // The persisted model supports flat lists. Hoist nested items without dropping
   // text after a sublist or rejecting the complete paste operation.
@@ -1122,6 +1139,7 @@ export function sanitizePastedHtmlWithFormulas(
       "data-table-note-enabled",
       "data-table-note",
       "data-header-row-count",
+      "data-omitted-grid",
       "data-row-height-mm",
       "data-row-height-rule",
       "data-padding-top-mm",

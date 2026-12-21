@@ -22,16 +22,13 @@ export const DEFAULT_KLECKS_RESOURCE_POLICY: Readonly<KlecksResourcePolicy> = Ob
   retainedMultiplier: 1.5,
 });
 export function grantedKlecksResourcePolicy(limitBytes: number): KlecksResourcePolicy {
-  if (
-    !Number.isSafeInteger(limitBytes) ||
-    limitBytes < 512 * 1024 ** 2 ||
-    limitBytes > DEFAULT_KLECKS_RESOURCE_POLICY.limitBytes
-  )
+  if (!Number.isSafeInteger(limitBytes) || limitBytes < 512 * 1024 ** 2)
     throw new Error("图片编辑器资源配额无效。");
   return { ...DEFAULT_KLECKS_RESOURCE_POLICY, limitBytes };
 }
 export class KlecksResourceBudget {
   private reservations = 0;
+  private liveLimit: number | undefined;
   private readonly policy: KlecksResourcePolicy;
   constructor(
     private readonly retainedBytes: () => number,
@@ -48,19 +45,26 @@ export class KlecksResourceBudget {
     )
       throw new Error("编辑器资源预算配置无效。");
   }
-  estimate(): number {
+  private residentEstimate(): number {
     const retained = this.retainedBytes();
     if (!Number.isSafeInteger(retained) || retained < 0)
       throw new Error("无法确认编辑器资源占用。");
-    return (
-      this.policy.baselineBytes + retained * this.policy.retainedMultiplier + this.reservations
-    );
+    return this.policy.baselineBytes + retained * this.policy.retainedMultiplier;
+  }
+  estimate(): number {
+    return this.residentEstimate() + this.reservations;
+  }
+  updateAvailableMemory(availableBytes: number): void {
+    if (!Number.isSafeInteger(availableBytes) || availableBytes < 0)
+      throw new Error("可用内存读数无效。");
+    // Already-resident image data is reflected in the OS reading. Count any subsequent growth.
+    this.liveLimit = this.residentEstimate() + availableBytes;
   }
   reserve(additionalEstimatedBytes: number): () => void {
     if (
       !Number.isSafeInteger(additionalEstimatedBytes) ||
       additionalEstimatedBytes < 0 ||
-      this.estimate() + additionalEstimatedBytes > this.policy.limitBytes
+      this.estimate() + additionalEstimatedBytes > (this.liveLimit ?? this.policy.limitBytes)
     ) {
       throw Object.assign(new Error(KLECKS_RESOURCE_LIMIT_MESSAGE), {
         code: "EDITOR_RESOURCE_LIMIT",

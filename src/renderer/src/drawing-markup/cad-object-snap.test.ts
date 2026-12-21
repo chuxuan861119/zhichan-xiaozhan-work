@@ -2,6 +2,32 @@ import { expect, test } from "vitest";
 import { resolveCadSnap } from "./cad-object-snap";
 import type { CadScene } from "./cadcraft-client";
 
+test("endpoint-only capture does not enumerate disabled intersections", () => {
+  const scene = lines(
+    [
+      [0, 0],
+      [10, 10],
+    ],
+    [
+      [0, 10],
+      [10, 0],
+    ],
+    [
+      [5, 0],
+      [5, 10],
+    ],
+  );
+  const consulted: string[] = [];
+  const enabled = new Set(["endpoint"] as const);
+  const has = enabled.has.bind(enabled);
+  enabled.has = (type) => {
+    consulted.push(type);
+    return has(type);
+  };
+  expect(resolveCadSnap({ x: 5, y: 5 }, scene, 10, enabled)?.type).toBe("endpoint");
+  expect(consulted.filter((type) => type === "intersection").length).toBeLessThanOrEqual(1);
+});
+
 test("source broad phase never walks fill tessellation or hidden grips", () => {
   const scene = lines([
     [0, 0],

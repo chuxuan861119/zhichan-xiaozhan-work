@@ -1,4 +1,4 @@
-use cadcraft_engine::{Session, doc::Space, geom::Vec2, render};
+use cadcraft_engine::{Session, doc::{Entity, Handle, Space}, geom::Vec2, render};
 use serde_json::{Value, json};
 use wasm_bindgen::prelude::*;
 
@@ -15,6 +15,7 @@ pub fn convert_cad(mode: &str, bytes: &[u8], options: &str, font: &[u8]) -> Resu
 }
 
 mod explode;
+mod edit_delta;
 mod appearance;
 mod gear;
 mod chain;
@@ -36,6 +37,21 @@ pub struct CadcraftSession {
     hatch_preview: Option<hatch_preview::PreparedHatch>,
     checkpoints: std::collections::VecDeque<(String, cadcraft_engine::DocState)>,
     edit_transaction: Option<cadcraft_engine::DocState>,
+}
+
+fn svg_frame(b: cadcraft_engine::geom::Bounds2) -> Value {
+    let (w, h) = if b.is_empty() { (1.0, 1.0) } else { (b.width().max(1e-9), b.height().max(1e-9)) };
+    let margin = w.max(h) * 0.02;
+    let origin = if b.is_empty() { [0.0, 1.0] } else { [b.min.x - margin, b.max.y + margin] };
+    json!({"origin":origin,"width":w+2.0*margin,"height":h+2.0*margin})
+}
+
+impl CadcraftSession {
+    pub(crate) fn frame_metadata(&self) -> Result<String, String> {
+        let doc = self.session.doc().map_err(|e| e.to_string())?;
+        let list = render::build(doc, &Space::Model, &render::Options{lineweights:true,..Default::default()});
+        Ok(json!({"entityCount": doc.entity_count(), "svgFrame": svg_frame(list.bounds)}).to_string())
+    }
 }
 
 #[wasm_bindgen]
@@ -115,15 +131,20 @@ impl CadcraftSession {
                 || grip_entity.is_some_and(|e| {
                     gear::info(&before, e).is_some() || spring::info(&before, e).is_some() || chain::info(&before,e).is_some()
                 });
-            let definitions_changed = !private_definition
-                && (before.layers != after.layers || before.blocks != after.blocks || before.text_styles != after.text_styles);
-            let changed: std::collections::HashSet<_> = after.model.iter()
-                .filter(|e| before.model.get(e.handle).is_none_or(|old| !std::sync::Arc::ptr_eq(old,e)))
-                .map(|e| e.handle).collect();
-            let removed: Vec<_> = before.model.iter().filter(|e| after.model.get(e.handle).is_none()).map(|e| e.handle.hex()).collect();
-            let mut scene: Value = serde_json::from_str(&self.scene_filtered(if definitions_changed {None} else {Some(&changed)})?).map_err(|e| e.to_string())?;
-            scene["removedHandles"] = json!(removed);
-            return Ok(json!({"result":result,"scene":scene}).to_string());
+            let definitions_changed = before.layers != after.layers
+                || before.text_styles != after.text_styles
+                || before.linetypes != after.linetypes
+                || before.dim_styles != after.dim_styles
+                || before.hidden_objects != after.hidden_objects
+                || ["ATTMODE", "DIMSCALE", "FILLMODE", "LTSCALE", "LWDEFAULT", "PDMODE", "PDSIZE", "TEXTFILL", "WIPEOUTFRAME"]
+                    .iter().any(|key| before.header.get(key) != after.header.get(key))
+                || (!private_definition && (before.blocks.len() != after.blocks.len()
+                    || before.blocks.iter().zip(&after.blocks).any(|((ka,a),(kb,b))|
+                        ka != kb || (!std::sync::Arc::ptr_eq(a, b) && a != b))));
+            let delta = edit_delta::ModelDelta::between(&before.model, &after.model);
+            let entities = (!definitions_changed && !delta.reordered).then_some(delta.changed.as_slice());
+            let scene = self.scene_entities(entities, Some(&delta.removed))?;
+            return Ok(format!("{{\"result\":{result},\"scene\":{scene}}}"));
         }
         if command == "bridge.text" {
             return self.edit_text(&params);
@@ -209,15 +230,8 @@ impl CadcraftSession {
             if params["compact"] == true {
                 let before = self.session.doc().map_err(|e| e.to_string())?;
                 let after = preview.session.doc().map_err(|e| e.to_string())?;
-                let changed: std::collections::HashSet<_> = after.model.iter()
-                    .filter(|e| before.model.get(e.handle).is_none_or(|old| !std::sync::Arc::ptr_eq(old, e)))
-                    .map(|e| e.handle).collect();
-                let removed: Vec<_> = before.model.iter()
-                    .filter(|e| after.model.get(e.handle).is_none())
-                    .map(|e| e.handle.hex()).collect();
-                let mut scene: Value = serde_json::from_str(&preview.scene_filtered(Some(&changed))?).map_err(|e| e.to_string())?;
-                scene["removedHandles"] = json!(removed);
-                return Ok(scene.to_string());
+                let delta = edit_delta::ModelDelta::between(&before.model, &after.model);
+                return preview.scene_entities(Some(&delta.changed), Some(&delta.removed));
             }
             return preview.scene();
         }
@@ -310,13 +324,24 @@ impl CadcraftSession {
     }
 
     pub fn scene(&self) -> Result<String, String> {
-        self.scene_filtered(None)
+        self.scene_entities(None, None)
     }
 
-    fn scene_filtered(&self, handles: Option<&std::collections::HashSet<cadcraft_engine::doc::Handle>>) -> Result<String, String> {
+    fn scene_filtered(&self, handles: Option<&std::collections::HashSet<Handle>>) -> Result<String, String> {
+        let Some(handles) = handles else { return self.scene_entities(None, None); };
+        let doc = self.session.doc().map_err(|e| e.to_string())?;
+        let entities: Vec<_> = if handles.len() <= 1 {
+            handles.iter().filter_map(|&handle| doc.model.get(handle)).map(|e| e.as_ref()).collect()
+        } else {
+            doc.model.iter().filter(|e| handles.contains(&e.handle)).map(|e| e.as_ref()).collect()
+        };
+        self.scene_entities(Some(&entities), None)
+    }
+
+    fn scene_entities(&self, selected: Option<&[&Entity]>, removed: Option<&[Handle]>) -> Result<String, String> {
         let state = self.session.state().map_err(|e| e.to_string())?;
-        let list = if let Some(handles) = handles {
-            render::build_entities(&state.doc, state.doc.model.iter().filter(|e| handles.contains(&e.handle)).map(|e| e.as_ref()), &render::Options{lineweights:true,..Default::default()})
+        let list = if let Some(entities) = selected {
+            render::build_entities(&state.doc, entities.iter().copied(), &render::Options{lineweights:true,..Default::default()})
         } else {
             render::build(&state.doc, &Space::Model, &render::Options{lineweights:true,..Default::default()})
         };
@@ -326,42 +351,8 @@ impl CadcraftSession {
         } else {
             json!({"min": [b.min.x, b.min.y], "max": [b.max.x, b.max.y]})
         };
-        // Mirrors upstream SVG export_list's framing, including its empty-drawing frame.
-        let (w, h) = if b.is_empty() {
-            (1.0, 1.0)
-        } else {
-            (b.width().max(1e-9), b.height().max(1e-9))
-        };
-        let margin = w.max(h) * 0.02;
-        let origin = if b.is_empty() {
-            [0.0, 1.0]
-        } else {
-            [b.min.x - margin, b.max.y + margin]
-        };
-        let primitives: Vec<Value> = list
-            .prims
-            .iter()
-            .map(|p| {
-                let kind = match p.kind {
-                    render::Kind::Polyline => "polyline",
-                    render::Kind::Tris => "triangles",
-                    render::Kind::Mask => "mask",
-                    render::Kind::Point => "point",
-                    render::Kind::Infinite { ray: true } => "ray",
-                    render::Kind::Infinite { ray: false } => "infinite",
-                };
-                json!({"handle":p.handle.hex(), "kind":kind,
-                "points":list.points(p).iter().map(|q| [q.x,q.y]).collect::<Vec<_>>(),
-                "color":[p.color.0,p.color.1,p.color.2], "aci7":p.aci7,"lineweight":p.lw})
-            })
-            .collect();
         let gear_meshes = gear_mesh::adjacency(&state.doc);
-        let entities: Vec<Value> = state
-            .doc
-            .model
-            .iter()
-            .filter(|e| handles.is_none_or(|hs| hs.contains(&e.handle)))
-            .map(|e| {
+        let describe = |e: &Entity| {
                 let mut entity = json!({"handle":e.handle.hex(),"type":e.kind.type_name(),"layer":e.common.layer,
                 "locked":state.doc.layer(&e.common.layer).is_some_and(|l| l.locked),
                 "visible":state.doc.is_visible(e),
@@ -423,19 +414,52 @@ impl CadcraftSession {
                     _ => {}
                 }
                 entity
-            })
-            .collect();
-        Ok(
-            json!({"partial":handles.is_some(),"entityCount":state.doc.entity_count(),"revision":state.revision,
+            };
+        let entities: Vec<Value> = if let Some(entities) = selected {
+            entities.iter().map(|e| describe(e)).collect()
+        } else {
+            state.doc.model.iter().map(|e| describe(e)).collect()
+        };
+        let mut metadata = json!({"partial":selected.is_some(),"entityCount":state.doc.entity_count(),"revision":state.revision,
             "selection":state.selection.iter().map(|h|h.hex()).collect::<Vec<_>>(),
-            "bounds":bounds,"svgFrame":{"origin":origin,"width":w+2.0*margin,"height":h+2.0*margin},
+            "bounds":bounds,"svgFrame":svg_frame(b),
             "groups":state.doc.groups.iter().map(|g| json!({"name":g.name,"selectable":g.selectable,
                 "members":g.members.iter().map(|h| h.hex()).collect::<Vec<_>>()})).collect::<Vec<_>>(),
             "appearance":appearance::values(&state.doc,&self.current_common()),
             "linetypes":state.doc.linetypes.iter().map(|l| &l.name).collect::<Vec<_>>(),
-            "entities":entities,"primitives":primitives})
-            .to_string(),
-        )
+            "entities":entities});
+        if let Some(removed) = removed {
+            metadata["removedHandles"] = json!(removed.iter().map(|handle|handle.hex()).collect::<Vec<_>>());
+        }
+        let mut out = serde_json::to_vec(&metadata).map_err(|e| e.to_string())?;
+        out.pop(); // The serialized metadata is always a JSON object.
+        out.extend_from_slice(b",\"primitives\":[");
+        // Stream numeric points rather than building millions of nested Values
+        // and then cloning them into the scene object before serialization.
+        for (i, p) in list.prims.iter().enumerate() {
+            if i != 0 { out.push(b','); }
+            let kind = match p.kind {
+                render::Kind::Polyline => "polyline",
+                render::Kind::Tris => "triangles",
+                render::Kind::Mask => "mask",
+                render::Kind::Point => "point",
+                render::Kind::Infinite { ray: true } => "ray",
+                render::Kind::Infinite { ray: false } => "infinite",
+            };
+            serde_json::to_writer(&mut out, &json!({
+                "handle":p.handle.hex(), "kind":kind, "color":[p.color.0,p.color.1,p.color.2],
+                "aci7":p.aci7, "lineweight":p.lw
+            })).map_err(|e| e.to_string())?;
+            out.pop();
+            out.extend_from_slice(b",\"points\":[");
+            for (j, q) in list.points(p).iter().enumerate() {
+                if j != 0 { out.push(b','); }
+                serde_json::to_writer(&mut out, &[q.x, q.y]).map_err(|e| e.to_string())?;
+            }
+            out.extend_from_slice(b"]}");
+        }
+        out.extend_from_slice(b"]}");
+        String::from_utf8(out).map_err(|e| e.to_string())
     }
 
     pub fn export_dxf(&self) -> Result<Vec<u8>, String> {
@@ -542,9 +566,14 @@ impl CadcraftSession {
         self.session.clipboard_base = source.session.clipboard_base;
         self.session.clipboard_source = source.session.clipboard_source.clone();
         let result=(|| -> Result<String,String> {
-                let mut result=self.session.execute("pasteclip", &json!({"at":delta})).map_err(|e|e.to_string())?;
+                let as_block = params["asBlock"] == true;
+                let mut result=self.session.execute(if as_block { "pasteblock" } else { "pasteclip" }, &json!({"at":delta})).map_err(|e|e.to_string())?;
+                if as_block {
+                    self.paste_block_relationships(result["block"].as_str().ok_or("粘贴结果缺少块名称")?, &handles)?;
+                    result["handles"] = json!([result["handle"].clone()]);
+                }
                 let created:Vec<_>=result["handles"].as_array().ok_or("粘贴结果缺少对象列表")?.iter().map(|v|v.as_str().and_then(Handle::parse_hex).ok_or("粘贴对象编号无效")).collect::<Result<_,_>>()?;
-                self.paste_relationships(source.session.doc().map_err(|e|e.to_string())?,&handles,&created)?;
+                if !as_block { self.paste_relationships(source.session.doc().map_err(|e|e.to_string())?,&handles,&created)?; }
                 if params["compact"]==true {
                     result["scene"]=serde_json::from_str(&self.scene_filtered(Some(&created.iter().copied().collect()))?).map_err(|e|e.to_string())?;
                 }
@@ -570,6 +599,38 @@ impl CadcraftSession {
             self.session.doc().map_err(|e| e.to_string())?,
             None,
         ))
+    }
+
+    /// Output-only filtering, called on an isolated session, never by editing commands.
+    pub fn filter_patent_output(&mut self, labels: &str, selected: Option<String>) -> Result<String, String> {
+        use cadcraft_engine::doc::Handle;
+        use std::collections::HashSet;
+        fn handles(json: &str) -> Result<HashSet<Handle>, String> {
+            serde_json::from_str::<Vec<String>>(json).map_err(|e| e.to_string())?
+                .iter().map(|h| Handle::parse_hex(h).ok_or_else(|| "无效的 CAD 对象编号。".into())).collect()
+        }
+        let labels = handles(labels)?;
+        let selected = selected.as_deref().map(handles).transpose()?;
+        let state = self.session.state_mut().map_err(|e| e.to_string())?;
+        let doc = std::sync::Arc::make_mut(&mut state.doc);
+        if labels.iter().any(|h| doc.model.get(*h).is_none()) {
+            return Err("CAD 标号绑定已失效，请重新保存图纸后取图。".into());
+        }
+        if let Some(selected) = &selected {
+            if selected.iter().any(|h| doc.model.get(*h).is_none()) {
+                return Err("选中的 CAD 图形已变化，请重新选择后取图。".into());
+            }
+            // A selected detail frame/marker renders as ordinary visible geometry.
+            doc.groups.retain(|g| !(g.name.starts_with("PW_DETAIL_")
+                && (g.name.ends_with("_FRAME") || g.name.ends_with("_SOURCE"))
+                && g.members.iter().any(|h| selected.contains(h))));
+        }
+        let removed: Vec<_> = doc.model.iter().filter_map(|e| {
+            let h = e.handle;
+            (labels.contains(&h) || selected.as_ref().is_some_and(|items| !items.contains(&h))).then_some(h)
+        }).collect();
+        for handle in removed { doc.model.remove(handle); }
+        self.frame_metadata()
     }
 
     pub fn export_patent_svg(&self) -> Result<String, String> {

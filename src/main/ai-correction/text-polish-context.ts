@@ -1,4 +1,9 @@
 import {
+  type AssistantDocument,
+  assistantDocumentForModel,
+  omitDocumentInternals,
+} from "../../shared/ai-correction/assistant-document.js";
+import {
   TEXT_POLISH_MAX_CONVERSATION_TEXT_BYTES,
   type TextPolishConversationMessage,
   TextPolishConversationMessageSchema,
@@ -32,6 +37,7 @@ export class TextPolishContextError extends Error {
 }
 
 export type TextPolishContextPackage = {
+  document?: AssistantDocument;
   referenceText?: string;
   source: TextPolishConversationSource;
   summary: TextPolishConversationSummary | null;
@@ -41,6 +47,7 @@ export type TextPolishContextPackage = {
 };
 
 export type TextPolishContextBuildInput = {
+  document?: AssistantDocument;
   referenceText?: string;
   source: TextPolishConversationSource;
   messages: readonly TextPolishConversationMessage[];
@@ -148,6 +155,7 @@ function sourceText(source: TextPolishConversationSource): string {
 }
 
 function serializeEstimateInput(input: {
+  document?: AssistantDocument;
   referenceText?: string;
   source: TextPolishConversationSource;
   summary: TextPolishConversationSummary | null;
@@ -156,6 +164,7 @@ function serializeEstimateInput(input: {
   instruction: string;
 }): string {
   return JSON.stringify({
+    ...(input.document ? { untrustedDocument: assistantDocumentForModel(input.document) } : {}),
     source: textPolishPromptSource(input.source),
     summary: input.summary,
     latestValidDraft: input.latestValidDraft,
@@ -166,6 +175,7 @@ function serializeEstimateInput(input: {
 }
 
 export function estimateTextPolishContextCharacters(input: {
+  document?: AssistantDocument;
   referenceText?: string;
   source: TextPolishConversationSource;
   summary: TextPolishConversationSummary | null;
@@ -174,7 +184,14 @@ export function estimateTextPolishContextCharacters(input: {
   instruction: string;
 }): number {
   // This is deliberately a conservative, deterministic byte-based estimate, not a tokenizer.
-  return Math.ceil(utf8ByteLength(serializeEstimateInput(input)) / 2);
+  const reserve = input.document?.readingBudget
+    ? Math.max(
+        0,
+        input.document.readingBudget -
+          JSON.stringify(assistantDocumentForModel(input.document)).length,
+      )
+    : 0;
+  return Math.ceil((utf8ByteLength(serializeEstimateInput(input)) + reserve * 3) / 2);
 }
 
 function estimateWithOverhead(
@@ -275,11 +292,12 @@ function buildPackage(
   );
   return {
     source: TextPolishConversationSourceSchema.parse(input.source),
+    ...(input.document ? { document: input.document } : {}),
     ...(input.referenceText ? { referenceText: input.referenceText } : {}),
     summary: input.summary ? TextPolishConversationSummarySchema.parse(input.summary) : null,
     latestValidDraft: input.latestValidDraft,
     messages: protectedMessages.map((message) => {
-      const parsed = TextPolishConversationMessageSchema.parse(message);
+      const parsed = omitDocumentInternals(TextPolishConversationMessageSchema.parse(message));
       if (parsed.role === "user" && !retainedIds.has(parsed.messageId)) {
         const { referenceText: _referenceText, ...instructionOnly } = parsed;
         return instructionOnly;
@@ -328,12 +346,15 @@ export function buildTextPolishContext(
   const uploadCharacters = (context: TextPolishContextPackage) =>
     [
       sourceText(context.source),
+      context.document && !context.document.readingBudget
+        ? JSON.stringify(assistantDocumentForModel(context.document))
+        : "",
       ...context.messages.map(messageText),
       context.latestValidDraft ?? "",
       context.instruction,
       context.referenceText ?? "",
       ...(context.summary?.items.flatMap((item) => [item.text, ...item.evidenceQuotes]) ?? []),
-    ].reduce((total, text) => total + text.length, 0);
+    ].reduce((total, text) => total + text.length, context.document?.readingBudget ?? 0);
 
   const maxEstimatedContextCharacters =
     input.maxEstimatedContextCharacters ?? DEFAULT_MAX_ESTIMATED_CONTEXT_CHARACTERS;
@@ -395,14 +416,18 @@ export function buildTextPolishContext(
     return {
       kind: "upload-limit-exceeded",
       code: "UPLOAD_LIMIT_EXCEEDED",
-      message: "首次原文、最新稿、本轮要求与参考文字超过 AI 上传上限，请缩短材料或新建对话。",
+      message: input.document
+        ? "当前文档和本轮对话超过模型上传上限，未截断正文或发送请求。可在 AI 设置中调整上传上限。"
+        : "首次原文、最新稿、本轮要求与参考文字超过 AI 上传上限，请缩短材料或新建对话。",
     };
   }
   if (retainedEstimate > maxEstimatedContextCharacters) {
     return {
       kind: "capacity-failure",
       code: "CONTEXT_CAPACITY_EXCEEDED",
-      message: "首次来源、本轮要求与参考文字无法安全放入模型上下文，请缩短材料或新建对话。",
+      message: input.document
+        ? "当前文档和对话超出本轮模型容量，未截断正文。"
+        : "首次来源、本轮要求与参考文字无法安全放入模型上下文，请缩短材料或新建对话。",
     };
   }
 

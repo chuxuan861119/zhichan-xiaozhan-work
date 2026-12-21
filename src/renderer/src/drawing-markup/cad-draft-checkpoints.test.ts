@@ -1,8 +1,11 @@
 import { expect, test, vi } from "vitest";
 import { createDetailView } from "../../../shared/drawing-markup/detail-view";
+import type { DrawingProject } from "../../../shared/drawing-markup/model";
 import { drawingProjectFixture } from "../../../shared/drawing-markup/test-fixture";
+import { CadBackgroundSave } from "./cad-background-save";
 import { CadDraftCheckpoints } from "./cad-draft-checkpoints";
 import type { CadScene } from "./cadcraft-client";
+import { DrawingHistory } from "./drawing-history";
 
 const id = (n: number) => `00000000-0000-4000-8000-${n.toString().padStart(12, "0")}`;
 const project = {
@@ -27,20 +30,89 @@ const scene: CadScene = {
   svgFrame: { origin: [-20, 820], width: 1040, height: 840 },
 };
 
-test("saving an unchanged legacy checkpoint cannot certify stale native labels as synchronized",async()=>{
-  const prepare=vi.fn();
-  const store=new CadDraftCheckpoints(prepare);
-  const legacy={...project,cad:{...project.cad,semanticKey:"0000000000000000"}};
-  const resolved=await store.resolve(legacy);
+test("sweep releases abandoned CAD checkpoints but keeps history and frozen sources", async () => {
+  const store = new CadDraftCheckpoints(async (p) => ({
+    cad: p.cad!,
+    assets: [],
+    previewId: id(100),
+  }));
+  const abandoned = store.stage(project, new Uint8Array([1]), scene, []);
+  const history = store.stage(project, new Uint8Array([2]), scene, []);
+  const source = store.stage(project, new Uint8Array([3]), scene, []);
+  const current = store.stage(project, new Uint8Array([4]), scene, []);
+  const copiedSource = store.stage(project, new Uint8Array([5]), scene, []);
+  current.detailViews = [
+    createDetailView(source, { x: 20, y: 20 }, 5, { x: 50, y: 50 }, "A", 2, 8, 1, id(13)),
+  ];
+  store.retainReferenced([current, history], [copiedSource.cad?.assetId]);
+  expect(store.get(abandoned.cad!.assetId)).toBeUndefined();
+  expect(await store.readBytes(history.cad!.assetId)).toEqual(new Uint8Array([2]));
+  expect(await store.readBytes(source.cad!.assetId)).toEqual(new Uint8Array([3]));
+  expect(await store.readBytes(current.cad!.assetId)).toEqual(new Uint8Array([4]));
+  expect(await store.readBytes(copiedSource.cad!.assetId)).toEqual(new Uint8Array([5]));
+});
+
+test("after save retry, coalesced drafts outside undo and redo are released", async () => {
+  const store = new CadDraftCheckpoints(async (p) => ({
+    cad: p.cad!,
+    assets: [],
+    previewId: id(100),
+  }));
+  const history = new DrawingHistory();
+  let current = project as DrawingProject;
+  const failures = vi.fn();
+  const queue = new CadBackgroundSave((pending) => {
+    if (!pending) store.retainReferenced([current, ...history.retainedProjects()]);
+  }, failures);
+  let available = false;
+  queue.enqueue(async () => {
+    if (!available) throw new Error("disk unavailable");
+  });
+  const drafts = [];
+  for (let edit = 1; edit <= 130; edit++) {
+    history.record(current);
+    const draft = store.stage(current, new Uint8Array([edit]), scene, []);
+    drafts.push(draft.cad!.assetId);
+    current = draft;
+    queue.enqueueLatest(async () => {
+      await store.resolve(draft);
+    });
+  }
+  expect(await queue.flush()).toBe(false);
+  expect(failures).toHaveBeenCalledOnce();
+  expect(store.get(drafts[0]!)).toBeDefined();
+  const undo = history.peek(current.projectId, "undo").entry as DrawingProject;
+  expect(history.move(current.projectId, "undo", current)).toBe(true);
+  current = undo;
+  available = true;
+  expect(await queue.flush()).toBe(true);
+  expect(store.get(drafts[0]!)).toBeUndefined();
+  expect(await store.readBytes(current.cad!.assetId)).toEqual(new Uint8Array([129]));
+  const redo = history.peek(current.projectId, "redo").entry as DrawingProject;
+  expect((await store.resolve(redo)).project.cad!.assetId).toBe(drafts.at(-1));
+});
+
+test("saving an unchanged legacy checkpoint cannot certify stale native labels as synchronized", async () => {
+  const prepare = vi.fn();
+  const store = new CadDraftCheckpoints(prepare);
+  const legacy = { ...project, cad: { ...project.cad, semanticKey: "0000000000000000" } };
+  const resolved = await store.resolve(legacy);
   expect(resolved.project.cad!.semanticKey).toBe(legacy.cad.semanticKey);
   expect(prepare).not.toHaveBeenCalled();
 });
 
 test("command checkpoints are interactive before materialization and preserve the exact history revision", async () => {
   const materialize = vi.fn(async () => new Uint8Array([9]));
-  const prepare = vi.fn(async (_project: unknown, _bytes: Uint8Array) => ({cad: {...project.cad, assetId: id(9)}, assets: [], previewId: id(8)}));
+  const prepare = vi.fn(async (_project: unknown, _bytes: Uint8Array) => ({
+    cad: { ...project.cad, assetId: id(9) },
+    assets: [],
+    previewId: id(8),
+  }));
   const store = new CadDraftCheckpoints(prepare, materialize);
-  const checkpoint = {source: new Uint8Array([1]), edits: [{command: "line", params: {a: [0,0], b: [1,1]}}]};
+  const checkpoint = {
+    source: new Uint8Array([1]),
+    edits: [{ command: "line", params: { a: [0, 0], b: [1, 1] } }],
+  };
   const draft = store.stage(project, checkpoint, scene, [], true);
   expect(materialize).not.toHaveBeenCalled();
   expect(store.get(draft.cad!.assetId)?.checkpoint).toBe(checkpoint);
@@ -90,9 +162,18 @@ test("label-only checkpoints preserve the camera mapping and all pending capture
 
 test("preserving a live frame still rejects geometry beyond the editable extent", () => {
   const store = new CadDraftCheckpoints(vi.fn());
-  expect(() => store.stage(project, new Uint8Array([1]), {
-    ...scene, svgFrame: { origin: [-200_000, 820], width: 201_000, height: 840 },
-  }, [], true)).toThrow("超出当前图纸");
+  expect(() =>
+    store.stage(
+      project,
+      new Uint8Array([1]),
+      {
+        ...scene,
+        svgFrame: { origin: [-200_000, 820], width: 201_000, height: 840 },
+      },
+      [],
+      true,
+    ),
+  ).toThrow("超出当前图纸");
   expect(project.cad.mapping).toEqual({ originX: 0, originY: 800, scale: 1 });
 });
 
@@ -166,8 +247,11 @@ test("stroke checkpoints share immutable source storage and retain failed snapsh
     if (fail) throw new Error("export failed");
     return new Uint8Array([9]);
   });
-  const store = new CadDraftCheckpoints(async () => ({cad:{...project.cad,assetId:id(11)},assets:[],previewId:id(12)}), materialize);
-  const checkpoint = {source:new Uint8Array([1,2]),sourceId:"immutable-source",edits:[]};
+  const store = new CadDraftCheckpoints(
+    async () => ({ cad: { ...project.cad, assetId: id(11) }, assets: [], previewId: id(12) }),
+    materialize,
+  );
+  const checkpoint = { source: new Uint8Array([1, 2]), sourceId: "immutable-source", edits: [] };
   const first = store.stage(project, checkpoint, scene, []);
   const second = store.stage(first, structuredClone(checkpoint), scene, []);
   expect(store.get(second.cad!.assetId)?.checkpoint?.source).toBe(checkpoint.source);

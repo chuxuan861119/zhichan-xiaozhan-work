@@ -95,7 +95,22 @@ const HISTORICAL_PROVIDER_ENDPOINTS: Record<AiPresetProviderId, string> = {
   openai: "https://api.openai.com/v1",
   ollama: "http://127.0.0.1:11434/v1",
 };
-export const LegacyAiModelProfileSchema = z
+export const ReasoningEffortSchema = z.enum(["low", "high", "max"]);
+export type ReasoningEffort = z.infer<typeof ReasoningEffortSchema>;
+export const ModelCatalogSchema = z
+  .array(
+    z
+      .object({
+        id: z.string().trim().min(1).max(120),
+        name: z.string().trim().min(1).max(120).optional(),
+        levels: z.array(ReasoningEffortSchema).max(3),
+      })
+      .strict(),
+  )
+  .max(200);
+export type ModelCatalog = z.infer<typeof ModelCatalogSchema>;
+
+export const AiModelIdentitySchema = z
   .object({
     profileId: z.uuid(),
     providerId: AiProviderIdSchema,
@@ -111,6 +126,10 @@ export const LegacyAiModelProfileSchema = z
     )
       context.addIssue({ code: "custom", message: "预置提供商地址不可修改。", path: ["baseUrl"] });
   });
+
+export const LegacyAiModelProfileSchema = AiModelIdentitySchema.safeExtend({
+  catalog: ModelCatalogSchema.optional(),
+});
 
 export const AiModelProfileSchema = LegacyAiModelProfileSchema.superRefine((profile, context) => {
   if (profile.providerId !== "deepseek") {

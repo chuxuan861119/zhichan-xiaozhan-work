@@ -93,15 +93,7 @@ export const UpdateStateSchema = z
     sourceHost: z.string().max(255).nullable(),
     installer: z
       .object({
-        phase: z.enum([
-          "available",
-          "downloading",
-          "verifying",
-          "partial",
-          "ready",
-          "preparing",
-          "error",
-        ]),
+        phase: z.enum(["available", "downloading", "verifying", "partial", "ready", "error"]),
         received: z.number().int().nonnegative().optional(),
         total: z.number().int().positive().optional(),
       })

@@ -13,6 +13,7 @@ export const TemporaryRasterFormatSchema = z.enum([
   "tiff",
   "gif",
   "bmp",
+  "pdf",
 ]);
 export const TemporaryRasterOptionsSchema = z
   .object({
@@ -106,7 +107,7 @@ export const TemporaryBatchBeginSchema = z
           .object({
             id: z.string().min(1).max(200),
             name: z.string().trim().min(1).max(200),
-            format: z.enum(["png", "jpeg", "webp", "avif", "tiff", "gif", "bmp", "psd"]),
+            format: z.enum([...TemporaryRasterFormatSchema.options, "psd"]),
           })
           .strict(),
       )

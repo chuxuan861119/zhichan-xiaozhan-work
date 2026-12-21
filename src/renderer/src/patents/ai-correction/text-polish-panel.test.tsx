@@ -3,6 +3,15 @@ import { describe, expect, test, vi } from "vitest";
 import * as appDialogs from "../../shared/app-dialog";
 import { TextPolishPanel } from "./text-polish-panel";
 
+const harness = {
+  configuredModel: {
+    profileId: crypto.randomUUID(),
+    providerId: "deepseek" as const,
+    baseUrl: "https://api.deepseek.com",
+    model: "deepseek-flash",
+    displayName: "Flash",
+  },
+};
 const common = {
   open: true,
   status: "idle" as const,
@@ -11,11 +20,180 @@ const common = {
   onStart: vi.fn(),
   onCancel: vi.fn(),
   onClose: vi.fn(),
+  onOpenHistory: vi.fn(),
   onOpenSettings: vi.fn(),
 };
 
 describe("text polish panel", () => {
-  test("continuation includes newer requirements after the existing summary", () => {
+  test("routes automatic launches and follow-ups only on the official DeepSeek endpoint", async () => {
+    vi.stubGlobal("__HARNESS_PREVIEW__", true);
+    try {
+      const submit = vi.fn(async () => true);
+      const view = render(<TextPolishPanel {...common} {...harness} onStart={submit} />);
+      const send = async (text: string) => {
+        const input = screen.getByRole("textbox");
+        fireEvent.change(input, { target: { value: text } });
+        await act(async () => {
+          fireEvent.keyDown(input, { key: "Enter" });
+        });
+      };
+      await send("这段顺一下");
+      expect(submit).toHaveBeenCalledWith("/harness-auto 这段顺一下");
+      view.rerender(
+        <TextPolishPanel {...common} {...harness} conversationId="c" onSend={submit} />,
+      );
+      await send("再短点");
+      expect(submit).toHaveBeenLastCalledWith("/harness-auto 再短点");
+      view.rerender(
+        <TextPolishPanel
+          {...common}
+          configuredModel={{ ...harness.configuredModel, baseUrl: "https://example.com" }}
+          onStart={submit}
+        />,
+      );
+      expect(screen.queryByRole("combobox", { name: "助手模式" })).toBeNull();
+      await send("解释术语");
+      expect(submit).toHaveBeenLastCalledWith("解释术语");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+  test.each([false, true])(
+    "reference needs approval and stays read-only (Harness %s)",
+    async (enabled) => {
+      vi.stubGlobal("__HARNESS_PREVIEW__", enabled);
+      const onStart = vi.fn(async () => true);
+      const ask = vi
+        .spyOn(appDialogs, "confirmAppAction")
+        .mockResolvedValueOnce(false)
+        .mockResolvedValueOnce(true);
+      vi.stubGlobal("patentApi", {
+        aiCorrection: { polishWorkspace: async () => ({ ok: true, value: { patentNotes: "" } }) },
+      });
+      try {
+        render(
+          <TextPolishPanel
+            {...common}
+            {...harness}
+            onStart={onStart}
+            tools={{
+              patentId: "p",
+              sessionId: "s",
+              editor: null,
+              reviewByTurn: {},
+              snapshot: () => ({ books: [], referenceMarks: [] }) as never,
+              apply: () => false,
+              locate: async () => {},
+            }}
+          />,
+        );
+        fireEvent.click(screen.getByRole("button", { name: "专利工具" }));
+        const tab = screen.getByRole("button", { name: "参考材料" }) as HTMLButtonElement;
+        await waitFor(() => expect(tab.disabled).toBe(false));
+        fireEvent.click(tab);
+        fireEvent.change(screen.getByRole("textbox", { name: "核对参考文字" }), {
+          target: { value: "技术交底" },
+        });
+        fireEvent.click(screen.getByRole("button", { name: "附到本轮" }));
+        const input = screen.getByRole("textbox", { name: "生成需求" });
+        fireEvent.change(input, { target: { value: "修改全文" } });
+        const send = screen.getByRole("button", { name: enabled ? "只读提问" : "开始生成" });
+        if (enabled) {
+          expect((screen.getByRole("option", { name: "编辑" }) as HTMLOptionElement).disabled).toBe(
+            true,
+          );
+        } else {
+          fireEvent.click(send);
+          expect(ask).not.toHaveBeenCalled();
+          expect(onStart).not.toHaveBeenCalled();
+          fireEvent.change(input, { target: { value: "解释术语" } });
+        }
+        await act(async () => {
+          fireEvent.click(send);
+        });
+        expect(onStart).not.toHaveBeenCalled();
+        await act(async () => {
+          fireEvent.click(send);
+        });
+        expect(onStart).toHaveBeenCalledWith(
+          enabled ? "/harness-auto 修改全文" : "解释术语",
+          undefined,
+          "技术交底",
+        );
+      } finally {
+        ask.mockRestore();
+        vi.unstubAllGlobals();
+      }
+    },
+  );
+  test("does not mix earlier edit feedback with a failed turn", () => {
+    render(
+      <TextPolishPanel
+        {...common}
+        conversationId="failed"
+        status="failed"
+        error="本轮失败"
+        editNotice="已在目标文档添加待审 AI 标记。"
+      />,
+    );
+    expect(screen.getByText("本轮失败")).toBeTruthy();
+    expect(screen.queryByText("已在目标文档添加待审 AI 标记。")).toBeNull();
+  });
+
+  test("keep the initial read-only mode and prompt if authorization is cancelled", async () => {
+    vi.stubGlobal("__HARNESS_PREVIEW__", true);
+    try {
+      const onStart = vi.fn(async () => false);
+      render(<TextPolishPanel {...common} {...harness} onStart={onStart} />);
+      const mode = screen.getByRole("combobox", { name: "助手模式" }) as HTMLSelectElement;
+      fireEvent.change(mode, { target: { value: "read" } });
+      fireEvent.change(screen.getByRole("textbox", { name: "生成需求" }), {
+        target: { value: "修改说明书" },
+      });
+      const send = screen.getByRole("button", { name: "只读提问" });
+      await act(async () => {
+        fireEvent.click(send);
+      });
+      expect(mode.value).toBe("read");
+      onStart.mockResolvedValue(true);
+      await act(async () => {
+        fireEvent.click(send);
+      });
+      expect(onStart).toHaveBeenNthCalledWith(2, "/harness 修改说明书");
+      expect(mode.value).toBe("standard");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+  test("read-only survives follow-ups and Harness stays off outside previews", async () => {
+    const onSend = vi.fn(async () => true);
+    const panel = () => (
+      <TextPolishPanel {...common} {...harness} conversationId="preview" onSend={onSend} />
+    );
+    const view = render(panel());
+    expect(screen.queryByText("仅对话")).toBeNull();
+    vi.stubGlobal("__HARNESS_PREVIEW__", true);
+    try {
+      view.rerender(panel());
+      const mode = screen.getByRole("combobox", { name: "助手模式" }) as HTMLSelectElement;
+      fireEvent.change(mode, { target: { value: "read" } });
+      fireEvent.change(screen.getByRole("textbox", { name: "继续对话" }), {
+        target: { value: "支架是什么？" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "发送" }));
+      await waitFor(() => expect(onSend).toHaveBeenCalledWith("/harness 支架是什么？"));
+      expect(mode.value).toBe("read");
+      fireEvent.change(mode, { target: { value: "edit" } });
+      fireEvent.change(screen.getByRole("textbox", { name: "继续对话" }), {
+        target: { value: "修改选中文字" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "发送" }));
+      await waitFor(() => expect(onSend).toHaveBeenCalledWith("/harness-edit 修改选中文字"));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+  test("continuation includes newer requirements after the existing summary", async () => {
     render(
       <TextPolishPanel
         {...common}
@@ -24,7 +202,12 @@ describe("text polish panel", () => {
         source={{ kind: "generation", requirement: "用方案一" }}
         messages={[
           { role: "user", messageId: "old", turnId: "old-turn", text: "用方案一" },
-          { role: "user", messageId: "new", turnId: "new-turn", text: "改用方案二，保留铜材质" },
+          {
+            role: "user",
+            messageId: "new",
+            turnId: "new-turn",
+            text: "/harness-edit 改用方案二，保留铜材质",
+          },
         ]}
         summary={{
           summaryId: "summary",
@@ -40,10 +223,11 @@ describe("text polish panel", () => {
         }}
       />,
     );
-    fireEvent.click(screen.getByText("对话容量与参考材料"));
-    fireEvent.click(screen.getByRole("button", { name: "携带约定开启新对话" }));
+    fireEvent.click(screen.getByRole("button", { name: "历史对话" }));
+    fireEvent.click(await screen.findByRole("button", { name: "携带约定开启新对话" }));
     const text = (screen.getByRole("textbox", { name: "衔接约定" }) as HTMLTextAreaElement).value;
     expect(text).toContain("用方案一");
+    expect(text).not.toContain("/harness");
     expect(text).toContain("改用方案二，保留铜材质");
     expect(text.indexOf("方案一")).toBeLessThan(text.indexOf("方案二"));
   });
@@ -60,8 +244,8 @@ describe("text polish panel", () => {
         latestValidDraft="最新完整稿"
       />,
     );
-    fireEvent.click(screen.getByText("对话容量与参考材料"));
-    fireEvent.click(screen.getByRole("button", { name: "携带约定开启新对话" }));
+    fireEvent.click(screen.getByRole("button", { name: "历史对话" }));
+    fireEvent.click(await screen.findByRole("button", { name: "携带约定开启新对话" }));
     fireEvent.change(screen.getByRole("textbox", { name: "衔接约定" }), {
       target: { value: "只保留确认的术语" },
     });
@@ -69,6 +253,7 @@ describe("text polish panel", () => {
     await waitFor(() =>
       expect(onManageHistory).toHaveBeenCalledWith("continue-new", "current", "只保留确认的术语"),
     );
+    expect(await screen.findByRole("textbox", { name: "继续对话" })).toBeTruthy();
     expect(onSend).not.toHaveBeenCalled();
   });
 
@@ -88,32 +273,20 @@ describe("text polish panel", () => {
     const input = screen.getByRole("textbox", { name: "继续对话" }) as HTMLTextAreaElement;
     fireEvent.change(input, { target: { value: "原来的要求" } });
     expect(input.value).not.toContain("新增技术材料");
-    fireEvent.click(screen.getByText("参考文字（可选）"));
-    fireEvent.click(screen.getByRole("button", { name: "添加选中文字" }));
-    expect(input.value).toBe("原来的要求");
-    expect(
-      (screen.getByRole("textbox", { name: "本轮参考文字" }) as HTMLTextAreaElement).value,
-    ).toBe("新增技术材料");
-    fireEvent.click(screen.getByRole("button", { name: "移除参考文字" }));
-    expect(
-      (screen.getByRole("textbox", { name: "本轮参考文字" }) as HTMLTextAreaElement).value,
-    ).toBe("");
+    expect(screen.queryByRole("textbox", { name: "本轮参考文字" })).toBeNull();
   });
-  test("sends long reference separately and preserves it when sending fails", async () => {
+  test("does not send invisible legacy reference material", async () => {
     const onSend = vi.fn(async () => false);
-    render(<TextPolishPanel {...common} conversationId="reference" onSend={onSend} />);
-    fireEvent.click(screen.getByText("参考文字（可选）"));
-    const reference = screen.getByRole("textbox", { name: "本轮参考文字" }) as HTMLTextAreaElement;
-    fireEvent.change(reference, { target: { value: "材".repeat(20000) } });
-    fireEvent.change(screen.getByRole("textbox", { name: "继续对话" }), {
-      target: { value: "根据材料解释" },
-    });
+    render(
+      <TextPolishPanel
+        {...common}
+        conversationId="ref"
+        inputDraft={{ text: "解释", presets: [], referenceText: "旧附件" }}
+        onSend={onSend}
+      />,
+    );
     fireEvent.click(screen.getByRole("button", { name: "发送" }));
-    await waitFor(() => expect(onSend).toHaveBeenCalledWith("根据材料解释", "材".repeat(20000)));
-    expect(reference.value).toHaveLength(20000);
-    fireEvent.change(reference, { target: { value: "材".repeat(20001) } });
-    expect(reference.value).toHaveLength(20000);
-    expect(screen.getByRole("alert").textContent).toContain("20000");
+    await waitFor(() => expect(onSend).toHaveBeenCalledWith("解释"));
   });
   test("shows the current summary batch and a carried draft before the first send", () => {
     const { rerender } = render(
@@ -188,6 +361,11 @@ describe("text polish panel", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "新对话" }));
     await waitFor(() => expect(onReset).toHaveBeenCalledOnce());
+    await waitFor(() =>
+      expect((screen.getByRole("button", { name: "历史对话" }) as HTMLButtonElement).disabled).toBe(
+        false,
+      ),
+    );
     fireEvent.click(screen.getByRole("button", { name: "历史对话" }));
     fireEvent.click(await screen.findByRole("button", { name: /另一个对话/ }));
     await waitFor(() => expect(onOpenHistory).toHaveBeenCalledWith("other"));
@@ -267,37 +445,25 @@ describe("text polish panel", () => {
     fireEvent.click(await screen.findByRole("button", { name: "保留异常文件并隔离此对话" }));
     await waitFor(() => expect(onRecoverHistory).toHaveBeenCalledWith("bad"));
   });
-  test("matches the preview welcome and keeps starter prompts editable without sending", () => {
-    const onStart = vi.fn();
-    render(<TextPolishPanel {...common} onStart={onStart} />);
-    expect(screen.getByRole("heading", { name: /从一个想法/ })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "整理背景技术" }));
-    expect((screen.getByRole("textbox", { name: "生成需求" }) as HTMLTextAreaElement).value).toBe(
-      "请帮我整理背景技术",
-    );
-    expect(onStart).not.toHaveBeenCalled();
-    expect(screen.queryByRole("button", { name: "精简一段表述" })).toBeNull();
-    const abstractStarter = screen.getByRole("button", { name: "生成说明书摘要" });
-    expect(
-      Array.from(abstractStarter.parentElement?.querySelectorAll("button") ?? []).map(
-        (button) => button.textContent,
-      ),
-    ).toEqual(["整理背景技术", "解释技术内容", "生成说明书摘要"]);
-    fireEvent.click(abstractStarter);
-    expect((screen.getByRole("textbox", { name: "生成需求" }) as HTMLTextAreaElement).value).toBe(
-      "请帮我整理背景技术\n请帮我生成说明书摘要",
-    );
-    expect(onStart).not.toHaveBeenCalled();
-    const presets = screen.getByText("常用需求", { selector: "summary" }).closest("details");
-    expect(presets?.open).toBe(false);
+  test("new conversations show the original tagline without shortcuts", () => {
+    render(<TextPolishPanel {...common} />);
+    const welcome = screen.getByRole("region", { name: "新对话" });
+    expect(welcome.textContent).toBe("从一个想法，到一段好文字。");
+    expect(welcome.querySelector("button")).toBeNull();
   });
-  test("uses a trailing chevron for common requirements without the keyboard hint", () => {
-    render(<TextPolishPanel {...common} conversationId="minimal" onSend={vi.fn()} />);
-    expect(screen.queryByText("Enter 发送 · Shift+Enter 换行")).toBeNull();
-    const disclosure = screen.getByText("常用需求", { selector: "summary" });
-    expect(disclosure.querySelector("svg")).not.toBeNull();
-    fireEvent.click(disclosure);
-    expect(disclosure.closest("details")?.open).toBe(true);
+  test("places the compact model label beside send, not in the title", () => {
+    render(
+      <TextPolishPanel
+        {...common}
+        conversationId="minimal"
+        configuredModelName="深度求索 · DeepSeek V4.1 Flash"
+      />,
+    );
+    const label = screen.getByText("DeepSeek V4.1 Flash");
+    expect(label.closest("header")).toBeNull();
+    expect(label.nextElementSibling?.getAttribute("aria-label")).toBe("发送");
+    expect(screen.queryByPlaceholderText("描述你的想法...")).toBeNull();
+    expect(screen.queryByText("0/2000")).toBeNull();
   });
   test("uses accessible symbol actions in the minimal conversation layout", () => {
     const { rerender } = render(
@@ -336,7 +502,7 @@ describe("text polish panel", () => {
     fireEvent.click(await screen.findByRole("button", { name: /旧对话需求/ }));
     expect(onOpenHistory).toHaveBeenCalledWith("old");
   });
-  test("keeps completed reasoning collapsed beside its reply across later turns", () => {
+  test("renders only the answer from a historical turn even when legacy reasoning exists", () => {
     const props = {
       ...common,
       conversationId: "conversation",
@@ -345,20 +511,28 @@ describe("text polish panel", () => {
           role: "assistant" as const,
           messageId: "reply",
           turnId: "turn",
-          reply: { kind: "answer" as const, message: "回复正文" },
+          reply: {
+            kind: "answer" as const,
+            message: "回复正文",
+            harnessUsage: { requests: 2, totalTokens: 80 },
+          },
         },
       ],
       reasoningByTurn: { turn: { text: "保留的思考文字", truncated: false } },
     };
     const { rerender } = render(<TextPolishPanel {...props} status="completed" />);
-    const details = screen.getByText("思考过程").closest("details");
-    expect(details).not.toBeNull();
-    expect(details?.open).toBe(false);
-    fireEvent.click(screen.getByText("思考过程"));
-    expect(details?.open).toBe(true);
-    expect(screen.getByText("保留的思考文字").tagName).toBe("PRE");
-    rerender(<TextPolishPanel {...props} status="running" reasoning="下一轮思考" />);
-    expect(screen.getByText("保留的思考文字")).toBeTruthy();
+    expect(screen.getByText("回复正文")).toBeTruthy();
+    expect(screen.queryAllByText(/保留的思考文字|思考过程|次调用/)).toHaveLength(0);
+    expect(screen.queryByRole("button", { name: /思考过程/ })).toBeNull();
+    rerender(
+      <TextPolishPanel
+        {...props}
+        status="running"
+        harnessActivity="正在查阅 · 说明书 · 文本块 3"
+      />,
+    );
+    expect(screen.getByText("回复正文")).toBeTruthy();
+    expect(screen.queryAllByText(/保留的思考文字|思考过程|文本块 3/)).toHaveLength(0);
   });
   test("prompts for a valid selection, applies a common requirement, and handles model setup", () => {
     const onOpenSettings = vi.fn();
@@ -372,9 +546,7 @@ describe("text polish panel", () => {
       />,
     );
 
-    expect(screen.getByText("未选中文字")).toBeTruthy();
-    expect(screen.getByText("选择文字：")).toBeTruthy();
-    expect(screen.getByText("未选中文字").classList.contains("polish-selection-status")).toBe(true);
+    expect(screen.queryByText("未选中文字")).toBeNull();
     expect(screen.getByText("尚未配置模型")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "配置模型" }));
     expect(onOpenSettings).toHaveBeenCalledOnce();
@@ -395,14 +567,12 @@ describe("text polish panel", () => {
         onStart={onStart}
       />,
     );
-    expect(screen.getByRole("button", { name: "预览选中文字" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "预览选中文字" }).textContent).toBe(
-      "说明书 · 已选中 4 字",
-    );
-    expect(screen.getByText("选择文字：")).toBeTruthy();
+    expect(screen.getByText("本轮已选中 4 字")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "预览选中文字" })).toBeNull();
     expect(screen.queryByRole("combobox", { name: "常用润色需求" })).toBeNull();
-    fireEvent.click(screen.getByText("常用需求", { selector: "summary" }));
-    fireEvent.click(screen.getByRole("button", { name: "专业严谨" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "润色需求" }), {
+      target: { value: "专业严谨" },
+    });
     expect((screen.getByRole("textbox", { name: "润色需求" }) as HTMLTextAreaElement).value).toBe(
       "专业严谨",
     );
@@ -452,30 +622,30 @@ describe("text polish panel", () => {
         onInputDraftChange={onInputDraftChange}
       />,
     );
-    fireEvent.click(screen.getByText("常用需求", { selector: "summary" }));
-    fireEvent.click(screen.getByRole("button", { name: "生成背景技术" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "生成需求" }), {
+      target: { value: "旧需求\n表达更加专业、严谨，符合专利文书风格。\n生成背景技术" },
+    });
     expect(onInputDraftChange).toHaveBeenCalledWith({
       text: "旧需求\n表达更加专业、严谨，符合专利文书风格。\n生成背景技术",
       presets: [],
     });
   });
 
-  test("reuses the thinking stream and only offers icon copy actions on completion", () => {
+  test("keeps stop available without reasoning controls and supports copying the final answer", () => {
     const onCancel = vi.fn();
     const { rerender } = render(
       <TextPolishPanel
         {...common}
         status="running"
         phase="thinking"
-        reasoning="正在比较措辞"
+        {...{ reasoning: "正在比较措辞" }}
         onCancel={onCancel}
       />,
     );
 
     expect(screen.getByRole("region", { name: "正在思考" })).toBeTruthy();
     expect(screen.queryByText("正在比较措辞")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "展开思考过程" }));
-    expect(screen.getByText("正在比较措辞").tagName).toBe("PRE");
+    expect(screen.queryByRole("button", { name: /思考过程/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "停止思考" }));
     expect(onCancel).toHaveBeenCalledOnce();
 
@@ -518,7 +688,7 @@ describe("text polish panel", () => {
       <TextPolishPanel {...common} modelConfigured onStart={onStart} onCopyText={onCopy} />,
     );
 
-    expect(screen.getByText("未选中文字")).toBeTruthy();
+    expect(screen.queryByText("未选中文字")).toBeNull();
     const action = screen.getByRole("button", { name: "开始生成" }) as HTMLButtonElement;
     expect(action.disabled).toBe(true);
     fireEvent.change(screen.getByRole("textbox", { name: "生成需求" }), {
@@ -606,7 +776,7 @@ describe("text polish panel", () => {
     expect(onCopyText).toHaveBeenCalledWith("精简后的句子");
   });
 
-  test("keeps the source compact and places live reasoning inside the scrollable transcript", () => {
+  test("keeps the source compact and places only progress in the transcript", () => {
     render(
       <TextPolishPanel
         {...common}
@@ -629,7 +799,7 @@ describe("text polish panel", () => {
             originalTextHash: "a".repeat(64),
           },
         }}
-        reasoning={`第一段需要逐句核对技术术语和上下文关系。\n\n第二段继续检查语序、指代和专利文书表达。`}
+        {...{ reasoning: "不显示的中间分析" }}
       />,
     );
 
@@ -637,11 +807,11 @@ describe("text polish panel", () => {
     expect(stream.classList.contains("ai-thinking-feedback")).toBe(true);
     expect(screen.getByRole("log", { name: "连续对话记录" }).contains(stream)).toBe(true);
     expect(stream.querySelector("pre")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "展开思考过程" }));
-    expect(stream.querySelector("pre")?.textContent).toContain("第二段继续检查");
+    expect(stream.querySelector("button")).toBeNull();
+    expect(screen.queryByText("不显示的中间分析")).toBeNull();
     expect(screen.queryByText("这是一段很长的首次选中文字")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "查看原文" }));
-    expect(screen.getByText("这是一段很长的首次选中文字")).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "本对话来源" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "查看原文" })).toBeNull();
   });
 
   test("resumes transcript following when a later turn starts so live thinking stays visible", async () => {
@@ -742,8 +912,8 @@ describe("text polish panel", () => {
     await waitFor(() => expect(onSend).toHaveBeenCalledOnce());
     expect(composer.value).toBe("请保留这条失败后的要求");
     expect(screen.queryByRole("button", { name: "重试本轮" })).toBeNull();
-    expect(screen.getByText("本对话固定使用：固定模型")).toBeTruthy();
-    expect(screen.getByText("生成主题 · 起草技术背景")).toBeTruthy();
+    expect(screen.queryByText(/本对话固定使用：/)).toBeNull();
+    expect(screen.queryByText("生成主题 · 起草技术背景")).toBeNull();
 
     rerender(
       <TextPolishPanel
@@ -800,8 +970,7 @@ describe("text polish panel", () => {
     );
     const composer = screen.getByRole("textbox", { name: "继续对话" }) as HTMLTextAreaElement;
     fireEvent.change(composer, { target: { value: "保留术语" } });
-    fireEvent.click(screen.getByText("常用需求", { selector: "summary" }));
-    fireEvent.click(screen.getByRole("button", { name: "专业严谨" }));
+    fireEvent.change(composer, { target: { value: "保留术语\n专业严谨" } });
     expect(composer.value).toBe("保留术语\n专业严谨");
     expect(onSend).not.toHaveBeenCalled();
     fireEvent.keyDown(composer, { key: "Enter", shiftKey: true });
@@ -873,7 +1042,7 @@ test("mixed revision hides transport markers and exposes a guarded apply action"
       onApplyResult={onApplyResult}
     />,
   );
-  expect(screen.getByText("较高Q=P/R")).toBeTruthy();
+  expect(screen.getAllByText("较高Q=P/R")).toHaveLength(2); // draft and comparison
   fireEvent.click(screen.getByRole("button", { name: "采纳文字修改" }));
   expect(onApplyResult).toHaveBeenCalledWith({ anchor, polishedText: revisedText });
 });

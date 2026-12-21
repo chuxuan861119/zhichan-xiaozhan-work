@@ -206,6 +206,7 @@ describe("OpenAI-compatible AI correction provider", () => {
 
       await expect(
         provider.converseTextPolish({
+          ...(model === "deepseek-v4-pro" ? { reasoningEffort: "max" as const } : {}),
           providerId: "deepseek",
           baseUrl: "https://api.deepseek.com",
           model,
@@ -225,7 +226,7 @@ describe("OpenAI-compatible AI correction provider", () => {
       expect(postSse.mock.calls[0]?.[1].body).toMatchObject({
         model,
         thinking: { type: "enabled" },
-        reasoning_effort: "high",
+        reasoning_effort: model === "deepseek-v4-pro" ? "max" : "high",
         response_format: { type: "json_object" },
       });
     },

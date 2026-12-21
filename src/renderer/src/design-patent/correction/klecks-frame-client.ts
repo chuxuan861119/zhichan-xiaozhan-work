@@ -15,6 +15,7 @@ import { createKlecksToolClient } from "./klecks-tool-port";
 type Action = Exclude<KlecksKeyboardCommand["action"], "tool" | "nudge" | "strokeValue">;
 export type KlecksFrameClient = {
   isActive?(): boolean;
+  updateAvailableMemory?(sessionId: string, availableBytes: number): void;
   canvasOverlayHost?: HTMLElement;
   onFilesDropped?(
     listener: (files: KlecksDroppedImage[], target: KlecksPortIdentity) => void,
@@ -123,6 +124,10 @@ export async function connectKlecksFrame(
     const abort = () => close(new Error("图片编辑器连接已取消。"));
     const failed = () => close(new Error("图片编辑器消息无法读取。"));
     const client: KlecksFrameClient = {
+      updateAvailableMemory(sessionId, availableBytes) {
+        if (!closed && ready)
+          port.postMessage({ type: "klecks:memory", version: 1, sessionId, availableBytes });
+      },
       onFilesDropped(files, error) {
         const listener = { files, error };
         if (!closed) dropListeners.add(listener);

@@ -10,6 +10,7 @@ import { buildRetouchRuntime } from "./build-retouch-runtime.mjs";
 const require = createRequire(import.meta.url);
 const electronPath = require("electron");
 const { dependencyAllowPaths } = require("../build/dependency-resolution.cjs");
+const { retouchPdfAssets } = require("../build/retouch-pdf-assets.cjs");
 const root = fileURLToPath(new URL("../", import.meta.url));
 const developmentRoot = join(root, "out", "standalone-retouch-dev");
 
@@ -35,6 +36,7 @@ export async function prepareRetouchDevelopment() {
     appType: "custom",
     plugins: [
       react({ include: /\.[jt]sx$/u }),
+      retouchPdfAssets(),
       {
         name: "standalone-retouch-document",
         handleHotUpdate({ file, server }) {
@@ -60,12 +62,12 @@ export async function prepareRetouchDevelopment() {
               const html = template
                 .replace("小栈修图</title>", "小栈修图 · 热更新</title>")
                 .replace(
-                  "script-src 'self';",
-                  "script-src 'self' 'unsafe-inline'; connect-src 'self' ws://127.0.0.1:*;",
+                  "script-src 'self' 'wasm-unsafe-eval'; connect-src 'self';",
+                  "script-src 'self' 'wasm-unsafe-eval' 'unsafe-inline'; connect-src 'self' ws://127.0.0.1:*;",
                 )
                 .replace('<link rel="stylesheet" href="./retouch.css" />', "")
                 .replace(
-                  '<script defer src="./retouch.js"></script>',
+                  '<script type="module" src="./retouch.js"></script>',
                   '<script type="module" src="/src/standalone-retouch/main.tsx"></script>',
                 );
               response.setHeader("Content-Type", "text/html; charset=utf-8");
@@ -78,7 +80,10 @@ export async function prepareRetouchDevelopment() {
       },
     ],
     resolve: { dedupe: ["react", "react-dom"] },
-    optimizeDeps: { entries: ["src/standalone-retouch/main.tsx"] },
+    optimizeDeps: {
+      entries: ["src/standalone-retouch/main.tsx"],
+      include: ["pdfjs-dist/legacy/build/pdf.mjs"],
+    },
     server: {
       host: "127.0.0.1",
       port: 5187,

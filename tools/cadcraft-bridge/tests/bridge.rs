@@ -264,6 +264,15 @@ fn codec_scene_reports_mapping_and_entity_handles() {
     let state: Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(state["entityCount"], 1);
     assert_eq!(state["svgFrame"]["origin"], json!([9.8, 30.2]));
+
+    let bytes = s.export_dxf().unwrap();
+    let frame: Value = serde_json::from_slice(
+        &patent_cadcraft_bridge::codec::convert("dxf-to-frame", &bytes, &[]).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(frame, json!({"entityCount": state["entityCount"], "svgFrame": state["svgFrame"]}));
+    assert_eq!(patent_cadcraft_bridge::codec::convert("dxf-validate", &bytes, &[]).unwrap(), b"ok");
+    assert!(patent_cadcraft_bridge::codec::convert("dxf-validate", b"AC1032", &[]).is_err());
 }
 
 #[test]

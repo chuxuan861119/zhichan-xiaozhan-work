@@ -42,9 +42,12 @@ export function createOwnedKlecksFrame(options: Options) {
   let closed = false,
     closing: Promise<void> | null = null,
     releasing: Promise<void> | null = null;
+  let stopMemoryRefresh: (() => void) | undefined;
   const abort = new AbortController();
   const destroyFrame = () => {
     const errors: unknown[] = [];
+    stopMemoryRefresh?.();
+    stopMemoryRefresh = undefined;
     try {
       detach?.();
     } catch (error) {
@@ -143,6 +146,40 @@ export function createOwnedKlecksFrame(options: Options) {
       timeoutMs,
     });
     if (closed) throw new Error("图片编辑器启动已取消。");
+    if (lease.liveMemory) {
+      const activeLease = lease;
+      const editor = client;
+      editor.updateAvailableMemory?.(activeLease.sessionId, activeLease.limitBytes);
+      let refreshing = false;
+      const refresh = async () => {
+        if (closed || refreshing || document.hidden) return;
+        refreshing = true;
+        try {
+          const result = await acquire.call(options.api, {
+            sessionId: activeLease.sessionId,
+            frameId: activeLease.frameId,
+            leaseId: activeLease.leaseId,
+          });
+          const sample = result.ok ? DesignEditorWorkspaceLeaseSchema.parse(result.value) : null;
+          if (!closed)
+            editor.updateAvailableMemory?.(
+              activeLease.sessionId,
+              sample?.leaseId === activeLease.leaseId && sample.liveMemory ? sample.limitBytes : 0,
+            );
+        } catch {
+          if (!closed) editor.updateAvailableMemory?.(activeLease.sessionId, 0);
+        } finally {
+          refreshing = false;
+        }
+      };
+      const interval = setInterval(() => void refresh(), 1000);
+      const visibility = () => void refresh();
+      document.addEventListener("visibilitychange", visibility);
+      stopMemoryRefresh = () => {
+        clearInterval(interval);
+        document.removeEventListener("visibilitychange", visibility);
+      };
+    }
     detach = options.connected?.(client);
     return client;
   })().catch(async (error) => {

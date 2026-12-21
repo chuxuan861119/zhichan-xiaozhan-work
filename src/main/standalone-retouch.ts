@@ -135,10 +135,7 @@ async function openWorkspace() {
   });
 
   const sessionId = randomUUID();
-  const leases = new EditorWorkspaceLeases(undefined, {
-    workspaceBytes: 2 * 1024 ** 3,
-    headroomBytes: 768 * 1024 ** 2,
-  });
+  const leases = new EditorWorkspaceLeases();
   window.on("closed", () => {
     mainWindow = null;
     leases.dispose();

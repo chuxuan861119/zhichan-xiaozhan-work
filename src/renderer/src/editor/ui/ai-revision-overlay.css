@@ -1,0 +1,122 @@
+.ai-revision-host {
+  position: relative;
+}
+.ProseMirror [data-ai-revision-kind="delete"] {
+  color: #245b8a;
+  text-decoration: line-through solid #2765aa 1px;
+}
+.ProseMirror [data-ai-revision-kind="insert"] {
+  background-color: #ffeded;
+  text-decoration: underline solid #c44848 1px;
+  text-underline-offset: 3px;
+}
+.ai-revision-portal {
+  display: contents;
+}
+
+.ai-revision-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  user-select: none;
+}
+.ai-revision-frame {
+  --revision-ink: #bf2534;
+  position: absolute;
+  box-sizing: border-box;
+  border-radius: 1.3px;
+}
+.ai-revision-frame[data-kind="delete"] {
+  --revision-ink: #185ea9;
+}
+.ai-revision-frame[data-active] {
+  background: #efba451a;
+  outline: 1px solid #bba275;
+}
+.ai-revision-controls:not([data-open]):not(:focus-within) {
+  opacity: 0;
+  pointer-events: none;
+}
+.ai-revision-controls {
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  position: absolute;
+  top: -11px;
+  right: -1px;
+  width: 11px;
+  height: 11px;
+  pointer-events: auto;
+}
+.ai-revision-controls[data-open] {
+  z-index: 1;
+}
+.ai-revision-controls button {
+  appearance: none;
+  cursor: pointer;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  text-indent: 0;
+}
+.ai-revision-controls .ai-revision-badge {
+  width: 11px;
+  height: 11px;
+  font:
+    700 8px / 1 Arial,
+    sans-serif;
+  background: var(--revision-ink);
+  color: white;
+}
+.ai-revision-actions {
+  position: absolute;
+  left: 100%;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  box-shadow: 0 1px 4px #18233a3d;
+}
+.ai-revision-controls[data-left] .ai-revision-actions {
+  left: auto;
+  right: 100%;
+}
+.ai-revision-actions button {
+  width: 22px;
+  height: 22px;
+  background: white;
+  color: #243141;
+  font:
+    700 14px / 1 Arial,
+    sans-serif;
+}
+.ai-revision-actions button:hover {
+  background: #edf0f4;
+}
+.ai-revision-controls button:focus-visible {
+  outline: 2px solid #2168b9;
+  outline-offset: -2px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ai-revision-actions {
+    animation: ai-revision-reveal var(--ui-motion-spatial, 400ms) ease-in-out;
+  }
+  @keyframes ai-revision-reveal {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+}
+@media print {
+  .ai-revision-overlay {
+    display: none;
+  }
+}

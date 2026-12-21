@@ -73,10 +73,11 @@
 
 .print-center-dialog select::picker(select) {
   inset: auto;
-  top: anchor(bottom);
-  left: anchor(left);
+  position-area: block-end span-inline-end;
+  position-try-order: most-block-size;
+  position-try-fallbacks: block-start span-inline-end;
   min-width: anchor-size(width);
-  max-height: min(280px, calc(100dvh - 24px));
+  max-height: min(280px, calc(100% - 8px));
   margin-top: 4px;
   padding: 4px;
   overflow-y: auto;
@@ -84,7 +85,6 @@
   border: 1px solid #cbd5e1;
   border-radius: var(--ui-radius-window, 12px);
   box-shadow: 0 8px 20px rgb(15 23 42 / 14%);
-  position-try-fallbacks: none;
 }
 
 .print-center-dialog select option {

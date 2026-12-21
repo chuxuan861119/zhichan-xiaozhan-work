@@ -1,0 +1,125 @@
+.work-invite button {
+  cursor: pointer;
+  border: none;
+  font: inherit;
+  background: transparent;
+  color: #576d89;
+  border-radius: 8px;
+  padding: 8px 12px;
+}
+.work-invite button:hover {
+  background: #eaf2ff;
+  color: #285ec2;
+}
+.work-invite button:focus-visible {
+  outline: 2px solid #548eff;
+}
+.work-invite .invite-later {
+  color: white;
+  background: #3168d7;
+  padding: 9px 18px;
+}
+.work-invite .invite-later:hover {
+  background: #2354b4;
+  color: white;
+}
+.work-invite {
+  position: fixed;
+  z-index: var(--ui-layer-notice, 400);
+  box-sizing: border-box;
+  color: #203650;
+  font:
+    14px "Segoe UI",
+    "Microsoft YaHei UI",
+    sans-serif;
+  bottom: 48px;
+  right: 24px;
+  width: min(388px, calc(100vw - 36px));
+  max-height: calc(100dvh - 64px);
+  overflow: auto;
+  padding: 20px 22px 16px;
+  border-radius: 18px;
+  background:
+    radial-gradient(ellipse 86% 58% at 0 0, #deedff, transparent),
+    linear-gradient(#f4f9ff, #fff 55%);
+  box-shadow:
+    0 15px 44px #183b7026,
+    0 3px 9px #183b700e;
+}
+.work-invite .invite-head,
+.work-invite .invite-row,
+.work-invite footer {
+  display: flex;
+  align-items: center;
+}
+.work-invite .invite-head {
+  gap: 10px;
+  color: #285db5;
+  font-weight: 600;
+  font-size: 13px;
+}
+.work-invite .invite-head span {
+  border-left: 1px solid #bbd0ef;
+  padding-left: 10px;
+  margin-left: 10px;
+  letter-spacing: 3px;
+}
+.work-invite .invite-close {
+  position: absolute;
+  right: 12px;
+  top: 13px;
+  display: grid;
+  padding: 7px;
+}
+.work-invite .invite-row {
+  justify-content: space-between;
+  margin: 16px 0 21px;
+  gap: 6px;
+}
+.work-invite h2 {
+  font-size: 19px;
+  margin: 0;
+  letter-spacing: -0.4px;
+}
+.work-invite p {
+  line-height: 1.8;
+  color: #586d87;
+  font-size: 13px;
+  margin: 8px 0 9px;
+}
+.work-invite strong {
+  color: #2d64bf;
+  font-weight: 600;
+  font-size: 13px;
+  user-select: text;
+}
+.work-invite .update-feedback-qr {
+  width: 33%;
+  flex-shrink: 0;
+  border-radius: 10px;
+  box-shadow: 0 2px 12px #183b7012;
+}
+.work-invite footer {
+  justify-content: space-between;
+  border-top: 1px solid #e9eff7;
+  padding-top: 13px;
+  font-size: 13px;
+}
+.work-invite footer button:first-child {
+  margin-left: -10px;
+}
+.work-invite .invite-later {
+  font-weight: 500;
+}
+@media (max-width: 375px) {
+  .work-invite {
+    right: 18px;
+    padding: 16px;
+  }
+  .work-invite h2 {
+    font-size: 16px;
+  }
+  .work-invite p {
+    font-size: 12px;
+  }
+}

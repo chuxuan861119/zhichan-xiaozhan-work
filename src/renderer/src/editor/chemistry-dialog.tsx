@@ -1,4 +1,3 @@
-import { useEditorSessionVisible } from "../shared/editor-session-scope";
 import katex from "katex";
 import {
   createElement,
@@ -23,9 +22,11 @@ import { MotionPresence, useMotionPresenceClosing } from "../app/motion-presence
 import type { ChemicalEditorMode, KetcherAdapter } from "../chemistry/ketcher-adapter";
 import { StructureTimeoutError, withStructureTimeout } from "../chemistry/structure-timeout";
 import { DialogCloseIcon } from "../shared/dialog-close-icon";
+import { useEditorSessionVisible } from "../shared/editor-session-scope";
 import { FigureDrawingActions } from "../shared/figure-drawing-actions";
 import { SpatialCollapse } from "../shared/spatial-collapse";
 import { SpatialPresence } from "../shared/spatial-presence";
+import { blurTabletInputForNavigation } from "../shared/tablet-input";
 import { useRetainedTransientVisibility } from "../shared/transient-function-rail-slot";
 import { useDialogDrag } from "../shared/use-dialog-drag";
 import { getChemicalPhysicalLetter } from "./chemical-keyboard-input";
@@ -96,6 +97,7 @@ export type ChemistryDialogProps = {
   drawingsOnly?: boolean;
   onConfirm(draft: ChemicalEquationDraft | ChemicalStructureDraft): void | Promise<void>;
   onCancel(): void;
+  onStructureDirtyChange?(dirty: boolean): void;
   onKindChange?(kind: "equation" | "structure"): void;
   supportsStructures?: boolean;
   errorMessage?: string | null;
@@ -109,6 +111,12 @@ export type ChemistryDialogProps = {
 };
 
 export const STRUCTURES_UNAVAILABLE_MESSAGE = "当前书册暂不支持化学结构式。";
+export const STRUCTURE_DRAFT_SWITCH_PROMPT = "当前结构式有未保存的修改，是否放弃并切换？";
+export const STRUCTURE_DRAFT_SWITCH_LABELS = {
+  title: "切换化学式编辑目标",
+  confirmLabel: "放弃并切换",
+  cancelLabel: "保留草稿",
+};
 
 const KetcherEditor = lazy(async () => {
   const module = await import("../chemistry/ketcher-editor");
@@ -643,6 +651,7 @@ export function ChemistryDialog({
   onConfirm,
   onCancel,
   onKindChange,
+  onStructureDirtyChange,
   supportsStructures = true,
   errorMessage = null,
   saveState = "saved",
@@ -728,6 +737,7 @@ export function ChemistryDialog({
   }, [open]);
 
   const closeDialog = () => {
+    blurTabletInputForNavigation();
     requestGenerationRef.current += 1;
     setIsGenerating(false);
     setReactionConditionEntryOpen(false);
@@ -791,18 +801,16 @@ export function ChemistryDialog({
     retryMathlive();
   }, [activeKind, retryMathlive]);
 
-  const validation = useMemo(() => normalizeChemicalEquation(equation.source), [equation.source]);
+  const validation = useMemo(
+    () => normalizeChemicalEquation(equation.source, true),
+    [equation.source],
+  );
   const equationError = validation.ok ? null : equationErrorMessage(validation.error.code);
 
   useEffect(() => {
-    if (periodicPanelOpen || !previewRef.current || !validation.ok) return;
-    previewRef.current.replaceChildren();
-    katex.render(validation.value, previewRef.current, {
-      displayMode: true,
-      throwOnError: false,
-      strict: "warn",
-      trust: false,
-    });
+    if (periodicPanelOpen || !previewRef.current || !validation.ok || validation.html === undefined)
+      return;
+    previewRef.current.innerHTML = validation.html;
   }, [validation, periodicPanelOpen]);
 
   useEffect(() => {
@@ -960,14 +968,16 @@ export function ChemistryDialog({
 
   const handleStructureContentChange = useCallback(
     (state: { hasContent: boolean; dirty: boolean }) => {
+      onStructureDirtyChange?.(state.dirty);
       setStructureHasContent(state.hasContent);
       setStructureDirty(state.dirty);
       setStructureError(null);
     },
-    [],
+    [onStructureDirtyChange],
   );
 
   const discardStructureDraft = () => {
+    onStructureDirtyChange?.(false);
     requestGenerationRef.current += 1;
     setAdapter(null);
     setStructureHasContent(false);
@@ -1482,6 +1492,7 @@ export function ChemistryDialog({
                 role="tabpanel"
                 aria-label="化学结构式"
                 hidden={isEquation}
+                inert={isGenerating || undefined}
               >
                 {saveState === "failed" ? (
                   <section className="chemistry-save-warning" role="alert">
@@ -1496,10 +1507,12 @@ export function ChemistryDialog({
                 <Suspense fallback={<LoadingStructureEditor />}>
                   <KetcherEditor
                     key={`${currentRequestKey}:${structureReset}`}
+                    visible={open && !isEquation}
                     {...(requestInitial.structureKet
                       ? { initialKet: requestInitial.structureKet }
                       : {})}
                     initialMode={requestInitial.structureMode}
+                    onCanvasChange={() => onStructureDirtyChange?.(true)}
                     onReady={handleKetcherReady}
                     onError={handleKetcherError}
                     onContentChange={handleStructureContentChange}

@@ -2,6 +2,31 @@ import { describe, expect, test, vi } from "vitest";
 import { AiModelDiscoveryService } from "./model-discovery.js";
 
 describe("AI model discovery", () => {
+  test("keeps only text routes and supported effort levels, never raw response metadata", async () => {
+    const service = new AiModelDiscoveryService(async () => ({
+      data: [
+        {
+          id: "deepseek-flash",
+          name: "Flash",
+          effort: { supported_levels: ["low", "high", "other", "max", "high"] },
+          extra: "private",
+        },
+        { id: "image-only", output_modalities: ["image"] },
+        { id: "deepseek-v4-pro" },
+      ],
+    }));
+    expect(
+      await service.catalog({
+        baseUrl: "https://api.deepseek.com",
+        apiKey: "test",
+        timeoutMs: 1000,
+        signal: new AbortController().signal,
+      }),
+    ).toEqual([
+      { id: "deepseek-flash", name: "Flash", levels: ["low", "high", "max"] },
+      { id: "deepseek-v4-pro", levels: [] },
+    ]);
+  });
   test("returns unique safe model identifiers from an OpenAI-compatible models endpoint", async () => {
     const getJson = vi.fn(async () => ({
       object: "list",

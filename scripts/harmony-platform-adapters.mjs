@@ -10,18 +10,24 @@ function replaceOnce(source, anchor, replacement) {
 
 export function patchUsageActivityBinding(source) {
   const oldImport = "import { readUsageActivity } from '../adapter/WorkbenchUsageActivity';";
-  const usageImport = "import { readUsageActivity, readUsageDeviceForm } from '../adapter/WorkbenchUsageActivity';";
+  const usageImport =
+    "import { readUsageActivity, readUsageDeviceForm } from '../adapter/WorkbenchUsageActivity';";
   if (!source.includes(usageImport)) {
     const bindingImport = "import JsBindingUtils from '../utils/JsBindingUtils';";
     source = source.includes(oldImport)
       ? replaceOnce(source, oldImport, usageImport)
       : replaceOnce(source, bindingImport, usageImport + "\n" + bindingImport);
   }
-  const activityBinding = "    JsBindingUtils.bindFunction('Workbench.ReadUsageActivity', readUsageActivity);";
+  const activityBinding =
+    "    JsBindingUtils.bindFunction('Workbench.ReadUsageActivity', readUsageActivity);";
   if (!source.includes(activityBinding))
     source = replaceOnce(source, "  static bind() {", "  static bind() {\n" + activityBinding);
-  return replaceOnce(source, activityBinding, activityBinding +
-    "\n    JsBindingUtils.bindFunction('Workbench.ReadUsageDeviceForm', readUsageDeviceForm);");
+  return replaceOnce(
+    source,
+    activityBinding,
+    activityBinding +
+      "\n    JsBindingUtils.bindFunction('Workbench.ReadUsageDeviceForm', readUsageDeviceForm);",
+  );
 }
 
 export function patchTabletWindowBinding(source) {

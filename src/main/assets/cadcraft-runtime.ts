@@ -6,7 +6,13 @@ import { isHarmonyPlatform } from "../../shared/platform.js";
 import { AppOperationError } from "../app-operation-error.js";
 import { runHarmonyCadCodec } from "./cadcraft-harmony-runtime.js";
 
-export type CadCodecOperation = "dwg-to-dxf" | "dxf-to-dwg" | "dxf-to-svg" | "dxf-to-scene";
+export type CadCodecOperation =
+  | "dwg-to-dxf"
+  | "dxf-to-dwg"
+  | "dxf-to-svg"
+  | "dxf-to-scene"
+  | "dxf-to-frame"
+  | "dxf-validate";
 
 /** Isolated parser: no shell, no user-provided paths, bounded input/output and runtime. */
 export async function runCadCodec(

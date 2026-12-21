@@ -19,6 +19,37 @@ import {
   saveDocxToPath,
 } from "./docx-exporter.js";
 
+test("round-trips native block formulas with mode and style intact", async () => {
+  const document = createBlankDocument("独立公式往返");
+  document.content = [
+    {
+      id: "00000000-0000-4000-8000-000000000859",
+      type: "block-formula",
+      source: "x",
+      formulaKind: "math",
+      alignment: "right",
+      color: "#AA0000",
+      fontSizePt: 20,
+    },
+  ];
+  const assetStore = new AssetStore();
+  assetStore.createSession("block-math");
+  const result = await createDocxPackage({ sessionId: "block-math", document }, assetStore);
+  const parsed = await parseWordprocessingDocument(
+    await readDocxPackageBuffer(result.buffer, "roundtrip.docx"),
+  );
+  const reloaded = convertParsedWordDocument(parsed, { title: "roundtrip", mode: "auxiliary" });
+  expect(reloaded.document.content).toMatchObject([
+    {
+      type: "block-formula",
+      source: "x",
+      alignment: "right",
+      color: "#AA0000",
+      fontSizePt: 20,
+    },
+  ]);
+});
+
 test("heading styles stay black while explicit text colors remain unchanged", async () => {
   const document = createBlankDocument("标题颜色");
   const paragraph = document.content[0];
@@ -910,7 +941,7 @@ describe("canonical DOCX export", () => {
     ]);
   });
 
-  test("rejects a malformed formula instead of silently exporting a MathJax error image", async () => {
+  test("exports malformed formula source with a warning without blocking the document", async () => {
     const document = createBlankDocument("无效公式");
     document.content.push({
       id: "00000000-0000-4000-8000-000000000823",
@@ -920,9 +951,15 @@ describe("canonical DOCX export", () => {
     });
     const assetStore = new AssetStore();
     assetStore.createSession("invalid-formula");
-    await expect(
-      createDocxPackage({ sessionId: "invalid-formula", document }, assetStore),
-    ).rejects.toThrow(/公式/);
+    const result = await createDocxPackage({ sessionId: "invalid-formula", document }, assetStore);
+    const entries = await readZipEntries(result.buffer);
+    expect(entries.get("word/document.xml")?.toString()).toContain(String.raw`\frac{a}{`);
+    expect(result.issues).toContainEqual(
+      expect.objectContaining({
+        severity: "warning",
+        nodeId: "00000000-0000-4000-8000-000000000823",
+      }),
+    );
   });
 
   test("memoizes duplicate raster formulas while keeping placements and node warnings", async () => {

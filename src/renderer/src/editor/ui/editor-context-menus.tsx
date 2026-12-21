@@ -46,11 +46,13 @@ import { showAppAlert } from "../../shared/app-dialog";
 import { createSpatialFloatingPaintMotion } from "../../shared/spatial-floating-paint-motion";
 import { SpatialPresence } from "../../shared/spatial-presence";
 import type { EditorCommand } from "../commands";
+import { listAIRevisionIds, resolveAIRevisions } from "../extensions/ai-revision";
 import { inspectionSelectionKey } from "../extensions/inspection-selection";
 import type { TableCommand } from "../table/table-commands";
 import { pasteIntoMenuEditor, runMenuClipboard, selectContextTarget } from "./editor-menu-state";
 import "./editor-context-menus.css";
 import "./toolbar-dropdowns.css";
+import { AIRevisionOverlay } from "./ai-revision-overlay";
 import { ColorPicker } from "./color-picker";
 import { EditorObjectTools } from "./editor-object-tools";
 import { ToolbarSelectButton } from "./toolbar-select-button";
@@ -300,8 +302,9 @@ export function EditorContextMenus(props: Props) {
     };
     editor.on("selectionUpdate", selection);
     editor.on("transaction", transaction);
-    editor.view.dom.addEventListener("contextmenu", rightClick);
-    editor.view.dom.addEventListener("keydown", keyboard);
+    const editorDom = editor.view.dom;
+    editorDom.addEventListener("contextmenu", rightClick);
+    editorDom.addEventListener("keydown", keyboard);
     const windowBlur = () => {
       if (bubble.current?.querySelector('.custom-color-popup[data-color-sampling="true"]')) return;
       dismiss();
@@ -317,8 +320,8 @@ export function EditorContextMenus(props: Props) {
       clearTimeout(timer);
       editor.off("selectionUpdate", selection);
       editor.off("transaction", transaction);
-      editor.view.dom.removeEventListener("contextmenu", rightClick);
-      editor.view.dom.removeEventListener("keydown", keyboard);
+      editorDom.removeEventListener("contextmenu", rightClick);
+      editorDom.removeEventListener("keydown", keyboard);
       document.removeEventListener("pointerdown", pointer, true);
       document.removeEventListener("pointerup", up);
       document.removeEventListener("scroll", scroll, true);
@@ -394,6 +397,7 @@ export function EditorContextMenus(props: Props) {
   };
   const capabilities = commandBus.getEditorCapabilities(editorId);
   const textSelected = commandBus.hasNonEmptyTextSelection(editorId);
+  const revisionIds = textSelected && editor.isEditable ? listAIRevisionIds(editor, true) : [];
   const node = editor.state.selection instanceof NodeSelection ? editor.state.selection.node : null;
   const tableActive = editor.isActive("table");
   const format = commandBus.getFormatState(editorId);
@@ -462,7 +466,9 @@ export function EditorContextMenus(props: Props) {
           aria-pressed={Boolean(format.formatPainterMode)}
           data-format-painter-control
           title="格式刷（按住 Shift 点击可连续刷）"
-          disabled={!editor.isEditable || (!format.canUseFormatPainter && !format.formatPainterMode)}
+          disabled={
+            !editor.isEditable || (!format.canUseFormatPainter && !format.formatPainterMode)
+          }
           onClick={(event) =>
             execute(() =>
               commandBus.execute(
@@ -507,6 +513,27 @@ export function EditorContextMenus(props: Props) {
         {iconButton("右对齐", <AlignRight />, "align-right", format.alignment === "right")}
         {iconButton("两端对齐", <AlignJustify />, "align-justify", format.alignment === "justify")}
       </div>
+      {revisionIds.length > 0 ? (
+        <div className="editor-mini-row">
+          {([true, false] as const).map((accept) => {
+            const label = accept ? "接受选区修订" : "拒绝选区修订";
+            return (
+              <button
+                key={label}
+                type="button"
+                data-revision-selection-action
+                title={label}
+                aria-label={label}
+                onClick={() =>
+                  execute(() => resolveAIRevisions(editor, listAIRevisionIds(editor, true), accept))
+                }
+              >
+                {accept ? "✓" : "×"}
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
     </div>
   );
   const item = (
@@ -616,7 +643,7 @@ export function EditorContextMenus(props: Props) {
       return;
     const items = Array.from(
       event.currentTarget.querySelectorAll<HTMLButtonElement>(
-        ".editor-object-tools button:not(:disabled), [data-format-painter-control]:not(:disabled), [role='menuitem']:not(:disabled)",
+        ".editor-object-tools button:not(:disabled), [data-format-painter-control]:not(:disabled), [data-revision-selection-action], [role='menuitem']:not(:disabled)",
       ),
     ).filter((element) => !element.closest("[inert]"));
     const index = items.indexOf(document.activeElement as HTMLButtonElement);
@@ -632,6 +659,7 @@ export function EditorContextMenus(props: Props) {
   };
   return (
     <>
+      <AIRevisionOverlay editor={editor} />
       <BubbleMenu
         ref={bubble}
         editor={editor}

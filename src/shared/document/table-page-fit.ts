@@ -37,7 +37,13 @@ export function canonicalTableConstraints(table: TableNode): CellWidthConstraint
       result.push({
         left: column,
         right: column + cell.colSpan,
-        minimum: Math.max(40, padding + Math.max((font * 96) / 72, objectWidth) + 2),
+        minimum:
+          cell.omittedGrid &&
+          cell.borderStyle === "none" &&
+          Object.values(cell.borderEdges ?? {}).every((edge) => edge === "none") &&
+          cell.content.every((paragraph) => !paragraph.content.length)
+            ? 0.1
+            : Math.max(40, padding + Math.max((font * 96) / 72, objectWidth) + 2),
       });
       for (let i = column; i < column + cell.colSpan; i++) occupied[i] = rowIndex + cell.rowSpan;
       column += cell.colSpan;

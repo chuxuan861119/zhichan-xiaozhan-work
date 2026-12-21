@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { CadcraftClient, ensureCadcraftClient } from "./cadcraft-client";
+import { type CadCheckpoint, CadcraftClient, ensureCadcraftClient } from "./cadcraft-client";
 
 class TestWorker {
   static instances: TestWorker[] = [];
@@ -34,19 +34,26 @@ test("native mesh rejection keeps the session usable and exposes only the user-f
   }
 });
 
-test("repeated paste sends its frozen bytes once per healthy target worker",async()=>{
-  vi.stubGlobal("Worker",TestWorker);const client=new CadcraftClient();
-  const worker=TestWorker.instances[0]!;
-  const send=vi.spyOn(worker,"postMessage");const bytes=new Uint8Array([1,2,3]);
+test("repeated paste sends its frozen bytes once per healthy target worker", async () => {
+  vi.stubGlobal("Worker", TestWorker);
+  const client = new CadcraftClient();
+  const worker = TestWorker.instances[0]!;
+  const send = vi.spyOn(worker, "postMessage");
+  const bytes = new Uint8Array([1, 2, 3]);
   try {
-    await client.request("editPaste",bytes,{});await client.request("editPaste",bytes,{});
-    const first=(send.mock.calls[0]![0] as unknown as {args:unknown[]}).args[0];
-    const second=(send.mock.calls[1]![0] as unknown as {args:unknown[]}).args[0];
-    expect(first).toMatchObject({bytes});
-    expect(second).toEqual({id:(first as {id:number}).id});
-    await client.request("editPaste",new Uint8Array([4]),{});
-    expect((send.mock.calls[2]![0] as unknown as {args:unknown[]}).args[0]).toMatchObject({bytes:new Uint8Array([4])});
-  }finally{client.close();}
+    await client.request("editPaste", bytes, {});
+    await client.request("editPaste", bytes, {});
+    const first = (send.mock.calls[0]![0] as unknown as { args: unknown[] }).args[0];
+    const second = (send.mock.calls[1]![0] as unknown as { args: unknown[] }).args[0];
+    expect(first).toMatchObject({ bytes });
+    expect(second).toEqual({ id: (first as { id: number }).id });
+    await client.request("editPaste", new Uint8Array([4]), {});
+    expect((send.mock.calls[2]![0] as unknown as { args: unknown[] }).args[0]).toMatchObject({
+      bytes: new Uint8Array([4]),
+    });
+  } finally {
+    client.close();
+  }
 });
 
 test("recreates a failed composition session before retry, and retains a healthy session", async () => {
@@ -85,7 +92,61 @@ class ManualWorker extends TestWorker {
   override postMessage(_message: { id: number }) {}
 }
 
-test.each(["MacIntel", "Win32"])("dense replies preserve order on %s", async platform => {
+function workerAt(index: number) {
+  const worker = TestWorker.instances[index];
+  if (!worker) throw new Error(`Test worker ${index} was not created`);
+  return worker;
+}
+
+test("a new edit reuses the received DXF baseline after the first checkpoint reply", async () => {
+  vi.stubGlobal("Worker", ManualWorker);
+  const client = new CadcraftClient();
+  const worker = workerAt(0);
+  const receive = (id: number, checkpoint: Partial<CadCheckpoint>) =>
+    worker.onmessage?.({ data: { id, ok: true, value: { checkpoint } } });
+  try {
+    const source = new Uint8Array([1, 2, 3]);
+    const edits = [{ command: "line", params: {} }];
+    const first = client.request<{ checkpoint: CadCheckpoint }>("edit", "line", {});
+    receive(1, { sourceId: "baseline", source, edits });
+    const second = client.request<{ checkpoint: CadCheckpoint }>("edit", "line", {});
+    receive(2, { sourceId: "baseline", edits: [...edits, ...edits] });
+    expect((await second).checkpoint.source).toBe((await first).checkpoint.source);
+    expect((await second).checkpoint.edits).toHaveLength(2);
+  } finally {
+    client.close();
+  }
+});
+
+test("materializing adjacent revisions copies the DXF once and resends it after worker failure", async () => {
+  vi.stubGlobal("Worker", TestWorker);
+  const first = new CadcraftClient();
+  const source = new Uint8Array([1, 2, 3]);
+  const checkpoint = { source, sourceId: "baseline", edits: [] };
+  const checkpointArg = (call: { id: number } | undefined) =>
+    (call as { args?: unknown[] } | undefined)?.args?.[0];
+  let recovered: CadcraftClient | undefined;
+  try {
+    const sent = vi.spyOn(workerAt(0), "postMessage");
+    await first.request("materialize", checkpoint);
+    await first.request("materialize", { ...checkpoint, edits: [{ command: "line", params: {} }] });
+    expect(checkpointArg(sent.mock.calls[0]?.[0])).toMatchObject({ source });
+    expect(checkpointArg(sent.mock.calls[1]?.[0])).toEqual({
+      sourceId: "baseline",
+      edits: [{ command: "line", params: {} }],
+    });
+    workerAt(0).onerror?.();
+    recovered = ensureCadcraftClient(first);
+    const retry = vi.spyOn(workerAt(1), "postMessage");
+    await recovered.request("materialize", checkpoint);
+    expect(checkpointArg(retry.mock.calls[0]?.[0])).toMatchObject({ source });
+  } finally {
+    first.close();
+    recovered?.close();
+  }
+});
+
+test.each(["MacIntel", "Win32"])("dense replies preserve order on %s", async (platform) => {
   vi.useFakeTimers();
   vi.stubGlobal("Worker", ManualWorker);
   vi.stubGlobal("documentFontPlatform", platform);
@@ -95,25 +156,38 @@ test.each(["MacIntel", "Win32"])("dense replies preserve order on %s", async pla
     const first = client.request("edit", "move").then(() => order.push(1));
     const second = client.request("pick").then(() => order.push(2));
     const worker = TestWorker.instances[0]!;
-    worker.onmessage?.({data:{id:1,ok:true,value:{scene:{primitives:Array(5000)}}}});
-    worker.onmessage?.({data:{id:2,ok:true,value:"handle"}});
+    worker.onmessage?.({
+      data: { id: 1, ok: true, value: { scene: { primitives: Array(5000) } } },
+    });
+    worker.onmessage?.({ data: { id: 2, ok: true, value: "handle" } });
     await Promise.resolve();
-    expect(order).toEqual(platform === "MacIntel" ? [] : [1,2]);
+    expect(order).toEqual(platform === "MacIntel" ? [] : [1, 2]);
     await vi.advanceTimersByTimeAsync(10);
-    await Promise.all([first,second]);
-    expect(order).toEqual([1,2]);
+    await Promise.all([first, second]);
+    expect(order).toEqual([1, 2]);
     expect(vi.getTimerCount()).toBe(0);
-  } finally {client.close();vi.useRealTimers();}
+  } finally {
+    client.close();
+    vi.useRealTimers();
+  }
 });
 
-test("closing during a deferred Mac reply rejects it and removes all timers",async()=>{
-  vi.useFakeTimers();vi.stubGlobal("Worker",ManualWorker);vi.stubGlobal("documentFontPlatform","MacIntel");
-  const client=new CadcraftClient();
+test("closing during a deferred Mac reply rejects it and removes all timers", async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal("Worker", ManualWorker);
+  vi.stubGlobal("documentFontPlatform", "MacIntel");
+  const client = new CadcraftClient();
   try {
-    const result=client.request("edit","move");
-    const rejected=expect(result).rejects.toThrow("已关闭");
-    TestWorker.instances[0]?.onmessage?.({data:{id:1,ok:true,value:{scene:{primitives:Array(5000)}}}});
-    client.close();await rejected;
+    const result = client.request("edit", "move");
+    const rejected = expect(result).rejects.toThrow("已关闭");
+    TestWorker.instances[0]?.onmessage?.({
+      data: { id: 1, ok: true, value: { scene: { primitives: Array(5000) } } },
+    });
+    client.close();
+    await rejected;
     expect(vi.getTimerCount()).toBe(0);
-  } finally {client.close();vi.useRealTimers();}
+  } finally {
+    client.close();
+    vi.useRealTimers();
+  }
 });

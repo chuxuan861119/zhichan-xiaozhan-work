@@ -198,6 +198,14 @@ export class AutomationConversations {
           });
           return { snapshot: publicSnapshot(reset.snapshot) };
         }
+        if (
+          input.action === "retry" &&
+          opened.snapshot.messages.some(
+            (m) => m.role === "user" && m.turnId === input.turnId && m.document,
+          )
+        ) {
+          throw new AutomationError("SCOPE_DENIED", "整件专利助手轮次需要在工作台中授权并重试。");
+        }
         const result = await this.service.sendConversation(sessionId, {
           identity,
           expectedConversationRevision: input.expectedConversationRevision,

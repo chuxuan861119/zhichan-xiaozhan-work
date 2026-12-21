@@ -8,11 +8,13 @@ import {
   Expand,
   Eye,
   FileText,
+  GitBranchPlus,
   History,
   Minimize2,
+  Pencil,
+  Plus,
   RotateCcw,
   Settings2,
-  Sparkles,
   Square,
   SquarePen,
   X,
@@ -25,13 +27,19 @@ import {
   useRef,
   useState,
 } from "react";
+import { assistantPromptText } from "../../../../shared/ai-correction/assistant-document";
+import { resolveChatModel, sameRoute } from "../../../../shared/ai-correction/assistant-model";
 import { mixedTextForDisplay } from "../../../../shared/ai-correction/mixed-content";
+import type { AiModelProfile } from "../../../../shared/ai-correction/model";
+import { confirmAppAction } from "../../shared/app-dialog";
 import { SpatialCollapse } from "../../shared/spatial-collapse";
 import { SpatialPresence } from "../../shared/spatial-presence";
-import { SpatialPresetDisclosure } from "../../shared/spatial-preset-disclosure";
 import { useRetainedTransientVisibility } from "../../shared/transient-function-rail-slot";
 import { useSpatialViewMotion } from "../../shared/use-spatial-view-motion";
 import { useSurfaceResizeMotion } from "../../shared/use-surface-resize-motion";
+import { harnessTurnMode, hasEditorInstruction } from "./assistant-edit-intent";
+import { AssistantExtras, type PatentTools, TurnExtras } from "./assistant-extras";
+import { AssistantModelPicker } from "./assistant-model-picker";
 import "./text-polish-panel.css";
 import type { AiCorrectionPhase } from "../../../../shared/ai-correction/contract";
 import { textPolishCapacity } from "../../../../shared/ai-correction/text-polish-capacity";
@@ -45,13 +53,24 @@ import type {
   TextPolishResult,
   TextPolishWorkspace,
 } from "../../../../shared/ai-correction/text-polish-contract";
+import { UPLOAD_CONSENT_ACTIVITY } from "../../../../shared/ai-correction/text-polish-contract";
 import { AiExperimentalNotice } from "../../shared/ai-experimental-notice";
 import { DialogCloseIcon } from "../../shared/dialog-close-icon";
 import { StandardDialog } from "../../shared/standard-dialog";
-import { AiThinkingFeedback, useThinkingActivity } from "./ai-thinking-feedback";
-import type { TextPolishSelectionState } from "./text-polish-anchor";
+import { AiTaskStatus, useThinkingActivity } from "./ai-thinking-feedback";
+import type { AssistantSelection } from "./text-polish-anchor";
 import { type HistoryAction, TextPolishHistory } from "./text-polish-history";
 import type { TextPolishStatus } from "./use-text-polish";
+
+function turnModeLabel(text: string) {
+  const mode = harnessTurnMode(text);
+  if (!mode) return null;
+  return (
+    <small className="harness-turn-mode">
+      {mode === "standard" ? "自动" : mode === "read" ? "仅对话" : "编辑"}
+    </small>
+  );
+}
 
 const PHASE_LABELS: Record<AiCorrectionPhase, string> = {
   retrying: "未收到正式答案，正在重试（1/1）",
@@ -69,10 +88,6 @@ const COMMON_REQUIREMENTS = [
   { label: "统一术语", value: "统一术语和句式，使全文风格保持一致。" },
   { label: "消除歧义", value: "消除可能的歧义，使技术含义更加明确。" },
 ] as const;
-
-const QUICK_REQUIREMENTS = ["专业严谨", "精简表达", "解释这段文字", "生成背景技术"];
-
-const BOOK_LABELS = { claims: "权利要求书", description: "说明书", abstract: "说明书摘要" };
 
 function combinedRequirement(text: string, selected: readonly string[]) {
   return [
@@ -104,6 +119,7 @@ function useScopedState<T>(key: string, initial: T) {
 }
 
 export function TextPolishPanel({
+  tools,
   open,
   hidden = false,
   status,
@@ -112,13 +128,12 @@ export function TextPolishPanel({
   error = null,
   modelConfigured = true,
   configuredModelName,
+  profiles,
   configuredModel,
   onChangeModel,
   phase = null,
+  harnessActivity = null,
   summaryBatch = null,
-  reasoning = "",
-  reasoningTruncated = false,
-  reasoningByTurn = {},
   conversationId = null,
   documentKey = "default",
   messages = [],
@@ -127,6 +142,7 @@ export function TextPolishPanel({
   summary = null,
   latestValidDraft = null,
   canRetry = false,
+  readableReply,
   inputDraft,
   onInputDraftChange,
   history = [],
@@ -146,23 +162,27 @@ export function TextPolishPanel({
   onClose,
   onOpenSettings,
   onApplyResult,
+  reviewBar,
+  editNotice,
+  editBookLabel,
+  canEditDocument = true,
   onCopyText = async () => false,
 }: {
   open: boolean;
+  tools?: PatentTools | undefined;
   hidden?: boolean;
   status: TextPolishStatus;
-  selection: TextPolishSelectionState;
+  selection: AssistantSelection;
   result: TextPolishResult | null;
   error?: string | null;
   modelConfigured?: boolean;
   configuredModelName?: string | undefined;
+  profiles?: readonly AiModelProfile[];
   configuredModel?: TextPolishConversationModel | null;
   onChangeModel?(model: TextPolishConversationModel): Promise<void>;
   phase?: AiCorrectionPhase | null;
+  harnessActivity?: string | null;
   summaryBatch?: number | null;
-  reasoning?: string;
-  reasoningTruncated?: boolean;
-  reasoningByTurn?: Record<string, { text: string; truncated: boolean }>;
   conversationId?: string | null;
   documentKey?: string;
   messages?: TextPolishConversationMessage[];
@@ -171,6 +191,7 @@ export function TextPolishPanel({
   summary?: TextPolishConversationSummary | null;
   latestValidDraft?: string | null;
   canRetry?: boolean;
+  readableReply?: string | undefined;
   inputDraft?: TextPolishInputDraft;
   onInputDraftChange?(draft: TextPolishInputDraft): void;
   history?: TextPolishWorkspace["history"];
@@ -186,7 +207,11 @@ export function TextPolishPanel({
   storageError?: string | null;
   onRecoverHistory?: (conversationId?: string) => Promise<void>;
   historyRecoveryAvailable?: boolean;
-  onStart(requirement: string): void;
+  onStart(
+    requirement: string,
+    model?: TextPolishConversationModel,
+    referenceText?: string,
+  ): void | Promise<boolean>;
   onSend?(instruction: string, referenceText?: string): Promise<boolean>;
   onRetry?(): Promise<boolean>;
   onReset?(): Promise<void>;
@@ -194,6 +219,10 @@ export function TextPolishPanel({
   onClose(): void;
   onOpenSettings(): void;
   onApplyResult?(result: TextPolishReplacementResult): void;
+  reviewBar?: import("react").ReactNode;
+  editNotice?: string | null;
+  editBookLabel?: string;
+  canEditDocument?: boolean;
   onCopyText?(text: string): boolean | Promise<boolean>;
 }) {
   const visible = useRetainedTransientVisibility(open);
@@ -208,35 +237,50 @@ export function TextPolishPanel({
   useEffect(() => {
     if (!historyVisible || hidden || !open || !onRefreshHistory) return;
     let pending = false;
+    let live = true;
     const timer = window.setInterval(() => {
       if (pending) return;
       pending = true;
       void onRefreshHistory()
-        .catch((error) => setHistoryError(error instanceof Error ? error.message : "历史刷新失败"))
+        .then(() => {
+          if (live) setHistoryError(null);
+        })
+        .catch((error) => {
+          if (live) setHistoryError(error instanceof Error ? error.message : "历史刷新失败");
+        })
         .finally(() => {
           pending = false;
         });
     }, 3_000);
-    return () => window.clearInterval(timer);
+    return () => {
+      live = false;
+      window.clearInterval(timer);
+    };
   }, [historyVisible, hidden, open, onRefreshHistory, setHistoryError]);
   const modelChanged = Boolean(
     conversationId &&
       model &&
       configuredModel &&
-      (model.profileId !== configuredModel.profileId ||
-        model.providerId !== configuredModel.providerId ||
-        model.baseUrl !== configuredModel.baseUrl ||
-        model.model !== configuredModel.model),
+      (model.pinned
+        ? !resolveChatModel(profiles ?? [], model)
+        : !sameRoute(model, configuredModel)),
   );
   const modelBlocked = modelChanged || !modelConfigured;
   const draftRefs = useRef<Record<string, TextPolishInputDraft | undefined>>({});
-  const [launchPreview, setLaunchPreview] = useState<string | null>(null);
   const [readers, setReaders] = useState<
     Record<string, { messageId: string | null; original: boolean } | undefined>
   >({});
   const launchKey = `launch:${documentKey}`;
+  const [launchModel, setLaunchModel] = useScopedState<TextPolishConversationModel | null>(
+    launchKey,
+    null,
+  );
+  const launchUnavailable = Boolean(launchModel && !resolveChatModel(profiles ?? [], launchModel));
   const conversationKey = `conversation:${conversationId ?? documentKey}`;
   const currentDraftKey = conversationId ? conversationKey : launchKey;
+  const extrasKey = (tools?.sessionId ?? "") + currentDraftKey;
+  const [extras, setExtras] = useScopedState(extrasKey, false);
+  const [material, setMaterial] = useScopedState(extrasKey, "");
   const [inputError, setInputError] = useScopedState<string | null>(currentDraftKey, null);
   const [continuation, setContinuation] = useScopedState<string | null>(currentDraftKey, null);
   const [continuationBusy, setContinuationBusy] = useScopedState(currentDraftKey, false);
@@ -245,18 +289,6 @@ export function TextPolishPanel({
     null,
   );
   draftRefs.current[currentDraftKey] = inputDraft;
-  const [localReferences, setLocalReferences] = useState<Record<string, string>>({});
-  const referenceText = inputDraft?.referenceText ?? localReferences[conversationKey] ?? "";
-  const setReferenceText = (text: string) => {
-    if (text.length > 20_000) {
-      setInputError("参考文字超过 20000 字符，未写入；已有内容已保留。");
-      return;
-    }
-    setInputError(null);
-    if (inputDraft && onInputDraftChange)
-      onInputDraftChange({ ...inputDraft, referenceText: text });
-    else setLocalReferences((current) => ({ ...current, [conversationKey]: text }));
-  };
   const presets = inputDraft
     ? { ...localPresets, [currentDraftKey]: inputDraft.presets }
     : localPresets;
@@ -270,8 +302,13 @@ export function TextPolishPanel({
   );
   const reader = readers[conversationKey];
   const readerMessage = messages.find((message) => message.messageId === reader?.messageId);
-  const displayText = (text: string) =>
-    (source?.kind === "selection" && source.anchor.formatVersion === 2) ||
+  const readerTurn = readerMessage?.role === "assistant" ? readerMessage.turnId : undefined;
+  const liveTurns = new Set(
+    messages.flatMap((m) => (m.role === "user" && m.document ? [m.turnId] : [])),
+  );
+  const legacyTurn = (turnId: string | undefined) => !turnId || !liveTurns.has(turnId);
+  const displayText = (text: string, turnId?: string) =>
+    (legacyTurn(turnId) && source?.kind === "selection" && source.anchor.formatVersion === 2) ||
     (result && "anchor" in result && result.anchor.formatVersion === 2)
       ? mixedTextForDisplay(text)
       : text;
@@ -279,30 +316,11 @@ export function TextPolishPanel({
     reader?.original && source
       ? source.kind === "selection"
         ? source.anchor.originalText
-        : source.requirement
+        : assistantPromptText(source.requirement)
       : readerMessage?.role === "assistant" && readerMessage.reply.kind === "revision"
         ? readerMessage.reply.revisedText
         : "";
-  const readerText = displayText(rawReaderText);
-  const fillPreset = (key: string, text: string) => {
-    const previous = combinedRequirement(
-      inputDraft?.text ?? drafts[key] ?? "",
-      inputDraft?.presets ?? localPresets[key] ?? [],
-    );
-    if (previous.split("\n").includes(text)) return;
-    text = [previous, text].filter(Boolean).join("\n");
-    if (text.length > 2_000) {
-      setInputError("本次内容超过 2000 字符，未写入；原草稿已保留，请精简或分段添加。");
-      return;
-    }
-    setInputError(null);
-    if (inputDraft && onInputDraftChange) {
-      onInputDraftChange({ ...inputDraft, text, presets: [] });
-    } else {
-      setDrafts((current) => ({ ...current, [key]: text }));
-      setPresets((current) => ({ ...current, [key]: [] }));
-    }
-  };
+  const readerText = displayText(rawReaderText, readerTurn);
   const setRequirement = (value: string | ((current: string) => string)) => {
     const next = typeof value === "function" ? value(requirement) : value;
     if (next.length > 2_000) {
@@ -313,7 +331,8 @@ export function TextPolishPanel({
     if (inputDraft && onInputDraftChange) {
       onInputDraftChange({
         ...inputDraft,
-        text: typeof value === "function" ? value(inputDraft.text) : value,
+        presets: [],
+        text: next,
       });
       return;
     }
@@ -332,7 +351,8 @@ export function TextPolishPanel({
     if (inputDraft && onInputDraftChange) {
       onInputDraftChange({
         ...inputDraft,
-        text: typeof value === "function" ? value(inputDraft.text) : value,
+        presets: [],
+        text: next,
       });
       return;
     }
@@ -344,11 +364,86 @@ export function TextPolishPanel({
   };
   const [resetError, setResetError] = useState<{ key: string; message: string } | null>(null);
   const [submitting, setSubmitting] = useScopedState(conversationKey, false);
+  const previousPrompt = conversationId ? messages.findLast((m) => m.role === "user")?.text : "";
+  const initialMode = harnessTurnMode(previousPrompt ?? "") ?? "standard";
+  const [mode, setMode] = useScopedState<string>(currentDraftKey, initialMode);
+  const selectedModel = conversationId
+    ? (model ?? configuredModel)
+    : (launchModel ?? configuredModel);
+  const harness =
+    typeof __HARNESS_PREVIEW__ !== "undefined" &&
+    __HARNESS_PREVIEW__ &&
+    selectedModel?.providerId === "deepseek" &&
+    selectedModel.baseUrl === "https://api.deepseek.com";
+  const forcedRead = !canEditDocument || Boolean(material);
+  const readOnly = harness && (mode === "read" || forcedRead);
+  const revising = harness && mode === "edit" && !forcedRead;
+  const ready = selection.status === "ready";
+  const validateMode = (text: string) => {
+    if (material && (!text.trim() || (!harness && hasEditorInstruction(text)))) {
+      setInputError("参考材料仅用于提问，请填写问题并选择仅对话，或移除材料。");
+      return false;
+    }
+    return true;
+  };
+  const currentRequest = conversationId ? conversationRequest : launchRequest;
+  const editTarget =
+    revising ||
+    (!harness && canEditDocument && currentRequest && hasEditorInstruction(currentRequest));
+  const target =
+    editBookLabel && (editTarget || harness)
+      ? (editTarget ? "修订" : readOnly ? "查阅" : "自动") + " · " + editBookLabel
+      : null;
+  const contextLine = (target || ready) && (
+    <div className="polish-context-line">
+      {target && (
+        <span className="assistant-edit-target" title={target}>
+          {target}
+        </span>
+      )}
+      {ready && (
+        <span className="polish-selection-status">本轮已选中 {selection.characterCount} 字</span>
+      )}
+    </div>
+  );
+  const prepare = (text: string) => {
+    if (!harness) return text;
+    if (mode === "standard") return `/harness-auto ${text || "润色选中文字"}`;
+    return readOnly ? `/harness ${text}` : `/harness-edit ${text}`;
+  };
+  const modeToggle = harness && (
+    <select
+      className="harness-preview"
+      aria-label="助手模式"
+      value={forcedRead && mode === "edit" ? "read" : mode}
+      disabled={submitting || status === "running" || status === "preparing"}
+      title="自动模式由助手判断是否建议修改。仅对话不会修改正文，编辑可生成待审标记。每轮可能产生多次请求。"
+      onChange={(event) => {
+        setInputError(null);
+        setMode(event.target.value);
+      }}
+    >
+      <option value="standard">自动</option>
+      <option value="read">仅对话</option>
+      <option value="edit" disabled={forcedRead}>
+        编辑
+      </option>
+    </select>
+  );
   const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
   const [copyErrors, setCopyErrors] = useState<Record<string, string>>({});
   const [summaryExpanded, setSummaryExpanded] = useScopedState(conversationKey, false);
   const [hasNewReply, setHasNewReply] = useScopedState(conversationKey, false);
   const messagesRef = useRef<HTMLDivElement>(null);
+  const followInput = useRef<HTMLTextAreaElement>(null);
+  const last = messages.findLast((m) => m.role !== "system");
+  const failedRequest =
+    harness &&
+    (status === "failed" || status === "cancelled") &&
+    last?.role === "user" &&
+    harnessTurnMode(last.text)
+      ? last.text
+      : null;
   const positions = useRef<
     Record<string, { top: number; follow: boolean; lastId: string | undefined }>
   >({});
@@ -362,11 +457,12 @@ export function TextPolishPanel({
   const activity = useThinkingActivity(
     status === "running" || status === "preparing",
     thinkingTaskKey,
-    phase,
-    reasoning,
+    harnessActivity ?? phase,
   );
   const liveTranscriptActivity =
-    status === "running" ? `${phase ?? "preparing"}:${thinkingTaskKey}` : "";
+    status === "running" || status === "failed" || status === "cancelled"
+      ? `${status}:${status === "running" ? (phase ?? "preparing") : ""}:${thinkingTaskKey}`
+      : "";
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: restore only on navigation; message arrivals use the separate effect below.
   useLayoutEffect(() => {
@@ -421,14 +517,28 @@ export function TextPolishPanel({
     !historyLoading &&
     (status === "idle" || status === "preparing" || status === "failed" || status === "cancelled");
   const runningLabel =
-    phase === "connecting" && model?.providerId !== "deepseek"
-      ? "正在等待模型回复"
-      : `${PHASE_LABELS[phase ?? "preparing"]}${phase === "summarizing" && summaryBatch ? ` · 第 ${summaryBatch} 批` : ""}`;
+    harnessActivity === UPLOAD_CONSENT_ACTIVITY
+      ? UPLOAD_CONSENT_ACTIVITY
+      : harnessActivity
+        ? "正在处理"
+        : phase === "connecting" && model?.providerId !== "deepseek"
+          ? "正在等待模型回复"
+          : `${PHASE_LABELS[phase ?? "preparing"]}${phase === "summarizing" && summaryBatch ? ` · 第 ${summaryBatch} 批` : ""}`;
   const isGeneration = selection.status === "empty";
+  const launchLabel =
+    status === "preparing"
+      ? "正在保存并准备…"
+      : readOnly
+        ? "只读提问"
+        : revising
+          ? "提交修订"
+          : isGeneration
+            ? "开始生成"
+            : "开始润色";
 
   const canStart =
     launchRequest.length <= 2_000 &&
-    (selection.status === "ready" || (isGeneration && launchRequest.length > 0));
+    ((!readOnly && !revising && ready) || launchRequest.trim().length > 0);
   const openReader = (messageId: string | null, original: boolean) => {
     const element = messagesRef.current;
     if (element)
@@ -451,11 +561,14 @@ export function TextPolishPanel({
       historyBusy
     )
       return;
+    if (!validateMode(value)) return;
     followMessages.current = true;
     setHasNewReply(false);
     setSubmitting(true);
     try {
-      if (await (referenceText ? onSend(value, referenceText) : onSend(value))) {
+      if (material && !(await confirmMaterial())) return;
+      if (await (material ? onSend(prepare(value), material) : onSend(prepare(value)))) {
+        setMaterial("");
         const latestDraft = draftRefs.current[conversationKey];
         if (
           inputDraft &&
@@ -471,11 +584,6 @@ export function TextPolishPanel({
             : current,
         );
         setPresets((current) => ({ ...current, [conversationKey]: [] }));
-        setLocalReferences((current) =>
-          current[conversationKey] === referenceText
-            ? { ...current, [conversationKey]: "" }
-            : current,
-        );
       }
     } finally {
       setSubmitting(false);
@@ -489,7 +597,13 @@ export function TextPolishPanel({
       return next;
     });
     try {
-      if ((await onCopyText(displayText(text))) === false) throw new Error("复制失败");
+      const copied = messages.find((m) => m.messageId === messageId);
+      const turnId = copied?.role === "assistant" ? copied.turnId : undefined;
+      if (
+        (await onCopyText(messageId.startsWith("reader:") ? text : displayText(text, turnId))) ===
+        false
+      )
+        throw new Error("复制失败");
       setCopiedMessageId(messageId);
     } catch {
       setCopyErrors((current) => ({ ...current, [messageId]: "复制失败，请稍后重试。" }));
@@ -510,9 +624,91 @@ export function TextPolishPanel({
     latestDraft,
     conversationRequest,
     maxUploadCharacters,
-    referenceText,
   );
 
+  const fullModelName = selectedModel?.displayName ?? configuredModelName ?? "";
+  const confirmMaterial = () =>
+    confirmAppAction(
+      "将已核对的 " +
+        material.length +
+        " 字符参考文字发送给 " +
+        fullModelName +
+        "？正文将保存在本机对话中，可能用于后续上下文。",
+      { title: "授权发送参考文字", confirmLabel: "允许并发送", cancelLabel: "取消" },
+    );
+  const extraButton = tools && (
+    <button
+      type="button"
+      className="polish-icon-action"
+      title="专利约定、参考材料和本地工具"
+      aria-label="专利工具"
+      aria-expanded={extras}
+      disabled={submitting || historyBusy || status === "running" || status === "preparing"}
+      onClick={() => setExtras(!extras)}
+    >
+      <Plus size={16} />
+    </button>
+  );
+  const chip = material && (
+    <button
+      type="button"
+      className="assistant-material"
+      aria-label="移除参考材料"
+      onClick={() => setMaterial("")}
+    >
+      参考文字 · {material.length} 字符 ×
+    </button>
+  );
+  const shortModelName = fullModelName.replace(/^深度求索\s*·\s*/, "").trim();
+  const modelTag =
+    selectedModel && profiles?.length ? (
+      <AssistantModelPicker
+        key={currentDraftKey}
+        current={selectedModel}
+        profiles={profiles}
+        disabled={
+          !open ||
+          Boolean(hidden) ||
+          submitting ||
+          historyBusy ||
+          historyLoading ||
+          status === "running" ||
+          status === "preparing" ||
+          Boolean(conversationId && !onChangeModel)
+        }
+        onManage={onOpenSettings}
+        onChoose={async (target) => {
+          if (!conversationId) {
+            setLaunchModel(target);
+            return;
+          }
+          if (
+            !onChangeModel ||
+            (model &&
+              sameRoute(target, model) &&
+              target.reasoningEffort === model.reasoningEffort &&
+              target.pinned === model.pinned &&
+              !modelChanged)
+          )
+            return;
+          setHistoryBusy(true);
+          try {
+            await onChangeModel(target);
+            setHistoryError(null);
+          } catch (error) {
+            setHistoryError(error instanceof Error ? error.message : "切换失败，原对话已保留。");
+          } finally {
+            setHistoryBusy(false);
+          }
+        }}
+      />
+    ) : (
+      shortModelName && (
+        <small className="polish-composer-model" title={fullModelName}>
+          {shortModelName}
+        </small>
+      )
+    );
   return (
     <aside
       ref={panelRef}
@@ -525,12 +721,6 @@ export function TextPolishPanel({
     >
       <header className="assistant-side-panel__header ai-correction-panel__header">
         <div className="assistant-side-panel__header-title">
-          <span
-            className="ai-kicker"
-            title={model ? `本对话固定使用：${model.displayName}` : undefined}
-          >
-            {model?.displayName ?? configuredModelName ?? "智能辅助"}
-          </span>
           <h2>小栈AI助手</h2>
           <AiExperimentalNotice feature="小栈AI助手" />
         </div>
@@ -555,6 +745,7 @@ export function TextPolishPanel({
               disabled={historyBusy || historyLoading}
               onClick={async () => {
                 if (historyVisible) {
+                  setHistoryError(null);
                   setHistoryVisible(false);
                   return;
                 }
@@ -625,6 +816,21 @@ export function TextPolishPanel({
           </button>
         </div>
       </header>
+      {tools && extras && open && (
+        <AssistantExtras
+          key={extrasKey}
+          tools={tools}
+          reference={material}
+          onAttach={setMaterial}
+          onClose={() => setExtras(false)}
+        />
+      )}
+      {reviewBar}
+      {editNotice && !inputError && !error && status !== "running" && status !== "preparing" && (
+        <div className="assistant-edit-notice" role="status">
+          {editNotice}
+        </div>
+      )}
 
       <SpatialPresence>
         {conversationId && modelBlocked ? (
@@ -728,19 +934,57 @@ export function TextPolishPanel({
           aria-label="历史对话列表"
         >
           <div className="polish-history__heading">
-            <h3>历史对话</h3>
             <button
               type="button"
               className="polish-icon-action"
               aria-label="返回当前对话"
               title="返回当前对话"
-              onClick={() => setHistoryVisible(false)}
+              onClick={() => {
+                setHistoryError(null);
+                setHistoryVisible(false);
+              }}
             >
               <ArrowLeft size={17} />
             </button>
+            <h3>历史对话</h3>
+            {onManageHistory && conversationId ? (
+              <button
+                type="button"
+                className="polish-icon-action"
+                title="携带约定开启新对话"
+                aria-label="携带约定开启新对话"
+                disabled={status === "running" || submitting || continuationBusy}
+                onClick={() => {
+                  setContinuationError(null);
+                  setContinuation(
+                    [
+                      ...(summary?.items.map((item) => item.text) ?? []),
+                      ...messages
+                        .slice(
+                          summary?.coveredThroughMessageId
+                            ? messages.findIndex(
+                                (message) => message.messageId === summary.coveredThroughMessageId,
+                              ) + 1
+                            : 0,
+                        )
+                        .filter((message) => message.role === "user")
+                        .map((message) => assistantPromptText(message.text)),
+                    ].join("\n") ||
+                      (source?.kind === "generation"
+                        ? assistantPromptText(source.requirement)
+                        : "请填写后续需要保留的术语、约定与目标。"),
+                  );
+                }}
+              >
+                <GitBranchPlus size={16} />
+              </button>
+            ) : null}
           </div>
           <TextPolishHistory
             key={documentKey}
+            patentId={documentKey}
+            sessionId={tools?.sessionId}
+            onRefresh={onRefreshHistory}
             items={history}
             currentId={conversationId}
             busy={
@@ -752,12 +996,12 @@ export function TextPolishPanel({
             }
             onOpen={async (id) => {
               await onOpenHistory?.(id);
+              setHistoryError(null);
               setHistoryVisible(false);
             }}
             {...(onManageHistory ? { onManage: onManageHistory } : {})}
             {...(onRecoverHistory ? { onRecover: onRecoverHistory } : {})}
           />
-          {status === "running" ? <p>切换对话不会停止正在进行的思考。</p> : null}
         </section>
       ) : null}
       {launchVisible ? (
@@ -770,81 +1014,20 @@ export function TextPolishPanel({
                 <button type="button" onClick={onOpenSettings}>
                   配置模型
                 </button>
-                后再开始润色
+                后再发送
               </span>
             </div>
           ) : null}
-          <section className={`text-polish-selection polish-launch-source is-${selection.status}`}>
-            {selection.status === "ready" ? (
-              <>
-                <span>选择文字：</span>
-                <button
-                  type="button"
-                  className="polish-source-link polish-selection-status"
-                  aria-label="预览选中文字"
-                  title="预览选中文字"
-                  aria-expanded={launchPreview === documentKey}
-                  onClick={() =>
-                    setLaunchPreview(launchPreview === documentKey ? null : documentKey)
-                  }
-                >
-                  {BOOK_LABELS[selection.scope.bookKind]} · 已选中 {selection.characterCount} 字
-                </button>
-                <SpatialCollapse open={launchPreview === documentKey}>
-                  <p className="polish-selection-preview">
-                    {selection.scope.formatVersion === 2
-                      ? "已选择混合内容，修改文字时保留公式、表格与列表结构。"
-                      : selection.text}
-                  </p>
-                </SpatialCollapse>
-              </>
-            ) : selection.status === "invalid" ? (
-              <>
-                <strong>选区暂不可用</strong>
-                <span>{selection.message}</span>
-              </>
-            ) : (
-              <>
-                <span>选择文字：</span>
-                <span className="polish-selection-status">未选中文字</span>
-              </>
-            )}
-          </section>
           <section className="polish-welcome" aria-label="新对话">
-            <Sparkles size={27} strokeWidth={1.2} aria-hidden="true" />
-            <h3>从一个想法，到一段好文字。</h3>
-            <p>选中文字进行润色，或直接聊聊你的撰写需求。</p>
-            <div className="polish-starters">
-              {[
-                ["整理背景技术", "请帮我整理背景技术"],
-                ["解释技术内容", "请解释这段技术内容"],
-                ["生成说明书摘要", "请帮我生成说明书摘要"],
-              ].map(([label, prompt]) => (
-                <button
-                  key={label}
-                  type="button"
-                  onClick={() => {
-                    fillPreset(launchKey, prompt ?? "");
-                    document.getElementById("text-polish-requirement")?.focus();
-                  }}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
+            <p>从一个想法，到一段好文字。</p>
           </section>
           <div className="text-polish-requirement">
-            <div className="text-polish-requirement__heading">
-              <label htmlFor="text-polish-requirement">
-                {isGeneration ? "生成需求" : "润色需求"}
-              </label>
-              <span>{launchRequest.length}/2000</span>
-            </div>
+            {contextLine}
+            {chip}
             <textarea
               id="text-polish-requirement"
               aria-label={isGeneration ? "生成需求" : "润色需求"}
-              value={requirement}
-              placeholder="描述你的想法..."
+              value={presets[launchKey]?.length ? launchRequest : requirement}
               onChange={(event) => setRequirement(event.target.value)}
               onKeyDown={(event) => {
                 if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing)
@@ -852,7 +1035,7 @@ export function TextPolishPanel({
                 event.preventDefault();
                 event.currentTarget
                   .closest(".text-polish-requirement")
-                  ?.querySelector<HTMLButtonElement>(".polish-launch-actions button")
+                  ?.querySelector<HTMLButtonElement>(".polish-launch-actions .ai-primary-action")
                   ?.click();
               }}
             />
@@ -861,64 +1044,45 @@ export function TextPolishPanel({
                 {inputError}
               </p>
             ) : null}
-            <SpatialPresetDisclosure
-              className="polish-preset-disclosure polish-launch-presets"
-              summary={
-                <>
-                  常用需求
-                  <ChevronDown size={13} aria-hidden="true" />
-                </>
-              }
-            >
-              <fieldset className="text-polish-presets">
-                <legend className="polish-sr-only">常用需求</legend>
-                <div className="text-polish-presets__options">
-                  {QUICK_REQUIREMENTS.map((label) => (
-                    <button
-                      key={label}
-                      type="button"
-                      title={label}
-                      onClick={(event) => {
-                        fillPreset(launchKey, label);
-                        event.currentTarget
-                          .closest(".text-polish-requirement")
-                          ?.querySelector("textarea")
-                          ?.focus();
-                      }}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </fieldset>
-            </SpatialPresetDisclosure>
+            {launchUnavailable && (
+              <p role="alert" className="ai-form-error">
+                模型配置已变化，请重新选择模型。
+              </p>
+            )}
             <div className="polish-launch-actions">
+              {extraButton}
+              {modeToggle}
+              {modelTag}
               <button
                 type="button"
                 className="ai-primary-action"
-                aria-label={
-                  status === "preparing"
-                    ? "正在保存并准备…"
-                    : isGeneration
-                      ? "开始生成"
-                      : "开始润色"
-                }
-                title={
-                  status === "preparing"
-                    ? "正在保存并准备…"
-                    : isGeneration
-                      ? "开始生成"
-                      : "开始润色"
-                }
+                aria-label={launchLabel}
+                title={launchLabel}
                 disabled={
                   !modelConfigured ||
+                  launchUnavailable ||
                   !canStart ||
                   status === "preparing" ||
                   historyLoading ||
                   historyBusy ||
                   Boolean(storageError)
                 }
-                onClick={() => onStart(launchRequest)}
+                onClick={async () => {
+                  if (!validateMode(launchRequest)) return;
+                  const instruction = prepare(launchRequest);
+                  if (material && !(await confirmMaterial())) return;
+                  if (
+                    await (material
+                      ? onStart(instruction, launchModel ?? undefined, material)
+                      : launchModel
+                        ? onStart(instruction, launchModel)
+                        : onStart(instruction))
+                  ) {
+                    setMaterial("");
+                    setMode("standard");
+                    setLaunchModel(null);
+                  }
+                }}
               >
                 <ArrowUp size={18} aria-hidden="true" />
               </button>
@@ -935,7 +1099,7 @@ export function TextPolishPanel({
           <SpatialPresence>
             {launchRequest.length > 2_000 ? (
               <p role="alert" className="ai-form-error">
-                需求合计超过 2000 字符，请精简文字或取消部分常用需求。
+                需求合计超过 2000 字符，请精简文字后再发送。
               </p>
             ) : null}
           </SpatialPresence>
@@ -951,61 +1115,6 @@ export function TextPolishPanel({
               </p>
             ) : null}
           </SpatialPresence>
-          <div className="polish-conversation-meta">
-            {model ? (
-              <span title={`本对话固定使用：${model.displayName}`}>
-                本对话固定使用：{model.displayName}
-              </span>
-            ) : (
-              <span>连续润色</span>
-            )}
-            <span
-              title="对话与输入草稿保存在本机，关闭专利或重启后可恢复。"
-              className="polish-session-note"
-            >
-              本机保存
-            </span>
-          </div>
-          {source && !reader ? (
-            <section
-              className="text-polish-selection text-polish-conversation__source"
-              aria-label="本对话来源"
-            >
-              {source.kind === "selection" ? (
-                <div className="text-polish-conversation__source-heading">
-                  <div>
-                    <strong>
-                      {BOOK_LABELS[source.anchor.bookKind]} · {source.anchor.originalText.length}{" "}
-                      字符 · {source.anchor.blocks.length} 段
-                    </strong>
-                    <span>参考首次选中文字；后续选区不会自动发送</span>
-                  </div>
-                  <button
-                    type="button"
-                    className="polish-icon-action"
-                    aria-label="查看原文"
-                    title="查看原文"
-                    onClick={() => openReader(null, true)}
-                  >
-                    <Eye size={17} aria-hidden="true" />
-                  </button>
-                </div>
-              ) : (
-                <div className="text-polish-conversation__source-heading">
-                  <strong className="polish-theme-preview">生成主题 · {source.requirement}</strong>
-                  <button
-                    type="button"
-                    className="polish-icon-action"
-                    aria-label="查看需求"
-                    title="查看需求"
-                    onClick={() => openReader(null, true)}
-                  >
-                    <FileText size={17} aria-hidden="true" />
-                  </button>
-                </div>
-              )}
-            </section>
-          ) : null}
           <SpatialPresence>
             {reader ? (
               <div className="polish-reader-toolbar">
@@ -1020,7 +1129,7 @@ export function TextPolishPanel({
                 >
                   <ArrowLeft size={17} aria-hidden="true" />
                 </button>
-                {source?.kind === "selection" && !reader.original ? (
+                {legacyTurn(readerTurn) && source?.kind === "selection" && !reader.original ? (
                   <button
                     type="button"
                     className="polish-icon-action"
@@ -1072,7 +1181,7 @@ export function TextPolishPanel({
                       : "原文"
                     : "润色稿"}
                 </h3>
-                <p>{readerText}</p>
+                {reader.original ? <p>{readerText}</p> : <AssistantReplyBody text={readerText} />}
               </section>
             ) : (
               messages.map((message) => (
@@ -1081,53 +1190,13 @@ export function TextPolishPanel({
                   data-message-id={message.messageId}
                   className={`text-polish-conversation__message is-${message.role}`}
                 >
-                  {message.role === "assistant" && reasoningByTurn[message.turnId]?.text ? (
-                    <details className="polish-completed-reasoning spatial-disclosure">
-                      <summary>思考过程</summary>
-                      <button
-                        type="button"
-                        className="polish-icon-action"
-                        aria-label="复制思考过程"
-                        title="复制思考过程"
-                        onClick={() =>
-                          void copyMessage(
-                            `reasoning:${message.turnId}`,
-                            reasoningByTurn[message.turnId]?.text ?? "",
-                          )
-                        }
-                      >
-                        <Copy size={14} />
-                      </button>
-                      {
-                        <SpatialPresence>
-                          {copiedMessageId === `reasoning:${message.turnId}` ? (
-                            <small role="status">已复制思考过程</small>
-                          ) : null}
-                        </SpatialPresence>
-                      }
-                      {
-                        <SpatialPresence>
-                          {copyErrors[`reasoning:${message.turnId}`] ? (
-                            <small role="alert">{copyErrors[`reasoning:${message.turnId}`]}</small>
-                          ) : null}
-                        </SpatialPresence>
-                      }
-                      {
-                        <SpatialPresence>
-                          {reasoningByTurn[message.turnId]?.truncated ? (
-                            <small>已省略较早内容</small>
-                          ) : null}
-                        </SpatialPresence>
-                      }
-                      <pre>{reasoningByTurn[message.turnId]?.text}</pre>
-                    </details>
-                  ) : null}
                   <strong className="polish-sr-only">
                     {message.role === "user" ? "你" : message.role === "assistant" ? "AI" : "系统"}
                   </strong>
                   {message.role === "user" ? (
                     <>
-                      <p>{message.text}</p>
+                      {turnModeLabel(message.text)}
+                      <p>{assistantPromptText(message.text)}</p>
                       {message.referenceText ? (
                         <details className="spatial-disclosure">
                           <summary>参考文字 · {message.referenceText.length} 字符</summary>
@@ -1137,19 +1206,32 @@ export function TextPolishPanel({
                     </>
                   ) : message.role === "assistant" ? (
                     <>
-                      <p>{message.reply.message}</p>
+                      <AssistantReplyBody text={message.reply.message} />
+                      {tools && (
+                        <TurnExtras
+                          tools={tools}
+                          turnId={message.turnId}
+                          text={message.reply.message}
+                        />
+                      )}
                       {message.reply.kind === "revision" ? (
                         <section aria-label="润色稿">
-                          <strong>润色稿</strong>
-                          <p>{displayText(message.reply.revisedText)}</p>
-                          {source?.kind === "selection" &&
+                          <h3 className="polish-draft-heading">润色稿</h3>
+                          <AssistantReplyBody
+                            text={displayText(message.reply.revisedText, message.turnId)}
+                          />
+                          {legacyTurn(message.turnId) &&
+                          source?.kind === "selection" &&
                           source.anchor.formatVersion === 2 &&
+                          !message.reply.editorEdit &&
+                          !message.reply.editorEdits &&
                           onApplyResult ? (
                             <>
                               <details className="spatial-disclosure">
                                 <summary>查看修改对比</summary>
                                 <p>原文：{displayText(source.anchor.originalText)}</p>
-                                <p>修改稿：{displayText(message.reply.revisedText)}</p>
+                                <span>修改稿：</span>
+                                <AssistantReplyBody text={displayText(message.reply.revisedText)} />
                               </details>
                               <button
                                 type="button"
@@ -1190,7 +1272,7 @@ export function TextPolishPanel({
                               message.messageId,
                               message.reply.kind === "revision"
                                 ? message.reply.revisedText
-                                : message.reply.message,
+                                : replyPlainText(message.reply.message),
                             );
                           }}
                         >
@@ -1232,15 +1314,56 @@ export function TextPolishPanel({
                 </article>
               ))
             )}
+            {status === "failed" && readableReply && !reader ? (
+              <article className="text-polish-conversation__message" aria-label="未应用的回复">
+                <strong>模型回复 · 未写入正文</strong>
+                <AssistantReplyBody text={readableReply} />
+              </article>
+            ) : null}
+            {!reader &&
+            (error || status === "cancelled" || (status === "failed" && canRetry && onRetry)) ? (
+              <div className="polish-turn-notice">
+                {error ? (
+                  <p role="alert">{error}</p>
+                ) : status === "cancelled" ? (
+                  <p role="status">本轮已停止。</p>
+                ) : null}
+                {failedRequest && (
+                  <button
+                    type="button"
+                    className="polish-icon-action"
+                    aria-label="重新编辑本轮要求"
+                    title={conversationRequest ? "请先处理输入框中的草稿" : "重新编辑本轮要求"}
+                    disabled={Boolean(conversationRequest) || submitting || historyBusy}
+                    onClick={() => {
+                      setMode(harnessTurnMode(failedRequest) ?? "standard");
+                      setConversationInstruction(assistantPromptText(failedRequest));
+                      followInput.current?.focus({ preventScroll: true });
+                    }}
+                  >
+                    <Pencil size={15} aria-hidden="true" />
+                  </button>
+                )}
+                {(status === "failed" || status === "cancelled") && canRetry && onRetry ? (
+                  <button
+                    type="button"
+                    className="polish-icon-action"
+                    aria-label="重试本轮"
+                    title="重试本轮"
+                    disabled={modelBlocked || historyBusy}
+                    onClick={() => {
+                      followMessages.current = true;
+                      setHasNewReply(false);
+                      void onRetry();
+                    }}
+                  >
+                    <RotateCcw size={16} aria-hidden="true" />
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
             {status === "running" && !reader ? (
-              <AiThinkingFeedback
-                key={`${thinkingTaskKey}:${activity.started}`}
-                label={runningLabel}
-                text={reasoning}
-                truncated={reasoningTruncated}
-                activity={activity}
-                onCopy={onCopyText}
-              />
+              <AiTaskStatus label={runningLabel} activity={activity} />
             ) : null}
             {summary ? (
               <SpatialCollapse key={conversationKey} open={summaryExpanded}>
@@ -1277,156 +1400,25 @@ export function TextPolishPanel({
             ) : null}
           </SpatialPresence>
           <fieldset className="polish-composer" aria-label="对话操作">
-            <SpatialPresence>
-              {error ? (
-                <p role="alert" className="ai-form-error">
-                  {error}
-                </p>
-              ) : null}
-            </SpatialPresence>
-            {
-              <SpatialPresence>
-                {status === "cancelled" ? (
-                  <p role="status" className="text-polish-conversation__status">
-                    本轮已停止。你可以重试本轮，或输入新的要求继续对话。
-                  </p>
-                ) : null}
-              </SpatialPresence>
-            }
             {!reader ? (
               <>
                 {latestDraft && messages.length === 0 ? (
                   <details className="polish-carried-context spatial-disclosure">
                     <summary>已携带约定和最新稿 · 尚未发送</summary>
-                    <pre>{displayText(latestDraft)}</pre>
+                    <AssistantReplyBody text={displayText(latestDraft)} />
                   </details>
                 ) : null}
-                <details className="polish-reference spatial-disclosure">
-                  <summary>
-                    参考文字{referenceText ? ` · ${referenceText.length}/20000` : "（可选）"}
-                  </summary>
-                  <p>仅发送主动添加的文字；不占用下方要求的字符额度。</p>
-                  <textarea
-                    aria-label="本轮参考文字"
-                    rows={4}
-                    value={referenceText}
-                    onChange={(event) => setReferenceText(event.target.value)}
-                    placeholder="粘贴参考文字，或添加当前选区"
-                  />
-                  {selection.status === "ready" ? (
-                    <button
-                      type="button"
-                      disabled={submitting}
-                      onClick={() =>
-                        setReferenceText(
-                          [
-                            referenceText,
-                            selection.scope.formatVersion === 2
-                              ? mixedTextForDisplay(selection.text)
-                              : selection.text,
-                          ]
-                            .filter(Boolean)
-                            .join("\n"),
-                        )
-                      }
-                    >
-                      添加选中文字
-                    </button>
-                  ) : null}
-                  {referenceText ? (
-                    <button
-                      type="button"
-                      className="polish-icon-action"
-                      aria-label="移除参考文字"
-                      title="移除参考文字"
-                      onClick={() => setReferenceText("")}
-                    >
-                      <X size={16} aria-hidden="true" />
-                    </button>
-                  ) : null}
-                </details>
-                <details
-                  className="polish-capacity spatial-disclosure"
-                  open={capacity.warning || undefined}
-                >
-                  <summary>{capacity.warning ? "对话接近容量边界" : "对话容量与参考材料"}</summary>
-                  <p>
-                    已进行 {capacity.turns}/100 轮；材料与要求估计{" "}
-                    {capacity.estimatedCharacters.toLocaleString()} 字符，上传上限{" "}
-                    {maxUploadCharacters.toLocaleString()}
-                    。实际发送量受历史压缩影响，自动压缩不是无限续聊。
-                  </p>
-                  <p>
-                    选区最多 20000 字符，每轮要求最多 2000 字符。重新选中文字不会自动加入本对话。
-                  </p>
-                  {onManageHistory && conversationId ? (
-                    <button
-                      type="button"
-                      disabled={status === "running" || submitting || continuationBusy}
-                      onClick={() => {
-                        setContinuationError(null);
-                        setContinuation(
-                          [
-                            ...(summary?.items.map((item) => item.text) ?? []),
-                            ...messages
-                              .slice(
-                                summary?.coveredThroughMessageId
-                                  ? messages.findIndex(
-                                      (message) =>
-                                        message.messageId === summary.coveredThroughMessageId,
-                                    ) + 1
-                                  : 0,
-                              )
-                              .filter((message) => message.role === "user")
-                              .map((message) => message.text),
-                          ].join("\n") ||
-                            (source?.kind === "generation"
-                              ? source.requirement
-                              : "请填写后续需要保留的术语、约定与目标。"),
-                        );
-                      }}
-                    >
-                      携带约定开启新对话
-                    </button>
-                  ) : null}
-                </details>
-                <SpatialPresetDisclosure
-                  className="polish-preset-disclosure"
-                  summary={
-                    <>
-                      常用需求
-                      <ChevronDown size={13} aria-hidden="true" />
-                    </>
-                  }
-                >
-                  <fieldset className="text-polish-presets">
-                    <legend className="polish-sr-only">常用需求</legend>
-                    <div className="text-polish-presets__options">
-                      {QUICK_REQUIREMENTS.map((label) => (
-                        <button
-                          key={label}
-                          type="button"
-                          disabled={submitting}
-                          title={label}
-                          onClick={(event) => {
-                            fillPreset(conversationKey, label);
-                            event.currentTarget
-                              .closest(".polish-composer")
-                              ?.querySelector("textarea")
-                              ?.focus();
-                          }}
-                        >
-                          {label}
-                        </button>
-                      ))}
-                    </div>
-                  </fieldset>
-                </SpatialPresetDisclosure>
+                {capacity.warning && <small role="status">对话接近容量上限</small>}
+                {status !== "running" && contextLine}
+                {chip}
+
                 <textarea
+                  ref={followInput}
                   aria-label="继续对话"
-                  value={conversationInstruction}
+                  value={
+                    presets[conversationKey]?.length ? conversationRequest : conversationInstruction
+                  }
                   disabled={submitting}
-                  placeholder="描述你的想法..."
                   onChange={(event) => setConversationInstruction(event.target.value)}
                   onKeyDown={(event) => {
                     if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing)
@@ -1436,10 +1428,6 @@ export function TextPolishPanel({
                     void submitConversationInstruction();
                   }}
                 />
-                <div className="polish-input-caption">
-                  <small>{conversationRequest.length}/2000</small>
-                  {status === "running" ? <small>可先写下一轮问题，完成后再发送</small> : null}
-                </div>
                 {inputError ? (
                   <p role="alert" className="ai-form-error">
                     {inputError}
@@ -1448,7 +1436,7 @@ export function TextPolishPanel({
                 <SpatialPresence>
                   {conversationRequest.length > 2_000 ? (
                     <p role="alert" className="ai-form-error">
-                      需求合计超过 2000 字符，请精简文字或取消部分常用需求。
+                      需求合计超过 2000 字符，请精简文字后再发送。
                     </p>
                   ) : null}
                 </SpatialPresence>
@@ -1463,26 +1451,13 @@ export function TextPolishPanel({
                   title="停止思考"
                   onClick={onCancel}
                 >
-                  <Square size={15} aria-hidden="true" />
+                  <Square size={14} fill="currentColor" aria-hidden="true" />
                 </button>
               ) : !reader ? (
                 <>
-                  {
-                    <SpatialPresence>
-                      {(status === "failed" || status === "cancelled") && canRetry && onRetry ? (
-                        <button
-                          type="button"
-                          className="ai-secondary-action"
-                          aria-label="重试本轮"
-                          title="重试本轮"
-                          disabled={modelBlocked || historyBusy}
-                          onClick={() => void onRetry()}
-                        >
-                          <RotateCcw size={17} aria-hidden="true" />
-                        </button>
-                      ) : null}
-                    </SpatialPresence>
-                  }
+                  {extraButton}
+                  {modeToggle}
+                  {modelTag}
                   <button
                     type="button"
                     className="ai-primary-action"
@@ -1546,29 +1521,24 @@ export function TextPolishPanel({
         </div>
       ) : null}
 
-      {status === "running" && !conversationMode ? (
+      {!historyVisible && status === "running" && !conversationMode ? (
         <div className="assistant-side-panel__body ai-correction-running is-thinking">
-          <AiThinkingFeedback
-            key={`${thinkingTaskKey}:${activity.started}`}
-            label={runningLabel}
-            text={reasoning}
-            truncated={reasoningTruncated}
-            activity={activity}
-            onCopy={onCopyText}
-          />
+          <AiTaskStatus label={runningLabel} activity={activity} />
           <button type="button" className="ai-stop-action" onClick={onCancel}>
             停止思考
           </button>
         </div>
       ) : null}
 
-      {status === "completed" && result ? (
+      {!historyVisible && status === "completed" && result ? (
         <div className="assistant-side-panel__body text-polish-result">
           <div>
             <span>{"generatedText" in result ? "生成结果" : "润色结果"}</span>
-            <pre>
-              {displayText("generatedText" in result ? result.generatedText : result.polishedText)}
-            </pre>
+            <AssistantReplyBody
+              text={displayText(
+                "generatedText" in result ? result.generatedText : result.polishedText,
+              )}
+            />
           </div>
           <SpatialPresence>
             {error || copyErrors.legacy ? (
@@ -1655,6 +1625,7 @@ export function TextPolishPanel({
                   try {
                     await onManageHistory("continue-new", conversationId, continuation.trim());
                     setContinuation(null);
+                    setHistoryVisible(false);
                   } catch (error) {
                     setContinuationError(
                       error instanceof Error ? error.message : "衔接失败，旧对话已保留。",
@@ -1690,7 +1661,9 @@ export function TextPolishPanel({
           {latestDraft ? (
             <details>
               <summary>将携带的最新稿（{latestDraft.length} 字符）</summary>
-              <pre className="polish-carried-draft">{displayText(latestDraft)}</pre>
+              <div className="polish-carried-draft">
+                <AssistantReplyBody text={displayText(latestDraft)} />
+              </div>
             </details>
           ) : null}
           {continuationError ? (
@@ -1703,3 +1676,5 @@ export function TextPolishPanel({
     </aside>
   );
 }
+
+import { AssistantReplyBody, replyPlainText } from "./assistant-reply-body";

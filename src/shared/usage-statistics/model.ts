@@ -99,7 +99,11 @@ export const PreciseDailyAggregateSchema = RetryDailyAggregateSchema.extend({
   notice_version: z.literal(PRECISE_USAGE_NOTICE_VERSION),
   foreground_seconds: z.number().int().min(0).max(86400),
 }).strict();
-export const RetryPayloadSchema = z.union([RetryDailyAggregateSchema, PreviewDailyAggregateSchema, PreciseDailyAggregateSchema]);
+export const RetryPayloadSchema = z.union([
+  RetryDailyAggregateSchema,
+  PreviewDailyAggregateSchema,
+  PreciseDailyAggregateSchema,
+]);
 export const DailyAggregateSchema = z
   .discriminatedUnion("schema_version", [
     LegacyDailyAggregateSchema,
@@ -112,7 +116,12 @@ export const DailyAggregateSchema = z
     const total = bucketTotal(value.duration_buckets);
     if (total < 1 || total > 1024) return false;
     if (value.schema_version === 5) {
-      const minimum = value.duration_buckets.m1_5 * 60 + value.duration_buckets.m5_15 * 300 + value.duration_buckets.m15_30 * 900 + value.duration_buckets.m30_60 * 1800 + value.duration_buckets.ge_60m * 3600;
+      const minimum =
+        value.duration_buckets.m1_5 * 60 +
+        value.duration_buckets.m5_15 * 300 +
+        value.duration_buckets.m15_30 * 900 +
+        value.duration_buckets.m30_60 * 1800 +
+        value.duration_buckets.ge_60m * 3600;
       return value.foreground_seconds >= minimum;
     }
     return true;
@@ -132,6 +141,7 @@ export const DisclosureSchema = z
 export type UsageDisclosure = z.infer<typeof DisclosureSchema>;
 export const UsageChoiceSchema = z
   .object({
+    diagnostics: z.boolean().optional(),
     enabled: z.boolean(),
     noticeVersion: z.string().max(80).optional(),
   })
@@ -145,6 +155,7 @@ export const AttemptSchema = z
   .strict();
 export const UsageStateSchema = z
   .object({
+    diagnostics: z.boolean().optional(),
     enabled: z.boolean(),
     protocol: z.literal(6).optional(),
     noticeVersion: z.string().max(80),
@@ -160,14 +171,19 @@ export const UsageStateSchema = z
     ]),
     message: z.string().max(500),
     lastAttempt: AttemptSchema.nullable(),
-    pendingReports: z.number().int().min(0).max(USAGE_RETRY_DAYS * MAX_DAILY_RELEASES).optional(),
+    pendingReports: z
+      .number()
+      .int()
+      .min(0)
+      .max(USAGE_RETRY_DAYS * MAX_DAILY_RELEASES)
+      .optional(),
     disclosure: DisclosureSchema,
   })
   .strict();
 export type UsageState = z.infer<typeof UsageStateSchema>;
 
 export const USAGE_TERMS = [
-  "Windows 版首次使用默认开启使用统计，初始确认页不单独显示统计勾选项；确认包含本说明的软件使用协议及隐私政策后，且统计服务已开放时，软件才开始计时和上报。其他平台默认关闭，须主动确认统计告知后开启。您可在帮助 → 软件使用协议 → 使用统计中查看说明或关闭；已有关闭选择在重启与升级后保留，不会因协议确认而自动恢复。是否参与不影响本地编辑、保存、恢复、导出与打印。",
+  "Windows 和 Mac 版首次使用默认开启使用统计，初始确认页不单独显示统计勾选项；确认包含本说明的软件使用协议及隐私政策后，且统计服务已开放时，软件才开始计时和上报。其他平台默认关闭，须主动确认统计告知后开启。您可在帮助 → 软件使用协议 → 使用统计中查看说明或关闭；已有关闭选择在重启与升级后保留，不会因协议确认而自动恢复。是否参与不影响本地编辑、保存、恢复、导出与打印。",
   "用途是了解参与统计的活跃贡献、累计前台使用时长和时长分布，不是精确人数或实际工作时长。主窗口可见、未最小化且位于前台时计时，阅读也计时；切到其他软件、隐藏、锁屏或休眠时暂停。人离开而窗口仍在前台时可能计入。",
   "软件只在本机累计前台时长，每次进程运行在一个北京时间自然日内累计的前台时长，在退出或跨日时转换为不足1分钟、1至不足5分钟、5至不足15分钟、15至不足30分钟、30至不足60分钟、60分钟及以上的区间次数；不是每人每日总时长。同一天分两次各用10分钟，记为5至不足15分钟2次。上报过去1至7个自然日的活跃贡献、区间次数、运行平台、公开完整软件版本与发行渠道，不发送操作系统精确版本或硬件配置。同日升级沿用该日首次计数的发行版本。本机保留最多32个已结算日期用于防止时间回拨后重复计数，不上报这些日期记录。待发日报按7天补发窗口保存；系统时间异常时暂停并保留待发数据，校正后恢复。断网、超时或服务繁忙时退避补发；同份日报重试沿用随机上报凭据，服务端幂等计入一次。本版本采用协议5，上报上一自然日累计前台时长（整秒），不发送逐次操作时间或精确起止时间：重新同意本告知后，次日起仅授权管理员可查看收到的活跃贡献数量和各运行时长档次数，包括不足10份的精确汇总；允许按版本及跨版本、跨日累计记录，不作去重人数解释。补发期间数量可能变化，第8天（D+8）生成固定日报。旧告知下的数据继续按原门槛和区间展示，不重新解释或改写旧日报。这些措施不构成完全匿名或差分隐私保证。超过补发窗口、关闭统计或状态存储故障仍可能漏记，不代表全部用户或精确人数。",
   "统计不发送专利文档、客户信息、文件名、路径、输入内容、截图或精确起止时间，不生成稳定账号、设备、安装或跨日会话标识。每份日报生成独立随机上报凭据，仅用于同份日报补发去重；服务端保存凭据及载荷的摘要，补发窗口关闭后例行删除。接收诊断只保留日期、结果类型和计数30天，诊断结果不对公众开放；授权管理员的协议5日报可显示少量记录，旧协议仍保留原保护规则；汇总业务数据最长保留18个月。最新一致性备份中的短期摘要会随每日备份替换，不提供长期历史副本。凭据不能证明不同真人或安装身份。连接会涉及来源IP与网络时间等必要安全信息，不能承诺全过程匿名。",

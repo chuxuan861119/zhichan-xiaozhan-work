@@ -38,6 +38,13 @@ export type PageSettings = z.infer<typeof PageSettingsSchema>;
 const BoldMarkSchema = z.object({ type: z.literal("bold") }).strict();
 const ItalicMarkSchema = z.object({ type: z.literal("italic") }).strict();
 const UnderlineMarkSchema = z.object({ type: z.literal("underline") }).strict();
+export const AiRevisionMarkSchema = z
+  .object({
+    type: z.literal("ai-revision"),
+    id: z.string().min(1).max(128),
+    kind: z.enum(["insert", "delete"]),
+  })
+  .strict();
 const ClaimReferenceReviewMarkSchema = z
   .object({ type: z.literal("claim-reference-review") })
   .strict();
@@ -66,6 +73,7 @@ export const TextMarkSchema = z.discriminatedUnion("type", [
   BoldMarkSchema,
   ItalicMarkSchema,
   UnderlineMarkSchema,
+  AiRevisionMarkSchema,
   ClaimReferenceReviewMarkSchema,
   ReferenceMarkTokenSchema,
   SuperscriptMarkSchema,
@@ -249,6 +257,7 @@ const TableBorderEdgesSchema = z
 export const TableCellSchema = z
   .object({
     id: z.string().uuid(),
+    omittedGrid: z.literal(true).optional(),
     rowSpan: z.number().int().min(1).max(1_000),
     colSpan: z.number().int().min(1).max(1_000),
     horizontalAlignment: z.enum(["left", "center", "right"]),
@@ -271,6 +280,7 @@ export type TableCell = z.infer<typeof TableCellSchema>;
 
 export const TABLE_ROW_HEIGHT_MIN_MM = 3;
 export const TABLE_ROW_HEIGHT_MAX_MM = 300;
+export const MAX_TABLE_ROWS = 1_000;
 
 export const TableRowSchema = z
   .object({
@@ -301,17 +311,23 @@ export const TableNodeSchema = z
     ...BlockIdentityShape,
     type: z.literal("table"),
     columnWidthsMm: z.array(z.number().positive().max(500)).min(1).max(1_000),
-    headerRowCount: z.union([z.literal(0), z.literal(1)]).optional(),
+    headerRowCount: z.number().int().min(0).max(MAX_TABLE_ROWS).optional(),
     layoutMode: z.enum(["fit-page", "fixed"]).optional(),
     tableAlignment: z.enum(["left", "center", "right"]).optional(),
     tableNameEnabled: z.boolean().optional(),
     tableName: z.string().max(2_000).optional(),
     tableNoteEnabled: z.boolean().optional(),
     tableNote: z.string().max(10_000).optional(),
-    rows: z.array(TableRowSchema).min(1).max(1_000),
+    rows: z.array(TableRowSchema).min(1).max(MAX_TABLE_ROWS),
   })
   .strict()
   .superRefine((table, context) => {
+    if ((table.headerRowCount ?? 0) > table.rows.length)
+      context.addIssue({
+        code: "custom",
+        path: ["headerRowCount"],
+        message: "表头行数超过表格总行数。",
+      });
     if (table.rows.some((row) => row.cells.length === 0) && tableGridColumnCount(table) === null) {
       context.addIssue({
         code: "custom",

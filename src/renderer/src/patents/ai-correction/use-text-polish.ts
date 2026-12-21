@@ -1,5 +1,6 @@
 import type { Editor } from "@tiptap/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { AssistantDocumentTarget } from "../../../../shared/ai-correction/assistant-document";
 import type {
   AiCorrectionBookKind,
   AiCorrectionPhase,
@@ -17,9 +18,21 @@ import type {
   TextPolishWorkspaceRequest,
 } from "../../../../shared/ai-correction/text-polish-contract";
 import { createSettingsId } from "../../../../shared/settings/model";
+import { listAIRevisionIds } from "../../editor/extensions/ai-revision";
 import { useEditorSelectionOverlay } from "../../editor/use-editor-selection-overlay";
+import { assistantReplyMode, harnessTurnMode } from "./assistant-edit-intent";
+import {
+  type AssistantTurnCapture,
+  captureAssistantTurn,
+  stageAssistantDocumentEdits,
+  surfaceKey,
+} from "./assistant-live-editor";
 import { InputDraftSaveQueue } from "./input-draft-save-queue";
-import { inspectTextPolishSelection, type TextPolishSelectionState } from "./text-polish-anchor";
+import {
+  type AssistantSelection,
+  inspectAssistantSelection,
+  inspectTextPolishSelection,
+} from "./text-polish-anchor";
 import {
   applyConversationEvent,
   applyConversationSnapshot,
@@ -45,6 +58,7 @@ type TextPolishEntry = {
   result: TextPolishResult | null;
   error: string | null;
   phase: AiCorrectionPhase | null;
+  harnessStatus?: { turnId: string; label: string } | null;
   reasoning: string;
   reasoningTruncated: boolean;
   conversationId: string | null;
@@ -58,6 +72,25 @@ type TextPolishEntry = {
   summary: TextPolishConversationSummary | null;
   latestValidDraft: string | null;
 };
+
+type EditGrant = { capture: AssistantTurnCapture; sessionId: string; conversationId: string };
+
+function replyMode(instruction: string, write: boolean) {
+  if (write) return "edit";
+  if (harnessTurnMode(instruction)) return "chat";
+  return assistantReplyMode(instruction) === "draft" ? "draft" : "chat";
+}
+
+async function readPatentNotes(patentId: string, sessionId: string) {
+  const result = await window.patentApi.aiCorrection.polishWorkspace({
+    patentId,
+    sessionId,
+    action: "preferences",
+    conversationId: null,
+  });
+  if (!result.ok) throw Error("未能读取本专利约定，请检查本机对话存储。");
+  return result.value.patentNotes ? { patentNotes: result.value.patentNotes } : {};
+}
 
 const MAX_REASONING_CHARACTERS = 20_000;
 
@@ -116,7 +149,7 @@ function entryFromSnapshot(
   snapshot: TextPolishConversationSnapshot,
 ): TextPolishEntry {
   const projection = applyConversationSnapshot(base.projection, snapshot);
-  const outcome = projection.lastTurnOutcome;
+  const outcome = projection.activeTurn ? null : projection.lastTurnOutcome;
   const status: TextPolishStatus = projection.activeTurn
     ? "running"
     : outcome?.status === "failed"
@@ -195,6 +228,8 @@ export function useTextPolish({
   bookKind,
   editor,
   keepSelectionHighlight = false,
+  surface,
+  authorizePatentRead,
   prepare,
 }: {
   patentId: string | null;
@@ -203,6 +238,10 @@ export function useTextPolish({
   bookKind: AiCorrectionBookKind;
   editor: Editor | null;
   keepSelectionHighlight?: boolean;
+  surface?: AssistantDocumentTarget["surface"];
+  authorizePatentRead?(
+    model?: TextPolishConversationModel | null,
+  ): Promise<TextPolishConversationModel | false>;
   prepare(): Promise<{
     patentId: string;
     sessionId: string;
@@ -210,6 +249,103 @@ export function useTextPolish({
   } | null>;
 }) {
   const [entries, setEntries] = useState<Record<string, TextPolishEntry>>({});
+  // Write grants exist only for locally submitted turns. Reading a saved conversation
+  // (or a replayed IPC event) must never reapply an already reviewed edit.
+  const editGrants = useRef(new Map<string, EditGrant>());
+  const [reviewByTurn, setReviewByTurn] = useState<Record<string, string[]>>({});
+  useEffect(() => {
+    const refresh = () => {
+      const grouped: Record<string, string[]> = Object.create(null);
+      if (editor && !editor.isDestroyed)
+        for (const id of listAIRevisionIds(editor)) {
+          const match = /^([a-f\d-]{36}):[a-f\d-]{36}$/i.exec(id);
+          if (match?.[1]) {
+            const turn = match[1];
+            grouped[turn] ??= [];
+            grouped[turn].push(id);
+          }
+        }
+      setReviewByTurn((current) =>
+        Object.keys(grouped).length || Object.keys(current).length ? grouped : current,
+      );
+    };
+    refresh();
+    editor?.on("update", refresh);
+    return () => {
+      editor?.off("update", refresh);
+    };
+  }, [editor]);
+  // Record Stop even when the user event beat the send acknowledgement.
+  const stoppedTurns = useRef(new Map<string, string>());
+  const hasUnwrittenRevisions = useCallback(
+    (targetSessionId?: string) =>
+      [...editGrants.current.values()].some(
+        (grant) => !targetSessionId || grant.sessionId === targetSessionId,
+      ),
+    [],
+  );
+  const retryEditGrants = useRef(new Map<string, EditGrant>());
+  const [editNotices, setEditNotices] = useState<Record<string, string>>({});
+  useEffect(() => {
+    for (const [turnId, owner] of stoppedTurns.current)
+      if (owner !== sessionId && !openSessionIds.includes(owner))
+        stoppedTurns.current.delete(turnId);
+    for (const [id, grant] of retryEditGrants.current) {
+      if (grant.sessionId !== sessionId && !openSessionIds.includes(grant.sessionId))
+        retryEditGrants.current.delete(id);
+    }
+    for (const [turnId, grant] of editGrants.current) {
+      if (stoppedTurns.current.has(turnId)) {
+        editGrants.current.delete(turnId);
+        continue;
+      }
+      if (grant.sessionId !== sessionId && !openSessionIds.includes(grant.sessionId)) {
+        editGrants.current.delete(turnId);
+        continue;
+      }
+      const entry = Object.values(entries).find(
+        (item) =>
+          item.sessionId === grant.sessionId && item.conversationId === grant.conversationId,
+      );
+      const note = (message: string) =>
+        setEditNotices((s) =>
+          s[grant.conversationId] === message ? s : { ...s, [grant.conversationId]: message },
+        );
+      const message = entry?.messages.find((m) => m.role === "assistant" && m.turnId === turnId);
+      if (message?.role !== "assistant") {
+        if (entry?.status === "cancelled" || entry?.status === "failed") {
+          if (entry.retryTurnId === turnId) retryEditGrants.current.set(turnId, grant);
+          editGrants.current.delete(turnId);
+        }
+        continue;
+      }
+      const edits = message.reply.kind === "answer" ? message.reply.documentEdits : undefined;
+      if (!edits?.length) {
+        editGrants.current.delete(turnId);
+        note("");
+        continue;
+      }
+      const target = grant.capture.target;
+      if (
+        !editor ||
+        editor.isDestroyed ||
+        sessionId !== grant.sessionId ||
+        surfaceKey(bookKind, surface) !== surfaceKey(target.bookKind, target.surface)
+      ) {
+        note("修订尚未写入。切回目标文档后将核对并添加标记。");
+        continue;
+      }
+      editGrants.current.delete(turnId);
+      try {
+        const error = stageAssistantDocumentEdits(editor, grant.capture, edits, turnId);
+        // Pending revisions already have a live review bar. A static success
+        // notice would outlive acceptance, rejection or a switch to another book.
+        note(error || "");
+      } catch {
+        note("未能安全写入修订，请重新发送。");
+      }
+    }
+  }, [entries, editor, sessionId, openSessionIds, bookKind, surface]);
   const reasoningUpdates = useRef<
     Array<(value: Record<string, TextPolishEntry>) => Record<string, TextPolishEntry>>
   >([]);
@@ -264,8 +400,8 @@ export function useTextPolish({
   const [loadedSessions, setLoadedSessions] = useState<ReadonlySet<string>>(new Set());
   const draftWrites = useRef<Record<string, number>>({});
   const editedDrafts = useRef<Record<string, TextPolishInputDraft>>({});
-  const [selection, setSelection] = useState<TextPolishSelectionState>(() =>
-    inspectTextPolishSelection(editor, bookKind),
+  const [selection, setSelection] = useState<AssistantSelection>(() =>
+    inspectAssistantSelection(editor, bookKind),
   );
   const jobs = useRef(new Map<string, string>());
   const conversations = useRef(new Map<string, string>());
@@ -288,7 +424,7 @@ export function useTextPolish({
         observedDoc = state.doc;
         observedSelection = state.selection;
       }
-      const next = inspectTextPolishSelection(editor, bookKind);
+      const next = inspectAssistantSelection(editor, bookKind);
       setSelection((previous) =>
         JSON.stringify(previous) === JSON.stringify(next) ? previous : next,
       );
@@ -457,7 +593,7 @@ export function useTextPolish({
               reasoning: event.message.role === "assistant" ? "" : entry.reasoning,
               reasoningTruncated:
                 event.message.role === "assistant" ? false : entry.reasoningTruncated,
-              retryTurnId: event.message.role === "assistant" ? null : entry.retryTurnId,
+              retryTurnId: null,
               summary: projection.summary,
               latestValidDraft:
                 event.message.role === "assistant" && event.message.reply.kind === "revision"
@@ -488,6 +624,11 @@ export function useTextPolish({
               conversationRevision: revision,
               projection,
               phase: event.phase,
+              error: null,
+              retryTurnId: null,
+              harnessStatus: event.activity
+                ? { turnId: event.turnId, label: event.activity }
+                : null,
             },
           };
         }
@@ -524,6 +665,7 @@ export function useTextPolish({
             status: "cancelled",
             jobId: null,
             conversationRevision: revision,
+            error: null,
             projection,
             phase: null,
             reasoning: "",
@@ -689,14 +831,14 @@ export function useTextPolish({
 
   const openHistory = useCallback(
     async (conversationId: string) => {
-      if (!patentId || !sessionId) return;
+      if (!patentId || !sessionId) throw new Error("请先打开专利。");
       if (
         workspaceOperations.current.has(operationKey) ||
         starting.current.has(operationKey) ||
         (activeEntry?.status === "running" && !activeEntry.conversationId) ||
         (activeEntry?.conversationId && sending.current.has(activeEntry.conversationId))
       )
-        return;
+        throw new Error("请等待当前操作完成后再切换对话。");
       workspaceOperations.current.add(operationKey);
       try {
         const result = await window.patentApi.aiCorrection.polishWorkspace({
@@ -746,7 +888,7 @@ export function useTextPolish({
 
   const manageHistory = useCallback(
     async (
-      action: "rename" | "delete" | "stop" | "continue-new",
+      action: "rename" | "trash" | "archive" | "restore" | "purge" | "stop" | "continue-new",
       conversationId: string,
       value?: string,
     ) => {
@@ -757,7 +899,7 @@ export function useTextPolish({
         if (action !== "stop" && !(await flushInputDrafts()))
           throw new Error("草稿尚未保存，请先复制保留后重试。");
         if (
-          action === "delete" &&
+          (action === "trash" || action === "archive" || action === "purge") &&
           !(await draftQueue.current.flush((key) => key === `${patentId}:${conversationId}`))
         )
           throw new Error("待删除对话的草稿尚未保存，请先复制保留后重试。");
@@ -793,7 +935,7 @@ export function useTextPolish({
           }));
           return;
         }
-        if (action === "delete") {
+        if (action === "trash" || action === "archive" || action === "purge") {
           conversations.current.delete(conversationId);
           delete editedDrafts.current[`${patentId}:${conversationId}`];
           delete draftWrites.current[`${patentId}:${conversationId}`];
@@ -971,20 +1113,32 @@ export function useTextPolish({
   ]);
 
   const start = useCallback(
-    async (requirement: string) => {
-      const currentSelection = inspectTextPolishSelection(editor, bookKind);
-      if (currentSelection.status === "invalid") throw new Error(currentSelection.message);
-      const trimmedRequirement = requirement.trim();
-      if (currentSelection.status === "empty" && !trimmedRequirement) {
-        throw new Error("未选中正文时，请填写生成需求。");
-      }
+    async (
+      requirement: string,
+      model?: TextPolishConversationModel,
+      referenceText?: string,
+    ): Promise<boolean> => {
+      const modern = typeof window.patentApi.aiCorrection.startConversation === "function";
+      const capture = modern
+        ? captureAssistantTurn(editor, bookKind, surface, requirement, Boolean(referenceText))
+        : null;
+      if (referenceText && (!modern || capture?.write || !requirement.trim()))
+        throw Error("参考材料仅用于对话，请填写提问或切换到仅对话。");
+      const currentSelection = modern
+        ? { status: "empty" as const }
+        : inspectTextPolishSelection(editor, bookKind);
+      if (currentSelection.status === "invalid") throw Error(currentSelection.message);
+      const trimmedRequirement =
+        requirement.trim() || (capture?.target.scope === "selection" ? "润色选中文字" : "");
+      if (currentSelection.status === "empty" && !trimmedRequirement)
+        throw Error("请填写本轮要求。");
       if (
         workspaceOperations.current.has(operationKey) ||
         starting.current.has(operationKey) ||
         activeEntry?.conversationId ||
         activeEntry?.status === "running"
       )
-        return;
+        return false;
       starting.current.add(operationKey);
       const submittedDraftSequence = draftWrites.current[draftKey] ?? 0;
       const clearAcceptedDraft = () => {
@@ -993,10 +1147,18 @@ export function useTextPolish({
       };
       setStartingKeys(new Set(starting.current));
       try {
+        const recipient =
+          modern && authorizePatentRead ? await authorizePatentRead(model) : undefined;
+        if (recipient === false) return false;
         if (!(await flushInputDrafts())) throw new Error("输入草稿保存失败，请重试后再继续。");
         const prepared = await prepare();
         if (!prepared) throw new Error("保存当前专利失败，未启动小栈AI助手。");
-        if (!liveSessions.current.has(prepared.sessionId)) return;
+        if (
+          (sessionId && prepared.sessionId !== sessionId) ||
+          (patentId && prepared.patentId !== patentId)
+        )
+          throw new Error("当前专利已切换，未发送修改请求。");
+        if (!liveSessions.current.has(prepared.sessionId)) return false;
         const currentKey = entryKey(prepared.patentId, bookKind);
         const jobId = createSettingsId();
         jobs.current.set(jobId, currentKey);
@@ -1047,7 +1209,7 @@ export function useTextPolish({
                   return { ...currentSelection.scope, selectedTextHash: hash.value };
                 })()
               : { kind: "generation" as const, bookKind };
-          if (!liveSessions.current.has(prepared.sessionId)) return;
+          if (!liveSessions.current.has(prepared.sessionId)) return false;
           if (typeof window.patentApi.aiCorrection.startConversation === "function") {
             const conversation = await window.patentApi.aiCorrection.startConversation({
               patentId: prepared.patentId,
@@ -1056,14 +1218,25 @@ export function useTextPolish({
               clientRequestId: jobId,
               scope,
               instruction: trimmedRequirement,
+              ...(referenceText ? { referenceText } : {}),
+              ...(recipient ? await readPatentNotes(prepared.patentId, prepared.sessionId) : {}),
+              ...(recipient ? { authorizedModel: recipient } : {}),
+              document: { ...capture!.target, expectedRevision: prepared.expectedRevision },
+              replyMode: replyMode(trimmedRequirement, capture!.write),
               uploadConfirmed: true,
             });
-            if (!liveSessions.current.has(prepared.sessionId)) return;
+            if (!liveSessions.current.has(prepared.sessionId)) return false;
             if (!conversation.ok) {
               fail(conversation.error.message);
-              return;
+              return false;
             }
             conversations.current.set(conversation.value.conversationId, currentKey);
+            if (capture?.write && !stoppedTurns.current.has(conversation.value.turnId))
+              editGrants.current.set(conversation.value.turnId, {
+                capture,
+                sessionId: prepared.sessionId,
+                conversationId: conversation.value.conversationId,
+              });
             flushReasoning();
             if ((draftWrites.current[draftKey] ?? 0) !== submittedDraftSequence) {
               const editedDraft = editedDrafts.current[draftKey];
@@ -1082,7 +1255,7 @@ export function useTextPolish({
               },
             }));
             clearAcceptedDraft();
-            return;
+            return true;
           }
           const result = await window.patentApi.aiCorrection.polish({
             ...prepared,
@@ -1093,7 +1266,7 @@ export function useTextPolish({
           });
           if (!result.ok) {
             fail(result.error.message);
-            return;
+            return false;
           }
           if (result.value.jobId !== jobId) {
             const message = "小栈AI助手任务标识不一致。";
@@ -1101,6 +1274,7 @@ export function useTextPolish({
             throw new Error(message);
           }
           clearAcceptedDraft();
+          return true;
         } catch (error) {
           const message = error instanceof Error ? error.message : "小栈AI助手启动失败。";
           fail(message);
@@ -1115,6 +1289,8 @@ export function useTextPolish({
       activeEntry,
       bookKind,
       editor,
+      surface,
+      authorizePatentRead,
       operationKey,
       prepare,
       draftKey,
@@ -1122,6 +1298,8 @@ export function useTextPolish({
       flushInputDrafts,
       persistInputDraft,
       flushReasoning,
+      patentId,
+      sessionId,
     ],
   );
 
@@ -1131,6 +1309,26 @@ export function useTextPolish({
       activeEntry.conversationRevision !== null &&
       activeEntry.jobId
     ) {
+      const turnId = activeEntry.jobId;
+      stoppedTurns.current.set(turnId, activeEntry.sessionId);
+      const grant = editGrants.current.get(turnId);
+      // A completion event already in transit must not apply edits after Stop.
+      if (grant) {
+        editGrants.current.delete(turnId);
+        retryEditGrants.current.set(turnId, grant);
+      }
+      if (
+        grant ||
+        activeEntry.messages.some(
+          (m) => m.role === "user" && m.turnId === turnId && m.replyMode === "edit",
+        )
+      ) {
+        const id = activeEntry.conversationId;
+        setEditNotices((current) => ({
+          ...current,
+          [id]: "已停止写入本轮修订，正文未修改。",
+        }));
+      }
       const result = await window.patentApi.aiCorrection.cancelConversation({
         identity: {
           conversationId: activeEntry.conversationId,
@@ -1138,7 +1336,7 @@ export function useTextPolish({
           sessionId: activeEntry.sessionId,
           bookKind: activeEntry.bookKind,
         },
-        turnId: activeEntry.jobId,
+        turnId,
       });
       if (!result.ok) throw new Error(result.error.message);
       return;
@@ -1160,8 +1358,29 @@ export function useTextPolish({
       )
         return false;
       sending.current.add(entry.conversationId);
+      const conversationId = entry.conversationId;
+      setEditNotices((current) =>
+        current[conversationId] ? { ...current, [conversationId]: "" } : current,
+      );
       try {
+        const capture = captureAssistantTurn(
+          editor,
+          bookKind,
+          surface,
+          instruction,
+          Boolean(referenceText),
+        );
+        const recipient = await authorizePatentRead?.(entry.model);
+        if (recipient === false) return false;
         if (!(await flushInputDrafts())) throw new Error("输入草稿保存失败，请重试后再继续。");
+        const prepared = await prepare();
+        if (
+          !prepared ||
+          prepared.sessionId !== entry.sessionId ||
+          prepared.patentId !== entry.patentId ||
+          !liveSessions.current.has(entry.sessionId)
+        )
+          throw Error("专利未保存或已切换，未发送本轮请求。");
         const result = await window.patentApi.aiCorrection.sendConversation({
           identity: {
             conversationId: entry.conversationId,
@@ -1173,6 +1392,10 @@ export function useTextPolish({
           clientRequestId: createSettingsId(),
           kind: "new",
           instruction: instruction.trim(),
+          ...(recipient ? await readPatentNotes(prepared.patentId, prepared.sessionId) : {}),
+          ...(recipient ? { authorizedModel: recipient } : {}),
+          document: { ...capture.target, expectedRevision: prepared.expectedRevision },
+          replyMode: replyMode(instruction, capture.write && !referenceText?.trim()),
           ...(referenceText ? { referenceText } : {}),
         });
         if (!result.ok) {
@@ -1199,6 +1422,20 @@ export function useTextPolish({
           return false;
         }
         const snapshot = result.value.snapshot;
+        const requestedTurn =
+          snapshot.activeTurn?.turnId ??
+          snapshot.messages.filter((m) => m.role === "user").at(-1)?.turnId;
+        if (
+          capture.write &&
+          !referenceText?.trim() &&
+          requestedTurn &&
+          !stoppedTurns.current.has(requestedTurn)
+        )
+          editGrants.current.set(requestedTurn, {
+            capture,
+            sessionId: entry.sessionId,
+            conversationId: entry.conversationId,
+          });
         flushReasoning();
         setEntries((current) => {
           const key = entryKey(entry.patentId, entry.bookKind);
@@ -1216,13 +1453,24 @@ export function useTextPolish({
         sending.current.delete(entry.conversationId);
       }
     },
-    [activeEntry, operationKey, flushInputDrafts, flushReasoning],
+    [
+      activeEntry,
+      bookKind,
+      editor,
+      surface,
+      prepare,
+      authorizePatentRead,
+      operationKey,
+      flushInputDrafts,
+      flushReasoning,
+    ],
   );
 
   const retry = useCallback(async (): Promise<boolean> => {
     const entry = activeEntry;
-    const lastMessage = entry?.messages.at(-1);
-    const turnId = entry?.retryTurnId ?? (lastMessage?.role === "user" ? lastMessage.turnId : null);
+    const tail = entry?.messages.at(-1);
+    const turnId = entry?.retryTurnId ?? (tail?.role === "user" ? tail.turnId : null);
+    const lastMessage = entry?.messages.findLast((m) => m.role === "user" && m.turnId === turnId);
     if (!entry?.conversationId || entry.conversationRevision === null || !turnId) {
       return false;
     }
@@ -1277,6 +1525,78 @@ export function useTextPolish({
       };
     });
     try {
+      let recipient: TextPolishConversationModel | false | undefined;
+      let previousEdit = retryEditGrants.current.get(turnId);
+      if (lastMessage?.role === "user" && lastMessage.turnId === turnId && lastMessage.document) {
+        recipient = await authorizePatentRead?.(entry.model);
+        if (recipient === false) {
+          restoreRejectedRetry("未授权发送，正文未修改。");
+          return false;
+        }
+        const t = lastMessage.document;
+        const saved = await prepare();
+        if (
+          !saved ||
+          saved.patentId !== entry.patentId ||
+          saved.sessionId !== entry.sessionId ||
+          saved.expectedRevision !== t.expectedRevision
+        ) {
+          restoreRejectedRetry("专利已变化，请根据最新正文重新发送指令。");
+          return false;
+        }
+        if (!previousEdit && lastMessage.replyMode === "edit") {
+          if (
+            !editor ||
+            editor.isDestroyed ||
+            !editor.isEditable ||
+            surfaceKey(bookKind, surface) !== surfaceKey(t.bookKind, t.surface)
+          ) {
+            restoreRejectedRetry("请切回本轮目标文档后重试。");
+            return false;
+          }
+          // Persisted replyMode is not a grant. Require the same write scope
+          // under today's checks, and never retarget an old selection.
+          const checked = captureAssistantTurn(
+            editor,
+            bookKind,
+            surface,
+            lastMessage.text,
+            Boolean(lastMessage.referenceText),
+          );
+          if (
+            !checked.write ||
+            checked.target.scope !== t.scope ||
+            (t.scope !== "document" &&
+              (checked.target.focus.length !== t.focus.length ||
+                checked.target.focus.some((span, i) => {
+                  const old = t.focus[i];
+                  return (
+                    !old ||
+                    span.blockId !== old.blockId ||
+                    span.part !== old.part ||
+                    span.from !== old.from ||
+                    span.to !== old.to
+                  );
+                })))
+          ) {
+            restoreRejectedRetry("无法重新确认原修改范围，请核对正文后重新发送。");
+            return false;
+          }
+          previousEdit = {
+            capture: { ...checked, target: t, requireStableDocument: true },
+            sessionId: entry.sessionId,
+            conversationId: entry.conversationId,
+          };
+        }
+      } else if (
+        lastMessage?.role === "user" &&
+        (lastMessage.replyMode === "edit" || lastMessage.replyMode === "insert")
+      ) {
+        restoreRejectedRetry("此旧轮次没有当前文档授权，请重新发送修改指令。");
+        return false;
+      }
+      // An explicit retry starts a new attempt of the same turn ID.
+      stoppedTurns.current.delete(turnId);
       const result = await window.patentApi.aiCorrection.sendConversation({
         identity: {
           conversationId: entry.conversationId,
@@ -1287,6 +1607,7 @@ export function useTextPolish({
         expectedConversationRevision: entry.conversationRevision,
         clientRequestId: createSettingsId(),
         kind: "retry",
+        ...(recipient ? { authorizedModel: recipient } : {}),
         turnId,
       });
       if (!result.ok) {
@@ -1294,6 +1615,15 @@ export function useTextPolish({
         return false;
       }
       const snapshot = result.value.snapshot;
+      if (
+        previousEdit &&
+        !stoppedTurns.current.has(turnId) &&
+        previousEdit.conversationId === entry.conversationId &&
+        previousEdit.sessionId === entry.sessionId
+      ) {
+        editGrants.current.set(turnId, previousEdit);
+        retryEditGrants.current.delete(turnId);
+      }
       flushReasoning();
       setEntries((current) => {
         const key = entryKey(entry.patentId, entry.bookKind);
@@ -1313,7 +1643,16 @@ export function useTextPolish({
     } finally {
       sending.current.delete(entry.conversationId);
     }
-  }, [activeEntry, operationKey, flushReasoning]);
+  }, [
+    activeEntry,
+    bookKind,
+    editor,
+    surface,
+    prepare,
+    authorizePatentRead,
+    operationKey,
+    flushReasoning,
+  ]);
 
   const reset = useCallback(async () => {
     if (!key) return;
@@ -1444,6 +1783,7 @@ export function useTextPolish({
       saveInputDraft,
       flushInputDrafts: flushAllInputDrafts,
       flushPatentDrafts,
+      hasUnwrittenRevisions,
       history: (patentId ? workspaces[patentId]?.history : null) ?? [],
       openHistory,
       refreshHistory,
@@ -1460,8 +1800,17 @@ export function useTextPolish({
         ? ("preparing" as const)
         : (activeEntry?.status ?? ("idle" as const)),
       result: activeEntry?.result ?? null,
+      editNotice: activeEntry?.conversationId
+        ? (editNotices[activeEntry.conversationId] ?? null)
+        : null,
+      reviewByTurn,
       error: activeEntry?.error ?? null,
       phase: activeEntry?.phase ?? null,
+      harnessActivity:
+        activeEntry?.harnessStatus &&
+        activeEntry.harnessStatus.turnId === activeEntry.projection?.activeTurn?.turnId
+          ? activeEntry.harnessStatus.label
+          : null,
       summaryBatch: activeEntry?.projection?.activeTurn?.summaryBatch ?? null,
       reasoning: activeEntry?.reasoning ?? "",
       reasoningByTurn: activeEntry?.reasoningByTurn ?? {},
@@ -1474,6 +1823,10 @@ export function useTextPolish({
       summary: activeEntry?.summary ?? null,
       latestValidDraft: activeEntry?.latestValidDraft ?? null,
       canRetry: Boolean(activeEntry?.retryTurnId),
+      readableReply:
+        activeEntry?.projection?.lastTurnOutcome?.status === "failed"
+          ? activeEntry.projection.lastTurnOutcome.readableReply
+          : undefined,
       start,
       send,
       retry,
@@ -1483,6 +1836,8 @@ export function useTextPolish({
     [
       activeEntry,
       cancel,
+      editNotices,
+      reviewByTurn,
       operationKey,
       reset,
       retry,
@@ -1494,6 +1849,7 @@ export function useTextPolish({
       saveInputDraft,
       flushAllInputDrafts,
       flushPatentDrafts,
+      hasUnwrittenRevisions,
       patentId,
       workspaces,
       openHistory,

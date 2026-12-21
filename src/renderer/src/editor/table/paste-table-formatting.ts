@@ -16,6 +16,20 @@ export function preserveTablePasteFormatting(
   };
   for (const table of body.querySelectorAll<HTMLTableElement>("table")) {
     if (!options.internal) {
+      const explicitAlignment = table.getAttribute("align")?.trim().toLowerCase();
+      const leftAuto = table.style.marginLeft === "auto";
+      const rightAuto = table.style.marginRight === "auto";
+      const alignment =
+        explicitAlignment === "left" ||
+        explicitAlignment === "center" ||
+        explicitAlignment === "right"
+          ? explicitAlignment
+          : leftAuto && rightAuto
+            ? "center"
+            : leftAuto
+              ? "right"
+              : "left";
+      table.dataset.tableAlignment = alignment;
       const rawWidth = table.style.width || table.getAttribute("width") || "";
       const tableWidth = length(/^\d+$/u.test(rawWidth) ? `${rawWidth}px` : rawWidth, 165);
       const cols = [

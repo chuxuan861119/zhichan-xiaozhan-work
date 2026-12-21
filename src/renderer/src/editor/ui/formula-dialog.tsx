@@ -20,14 +20,15 @@ import { createPortal } from "react-dom";
 import { InlineFormulaNodeSchema } from "../../../../shared/document/model";
 import { MotionPresence, useMotionPresenceClosing } from "../../app/motion-presence";
 import { DialogCloseIcon } from "../../shared/dialog-close-icon";
+import { useEditorSessionVisible } from "../../shared/editor-session-scope";
 import { showApplicationError } from "../../shared/error-dialog";
 import { FigureDrawingActions } from "../../shared/figure-drawing-actions";
 import { OperationFeedbackOverlay } from "../../shared/operation-feedback";
 import { SpatialPresence } from "../../shared/spatial-presence";
+import { isTabletInteraction, isTextEntry } from "../../shared/tablet-input";
 import { useRetainedTransientVisibility } from "../../shared/transient-function-rail-slot";
 import { useDialogDrag } from "../../shared/use-dialog-drag";
 import { useModalDialog } from "../../shared/use-modal-dialog";
-import { useEditorSessionVisible } from "../../shared/editor-session-scope";
 import type { FormulaMode } from "../nodes/formula-node";
 import { FormulaPositionSwitch } from "./formula-position-switch";
 
@@ -880,6 +881,7 @@ export function FormulaCollectionDialog({
     return () => {
       if (
         previous?.isConnected &&
+        !(isTabletInteraction() && isTextEntry(previous)) &&
         (surface?.contains(document.activeElement) || document.activeElement === document.body)
       )
         previous.focus({ preventScroll: true });
@@ -1073,6 +1075,8 @@ function FormulaDialogContent({
     functionOpen;
   useEffect(() => {
     if (open && mathFieldReady && !childDialogOpen) mathFieldRef.current?.focus();
+    if (!open && isTabletInteraction() && document.activeElement === mathFieldRef.current)
+      mathFieldRef.current?.blur();
   }, [open, mathFieldReady, childDialogOpen]);
 
   useEffect(() => {
@@ -1150,38 +1154,33 @@ function FormulaDialogContent({
     );
   }, [drag.style.top, drag.surfaceRef, paintVisible, virtualKeyboardInset]);
 
-  const previewError = useMemo(() => {
+  const preview = useMemo(() => {
     if (latex.trim() && !InlineFormulaNodeSchema.shape.source.safeParse(latex).success) {
-      return "公式源码过长，无法保存，请精简后再插入。";
+      return { error: "公式源码过长，无法保存，请精简后再插入。" };
     }
     try {
-      katex.renderToString(latex, {
+      const html = katex.renderToString(latex, {
         displayMode: true,
         throwOnError: true,
         strict: "warn",
         trust: false,
       });
-      return null;
+      return { html };
     } catch (error) {
       const message = error instanceof Error ? error.message : "";
       if (/Undefined control sequence|Undefined environment/i.test(message))
-        return "公式包含不支持的命令或环境，请修改后再插入。";
+        return { error: "公式包含不支持的命令或环境，请修改后再插入。" };
       if (/end of input|EOF|Expected.*[}]/i.test(message))
-        return "公式不完整，请继续输入后再确定。";
-      return "公式格式有误，请检查括号和输入内容。";
+        return { error: "公式不完整，请继续输入后再确定。" };
+      return { error: "公式格式有误，请检查括号和输入内容。" };
     }
   }, [latex]);
+  const previewError = preview.error;
 
   useEffect(() => {
-    if (!previewRef.current || previewError) return;
-    previewRef.current.replaceChildren();
-    katex.render(latex, previewRef.current, {
-      displayMode: true,
-      throwOnError: false,
-      strict: "warn",
-      trust: false,
-    });
-  }, [latex, previewError]);
+    if (!previewRef.current || preview.html === undefined) return;
+    previewRef.current.innerHTML = preview.html;
+  }, [preview]);
 
   const insertSymbol = (symbol: string) => {
     const field = mathFieldRef.current;

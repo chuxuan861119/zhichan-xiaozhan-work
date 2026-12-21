@@ -9,16 +9,15 @@ import { AI_POLICY_VERSION } from "../../src/shared/ai-correction/policy.js";
 import type { PatentApi } from "../../src/shared/ipc/contract.js";
 import { DEFAULT_APP_SETTINGS } from "../../src/shared/settings/model.js";
 
-const prepareHiddenMain = createRequire(import.meta.url)(
-  "./fixtures/background-electron.cjs",
-) as () => Promise<string>;
+const prepareHiddenMain = createRequire(import.meta.url)("./fixtures/background-electron.cjs") as (
+  sourceEntry?: string,
+) => Promise<string>;
 
 async function selectTextWithMouse(page: Page, target: Locator) {
   await target.scrollIntoViewIfNeeded();
   await target.evaluate(async (element) => {
     const log = element.closest('[role="log"]');
-    const stickyHeading = element.closest(".polish-completed-reasoning")?.querySelector("summary");
-    const topInset = 12 + (stickyHeading?.getBoundingClientRect().height ?? 0);
+    const topInset = 12;
     if (log)
       log.scrollTop +=
         element.getBoundingClientRect().top - log.getBoundingClientRect().top - topInset;
@@ -34,7 +33,9 @@ async function selectTextWithMouse(page: Page, target: Locator) {
     range.setEnd(node, Math.min(6, node.textContent.length));
     const rect = range.getBoundingClientRect();
     const hit = document.elementFromPoint(rect.left + 1, rect.top + rect.height / 2);
-    if (!hit || !element.contains(hit)) throw new Error("Selectable text is obscured");
+    if (!hit || !element.contains(hit)) {
+      throw new Error(`Selectable text is obscured by ${hit?.tagName ?? "viewport"}.`);
+    }
     return {
       left: rect.left,
       right: rect.right,
@@ -78,31 +79,27 @@ test("hidden Electron polish UI: reading, navigation, cancellation and responsiv
     for await (const chunk of request) chunks.push(Buffer.from(chunk));
     requestBodies.push(Buffer.concat(chunks).toString("utf8"));
     requests++;
-    if (mode === "hold")
-      await new Promise<void>((done) => {
-        release = done;
-        response.once("close", done);
-      });
-    if (response.destroyed) return;
-    response.setHeader("Content-Type", "application/json");
     if (mode === "fail") {
+      response.setHeader("Content-Type", "application/json");
       response.statusCode = 503;
       response.end(JSON.stringify({ error: { message: "synthetic unavailable" } }));
       return;
     }
     response.setHeader("Content-Type", "text/event-stream");
+    if (mode === "hold") {
+      const delta = { reasoning_content: "模拟模型中间输出，不应显示。".repeat(24) };
+      response.write(`data: ${JSON.stringify({ choices: [{ delta }] })}\n\n`);
+      await new Promise<void>((done) => {
+        release = done;
+        response.once("close", done);
+      });
+    }
+    if (response.destroyed) return;
     response.end(
       `data: ${JSON.stringify({
         choices: [
           {
-            delta: {
-              content: JSON.stringify({
-                kind: "revision",
-                deliverableType: "other",
-                message: "已统一术语并调整语序，保留原有技术内容。",
-                revisedText: draft,
-              }),
-            },
+            delta: { content: draft },
             finish_reason: "stop",
           },
         ],
@@ -111,8 +108,10 @@ test("hidden Electron polish UI: reading, navigation, cancellation and responsiv
   });
   await new Promise<void>((done, reject) => {
     server.once("error", reject);
-    server.listen(11434, "127.0.0.1", done);
+    server.listen(0, "127.0.0.1", done);
   });
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("Missing test model port");
   const userData = join(root, "profile");
   await mkdir(userData);
   await writeFile(
@@ -145,7 +144,7 @@ test("hidden Electron polish UI: reading, navigation, cancellation and responsiv
       origins: [createHash("sha256").update("https://api.deepseek.com").digest("hex")],
     }),
   );
-  const hiddenEntry = await prepareHiddenMain();
+  const hiddenEntry = await prepareHiddenMain(process.env.ASSISTANT_TEST_MAIN);
   const hiddenSource = await readFile(hiddenEntry, "utf8");
   if (!hiddenSource.includes("const postSse = createHttpsSseClient();"))
     throw new Error("Missing transport test seam");
@@ -155,7 +154,13 @@ test("hidden Electron polish UI: reading, navigation, cancellation and responsiv
     hiddenSource
       .replace(
         "const postSse = createHttpsSseClient();",
-        'const postSse = createHttpsSseClient({ endpointOverride: new URL("http://127.0.0.1:11434/v1/chat/completions") });',
+        `const postSse = createHttpsSseClient({
+          endpointOverride: new URL("http://127.0.0.1:${address.port}/v1/chat/completions"),
+          resolveEndpoint: async (endpoint) => {
+            if (endpoint.origin !== "http://127.0.0.1:${address.port}") throw Error("Unexpected fixture endpoint");
+            return { hostname: "127.0.0.1", addresses: ["127.0.0.1"] };
+          }
+        });`,
       )
       .replace(
         "const postJson = createHttpsJsonClient();",
@@ -187,6 +192,7 @@ test("hidden Electron polish UI: reading, navigation, cancellation and responsiv
     const initialPage = app.windows().find((p) => p.url().includes("index.html"));
     if (!initialPage) throw new Error("Main page not ready");
     let page: Page = initialPage;
+    await page.emulateMedia({ reducedMotion: "reduce" });
     const keySaved = await page.evaluate(() =>
       window.patentApi.aiCorrection.setApiKey({
         profileId: "71d36d20-79ae-4fcf-aa37-e6e8a65ee80c",
@@ -198,23 +204,6 @@ test("hidden Electron polish UI: reading, navigation, cancellation and responsiv
     page.on("pageerror", (e) => {
       errors.push(e.message);
       console.error("Hidden assistant renderer:", e.message);
-    });
-    // Capture a real turn identity, then simulate reasoning events for layout QA.
-    await app.evaluate(({ webContents }) => {
-      const contents = webContents
-        .getAllWebContents()
-        .find((contents) => contents.getURL().includes("index.html"));
-      if (!contents) throw new Error("Missing hidden window");
-      const send = contents.send.bind(contents);
-      contents.send = (channel, ...args) => {
-        const event = args[0];
-        if (channel === "text-polish:conversation-event" && event?.type === "phase") {
-          (
-            globalThis as typeof globalThis & { polishPhase?: Record<string, unknown> }
-          ).polishPhase = event;
-        }
-        send(channel, ...args);
-      };
     });
     await page.setViewportSize({ width: 1440, height: 900 });
     const consent = page.getByRole("dialog", { name: "软件使用协议与隐私政策确认", exact: true });
@@ -241,8 +230,8 @@ test("hidden Electron polish UI: reading, navigation, cancellation and responsiv
     await page.getByRole("button", { name: "工具", exact: true }).click();
     await page.getByRole("menuitem", { name: "小栈AI助手", exact: true }).click();
     let panel = page.getByRole("complementary", { name: "小栈AI助手" });
-    await expect(panel.getByRole("button", { name: "预览选中文字" })).toBeVisible();
-    await expect(panel.getByRole("heading", { name: /从一个想法/ })).toBeVisible();
+    await expect(panel.getByText(/本轮已选中 \d+ 字/)).toBeVisible();
+    await expect(panel.getByText("从一个想法，到一段好文字。", { exact: true })).toBeVisible();
     const closeBounds = await panel.getByRole("button", { name: "关闭小栈AI助手" }).boundingBox();
     const settingsBounds = await panel
       .getByRole("button", { name: "小栈AI助手设置" })
@@ -254,28 +243,27 @@ test("hidden Electron polish UI: reading, navigation, cancellation and responsiv
     expect(settingsBounds.x).toBeLessThan(closeBounds.x);
     expect(Math.abs(historyBounds.y - closeBounds.y)).toBeLessThan(2);
     expect(historyBounds.x).toBeLessThan(settingsBounds.x);
-    await panel.locator(".polish-launch-presets summary").click();
-    await panel.getByRole("button", { name: "专业严谨", exact: true }).click();
-    await panel.getByRole("button", { name: "专业严谨", exact: true }).click();
+    const title = panel.getByRole("heading", { name: "小栈AI助手", exact: true });
+    const badge = panel.getByRole("button", { name: "小栈AI助手实验功能说明" });
+    const titleBounds = await title.boundingBox();
+    const badgeBounds = await badge.boundingBox();
+    if (!titleBounds || !badgeBounds) throw new Error("Missing title or experimental badge");
+    expect(
+      Math.abs(titleBounds.y + titleBounds.height / 2 - badgeBounds.y - badgeBounds.height / 2),
+    ).toBeLessThan(2);
+    expect(badgeBounds.x).toBeGreaterThanOrEqual(titleBounds.x + titleBounds.width);
     const input = panel.getByRole("textbox", { name: "润色需求" });
-    await expect(input).toHaveValue("专业严谨");
+    await input.fill("请给我一版优化稿");
     await input.fill("字".repeat(2001));
-    await expect(input).toHaveValue("专业严谨");
+    await expect(input).toHaveValue("请给我一版优化稿");
     await expect(panel.getByRole("alert")).toContainText("未写入");
-    await input.fill("专业严谨，请精简");
+    await input.fill("请给我一版优化稿，只在对话中展示");
     expect(await input.evaluate((el) => getComputedStyle(el).boxShadow)).toBe("none");
     expect(await input.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe("none");
-    const presetBounds = await panel
-      .getByRole("button", { name: "专业严谨", exact: true })
-      .boundingBox();
-    const inputBounds = await input.boundingBox();
-    if (!presetBounds || !inputBounds) throw new Error("Missing composer bounds");
-    expect(presetBounds.y + presetBounds.height).toBeLessThanOrEqual(inputBounds.y);
-    await panel.screenshot({ path: info.outputPath("00-presets-focused.png") });
-    await panel.locator(".polish-launch-presets summary").click();
     await expectActionInPanel(page, "开始润色");
     await panel.screenshot({ path: info.outputPath("01-selected.png") });
     await panel.getByRole("button", { name: "开始润色" }).click();
+    await page.getByRole("button", { name: "允许并发送", exact: true }).click();
     await expect
       .poll(() => requests)
       .toBe(1)
@@ -293,38 +281,19 @@ test("hidden Electron polish UI: reading, navigation, cancellation and responsiv
     await expect.poll(() => page.evaluate(() => innerWidth)).toBe(1024);
     await expectActionInPanel(page, "停止本轮");
     await panel.screenshot({ path: info.outputPath("03-thinking-small.png") });
-    const thinkingText = `${paragraph}\n`.repeat(24);
-    await app.evaluate(({ webContents }, delta) => {
-      const phase = (globalThis as typeof globalThis & { polishPhase?: Record<string, unknown> })
-        .polishPhase;
-      const contents = webContents
-        .getAllWebContents()
-        .find((contents) => contents.getURL().includes("index.html"));
-      if (!phase || !contents) throw new Error("Missing live turn");
-      contents.send("text-polish:conversation-event", { ...phase, phase: "thinking" });
-      const { phase: _phase, ...identity } = phase;
-      contents.send("text-polish:conversation-event", { ...identity, type: "reasoning", delta });
-    }, thinkingText);
-    const thinkingContent = panel.locator(".ai-thinking-feedback__content");
-    await expect(thinkingContent).toHaveCount(0);
-    await panel.getByRole("button", { name: "展开思考过程" }).click();
-    await expect(thinkingContent).toContainText(paragraph);
-    expect(await thinkingContent.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
-    expect((await thinkingContent.boundingBox())?.height).toBeLessThanOrEqual(280);
+    await expect(panel.getByRole("region", { name: "正在思考" })).toBeVisible();
+    await expect(panel.getByRole("button", { name: /思考过程/ })).toHaveCount(0);
+    await expect(panel.locator(".ai-thinking-feedback__content")).toHaveCount(0);
+    await expect(panel).not.toContainText("模拟模型中间输出");
     await expectActionInPanel(page, "停止本轮");
     await panel.screenshot({ path: info.outputPath("03b-long-thinking-small.png") });
     mode = "ok";
     release?.();
-    await expect(
-      panel.getByText("已统一术语并调整语序，保留原有技术内容。", { exact: true }),
-    ).toBeAttached();
-    // Expanding/reading reasoning may intentionally suspend automatic following.
+    await expect(panel.getByText("草稿如下。", { exact: true })).toBeAttached();
     const newReply = panel.getByRole("button", { name: "有新回复", exact: true });
     await expect(async () => {
       if (await newReply.isVisible()) await newReply.click();
-      await expect(
-        panel.getByText("已统一术语并调整语序，保留原有技术内容。", { exact: true }),
-      ).toBeInViewport({ timeout: 200 });
+      await expect(panel.getByText("草稿如下。", { exact: true })).toBeInViewport({ timeout: 200 });
     }).toPass({ timeout: 10000 });
     await expectActionInPanel(page, "发送");
     await expect(panel.locator(".is-assistant").first()).toHaveCSS("border-top-width", "0px");
@@ -333,31 +302,21 @@ test("hidden Electron polish UI: reading, navigation, cancellation and responsiv
       "rgba(0, 0, 0, 0)",
     );
     await expect(panel.getByRole("button", { name: "发送", exact: true })).toHaveText("");
-    const completedThinking = panel.locator(".polish-completed-reasoning").first();
-    await expect(completedThinking).toBeVisible();
-    await expect(completedThinking).not.toHaveAttribute("open");
-    await completedThinking.locator("summary").click();
-    await expect(completedThinking.locator("pre")).toHaveText(thinkingText);
-    await selectTextWithMouse(page, completedThinking.locator("pre"));
-    await completedThinking.locator("summary").click();
+    await expect(panel.locator(".polish-completed-reasoning")).toHaveCount(0);
+    await expect(panel.getByRole("button", { name: /思考过程/ })).toHaveCount(0);
+    await expect(panel).not.toContainText("模拟模型中间输出");
     await panel.screenshot({ path: info.outputPath("04-result-small.png") });
     await selectTextWithMouse(page, panel.locator(".is-user > p").first());
+    await selectTextWithMouse(page, panel.getByText("草稿如下。", { exact: true }));
     await selectTextWithMouse(
       page,
-      panel.getByText("已统一术语并调整语序，保留原有技术内容。", { exact: true }),
+      panel.getByRole("region", { name: "润色稿", exact: true }).locator("ol > li").first(),
     );
-    await selectTextWithMouse(
-      page,
-      panel.getByRole("region", { name: "润色稿", exact: true }).locator("p").first(),
-    );
+    await expect(panel.getByRole("heading", { name: "润色稿" })).toBeVisible();
     await panel.getByRole("button", { name: "查看完整润色稿" }).click();
     const reader = panel.getByRole("region", { name: "完整文本" });
-    await expect(reader).toContainText(`1. ${paragraph}`);
+    await expect(reader.locator("ol > li").first()).toHaveText(paragraph);
     await panel.screenshot({ path: info.outputPath("05-full-draft.png") });
-    await panel.getByRole("button", { name: "查看原文", exact: true }).click();
-    await expect(reader).toContainText(paragraph.repeat(8));
-    await selectTextWithMouse(page, reader.locator("p"));
-    await panel.screenshot({ path: info.outputPath("06-original.png") });
     await panel.getByRole("button", { name: "返回对话", exact: true }).click();
     const log = panel.getByRole("log");
     await log.evaluate((el) => {
@@ -372,18 +331,19 @@ test("hidden Electron polish UI: reading, navigation, cancellation and responsiv
     await page.getByRole("tab", { name: "说明书", exact: true }).click();
     await expect.poll(() => log.evaluate((el) => el.scrollTop)).toBeCloseTo(previousTop, 0);
     await expectActionInPanel(page, "发送");
-    await panel.getByRole("textbox", { name: "继续对话" }).fill("请再精简");
-    await panel.getByText("参考文字（可选）", { exact: true }).click();
-    await panel.getByRole("textbox", { name: "本轮参考文字" }).fill("本轮主动添加的合成参考材料");
-    await expectActionInPanel(page, "发送");
-    await panel.screenshot({ path: info.outputPath("06b-reference-material.png") });
-    await panel.locator(".polish-capacity summary").click();
-    await expectActionInPanel(page, "发送");
-    await panel.locator(".polish-capacity summary").click();
+    await panel.getByRole("textbox", { name: "继续对话" }).fill("请解释当前文档里的合成材料");
+    await expect(panel.getByRole("textbox", { name: "本轮参考文字" })).toHaveCount(0);
     mode = "fail";
     await panel.getByRole("button", { name: "发送", exact: true }).click();
-    await expect(panel.getByRole("alert")).toContainText("AI 服务暂时不可用");
-    expect(requestBodies.at(-1)).toContain("本轮主动添加的合成参考材料");
+    const turnError = log.getByRole("alert");
+    await expect(turnError).toContainText("AI 服务暂时不可用");
+    await expect(turnError).toBeInViewport();
+    await expect(log.getByRole("button", { name: "重试本轮" })).toBeVisible();
+    await expect(panel.getByRole("group", { name: "对话操作" }).getByRole("alert")).toHaveCount(0);
+    await expect(
+      panel.getByRole("group", { name: "对话操作" }).getByRole("button", { name: "重试本轮" }),
+    ).toHaveCount(0);
+    expect(requestBodies.at(-1)).toContain("请解释当前文档里的合成材料");
     await expectActionInPanel(page, "重试本轮");
     await panel.screenshot({ path: info.outputPath("07-error.png") });
     mode = "hold";
@@ -411,11 +371,7 @@ test("hidden Electron polish UI: reading, navigation, cancellation and responsiv
     await expectActionInPanel(page, "关闭小栈AI助手");
     await panel.screenshot({ path: info.outputPath("09b-expanded.png") });
     await panel.getByRole("textbox", { name: "继续对话" }).fill("重启后保留的未发送草稿");
-    await panel.locator(".polish-reference").evaluate((element) => {
-      (element as HTMLDetailsElement).open = true;
-    });
-    await panel.getByRole("textbox", { name: "本轮参考文字" }).fill("重启后保留的参考文字");
-    await panel.getByRole("button", { name: "新对话" }).click();
+    await panel.getByRole("button", { name: "新对话", exact: true }).click();
     await expect(panel.getByRole("button", { name: /开始生成|开始润色/ })).toBeVisible();
     await expect(panel.getByRole("textbox", { name: /^(生成需求|润色需求)$/ })).toHaveValue("");
     await panel.getByRole("button", { name: "历史对话", exact: true }).click();
@@ -431,7 +387,7 @@ test("hidden Electron polish UI: reading, navigation, cancellation and responsiv
       .textContent();
     if (!originalHistory) throw new Error("Missing original conversation");
     await panel.locator(".polish-history__item").first().click();
-    await panel.getByRole("button", { name: "新对话" }).click();
+    await panel.getByRole("button", { name: "新对话", exact: true }).click();
     await editor.press("Control+Home");
     mode = "hold";
     const beforeParallel = requests;
@@ -439,7 +395,7 @@ test("hidden Electron polish UI: reading, navigation, cancellation and responsiv
     await panel.getByRole("button", { name: /开始生成|开始润色/ }).click();
     await expect.poll(() => requests).toBe(beforeParallel + 1);
     await expect(panel.getByRole("button", { name: "停止本轮" })).toBeVisible();
-    await panel.getByRole("button", { name: "新对话" }).click();
+    await panel.getByRole("button", { name: "新对话", exact: true }).click();
     await panel.getByRole("textbox", { name: /^(生成需求|润色需求)$/ }).fill("独立任务 B");
     await panel.getByRole("button", { name: /开始生成|开始润色/ }).click();
     await expect.poll(() => requests).toBe(beforeParallel + 2);
@@ -480,13 +436,8 @@ test("hidden Electron polish UI: reading, navigation, cancellation and responsiv
     await expect(restoredPanel.getByRole("textbox", { name: "继续对话" })).toHaveValue(
       "重启后保留的未发送草稿",
     );
-    await restoredPanel.locator(".polish-reference summary").click();
-    await expect(restoredPanel.getByRole("textbox", { name: "本轮参考文字" })).toHaveValue(
-      "重启后保留的参考文字",
-    );
-    await expect(
-      restoredPanel.getByText("已统一术语并调整语序，保留原有技术内容。", { exact: true }),
-    ).toHaveCount(1);
+    await expect(restoredPanel.getByText("草稿如下。", { exact: true })).toHaveCount(1);
+    await expect(restoredPanel.locator(".polish-completed-reasoning")).toHaveCount(0);
     expect(requests).toBe(beforeRestartRequests);
     await restoredPanel.getByRole("button", { name: "历史对话", exact: true }).click();
     await expect(restoredPanel.locator(".polish-history__item")).toHaveCount(3);
@@ -532,7 +483,7 @@ test("hidden Electron polish UI: reading, navigation, cancellation and responsiv
     await panel.getByRole("searchbox").fill("");
     await expect(panel.locator(".polish-history__item")).toHaveCount(2);
     await panel.locator(".polish-history__item").filter({ hasText: originalHistory }).click();
-    await panel.getByText("对话容量与参考材料", { exact: true }).click();
+    await panel.getByRole("button", { name: "历史对话", exact: true }).click();
     await panel.getByRole("button", { name: "携带约定开启新对话" }).click();
     const continuation = page.getByRole("dialog", { name: "衔接到新对话" });
     await continuation
@@ -541,7 +492,6 @@ test("hidden Electron polish UI: reading, navigation, cancellation and responsiv
     await continuation.getByRole("button", { name: "确认并新建" }).click();
     await expect(panel.getByRole("textbox", { name: "继续对话" })).toHaveValue("");
     expect(requests).toBe(beforeRestartRequests);
-    await panel.screenshot({ path: info.outputPath("11-continued-conversation.png") });
     const cleared = await restartedPage.evaluate(async () => {
       const api = (window as unknown as { patentApi: PatentApi }).patentApi;
       const state = await api.aiCorrection.getSettings();

@@ -31,6 +31,7 @@ function setup() {
   if (!table) throw new Error("Missing fixture table");
   table.getBoundingClientRect = () => rect(100, 100, 200, 100);
   [...table.rows].forEach((row, r) => {
+    row.getBoundingClientRect = () => rect(100, 100 + r * 50, 200, 50);
     [...row.cells].forEach((cell, c) => {
       cell.getBoundingClientRect = () => rect(100 + c * 100, 100 + r * 50, 100, 50);
     });
@@ -98,6 +99,17 @@ test("does not show insertion controls inside cells or during a drag", () => {
   }
   editor.destroy();
   element.remove();
+});
+
+test("does not measure cells when the mouse is outside the table edge band", () => {
+  const { editor } = setup();
+  const measures = Array.from(editor.view.dom.querySelectorAll("td"), (cell) =>
+    vi.spyOn(cell, "getBoundingClientRect"),
+  );
+  editor.view.dom.dispatchEvent(
+    new MouseEvent("mousemove", { bubbles: true, clientX: 80, clientY: 45 }),
+  );
+  expect(measures.every((measure) => !measure.mock.calls.length)).toBe(true);
 });
 
 test("keeps the row insertion handle available for repeated clicks without mouse movement", () => {

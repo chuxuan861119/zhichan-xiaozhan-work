@@ -426,6 +426,9 @@ export class HostEditorRuntime {
             error: error => this.callbacks.error(error) }));
     }
 
+    updateAvailableMemory(availableBytes: number): void {
+        this.resources.updateAvailableMemory(availableBytes);
+    }
     get canvas(): HTMLCanvasElement { return this.display.canvas; }
     get state() { const image = this.workspace.document, id = this.workspace.activeId; return { selectionDirty: !!id && !!image && this.savedSelections.get(id) !== JSON.stringify(image.history.getComposed().selection), canUndo:this.transformDraft?this.transformDraft.past.length>0:!!image?.canUndo(),canRedo:this.transformDraft?this.transformDraft.future.length>0:!!image?.canRedo(),tone:this.tone?structuredClone(this.tone.state):null,whitespace:this.whitespace?structuredClone(this.whitespace.state):null,fill:this.fillState?{...this.fillState}:null,colorRange:this.colorRange?structuredClone(this.colorRange.state):null,preferences:this.preferences, activeId: id, ids: this.workspace.ids, dirty: id ? this.saves.get(id)?.dirty ?? false : false,
         controls:{bucket:{...this.toolMemory.bucket},magicWand:{...this.wandOptions,antiAlias:this.selectionOptions.antiAlias},colors:{foreground:{...this.stroke.color},background:{...(this.stroke.backgroundColor??{r:255,g:255,b:255})}},sampleSource:this.sampleSource,autoSelect:this.autoSelect,transformLinked:this.transformLinked,cursor:{...this.cursorPreferences},navigation:{...this.navigation,wheel:this.zoomWithWheel,...this.displayPreferences},selection:{...this.selectionOptions},crop:this.cropDraft?{...this.cropDraft.rect}:null,
@@ -991,11 +994,14 @@ export class HostEditorRuntime {
 
     applyTransform(): void {
         const draft = this.requireTransform();
-        if ((['a','b','c','d','e','f'] as const).some(key => draft.matrix[key] !== identityTransform[key])) {
-            if(draft.target==='pixels')this.withTransformBudget(admit => this.requireDocument().transformPixels(draft.matrix, admit));
-            else this.requireDocument().transformSelection(draft.matrix);
+        try {
+            if ((['a','b','c','d','e','f'] as const).some(key => draft.matrix[key] !== identityTransform[key])) {
+                if(draft.target==='pixels')this.withTransformBudget(admit => this.requireDocument().transformPixels(draft.matrix, admit));
+                else this.requireDocument().transformSelection(draft.matrix);
+            }
+        } finally {
+            this.cancelTransform();
         }
-        this.cancelTransform();
     }
 
     cancelTransform(): void {

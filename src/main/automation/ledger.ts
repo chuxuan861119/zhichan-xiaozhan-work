@@ -166,7 +166,8 @@ export class AutomationLedger {
         .object({
           version: z.literal(1),
           clientId: z.literal(clientId),
-          patentIds: z.array(z.string().uuid()).max(100),
+          // This is cumulative task ownership, not the limit on an individual grant.
+          patentIds: z.array(z.string().uuid()),
         })
         .strict()
         .safeParse(state).success
@@ -221,9 +222,7 @@ export class AutomationLedger {
     return this.database.read((d) =>
       (
         d
-          .prepare(
-            "SELECT * FROM automation_operations WHERE status IN ('accepted','running','recovery_required')",
-          )
+          .prepare("SELECT * FROM automation_operations WHERE status IN ('accepted','running')")
           .all() as Row[]
       ).map(fromRow),
     );

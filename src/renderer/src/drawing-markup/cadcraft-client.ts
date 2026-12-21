@@ -1,4 +1,5 @@
 import { isMacPlatform } from "../../../shared/platform";
+import { CadCheckpointTransport } from "./cad-checkpoint-transport";
 
 /** Immutable in-memory checkpoint; materialized to DXF only by the save worker. */
 export type CadCheckpoint = {
@@ -15,6 +16,7 @@ export type CadScene = {
   acceptedPointIndices?: number[];
   gapPoints?: [number, number][];
   rejectedPointIndices?: number[];
+  tooComplexPointIndices?: number[];
   revision: number;
   entityCount: number;
   selection: string[];
@@ -28,7 +30,16 @@ export type CadScene = {
     gearMate?: string;
     gearMates?: string[];
     chain?: import("./cad-chain-geometry").ChainSpec;
-    spring?: { kind?: "compression" | "extension"; turns: number; wire: number; length: number; width: number; at: [number,number]; end: [number,number]; rotation: number };
+    spring?: {
+      kind?: "compression" | "extension";
+      turns: number;
+      wire: number;
+      length: number;
+      width: number;
+      at: [number, number];
+      end: [number, number];
+      rotation: number;
+    };
     layer: string;
     locked?: boolean;
     visible?: boolean;
@@ -69,7 +80,9 @@ export type CadScene = {
 export class CadcraftClient {
   private worker = new Worker(new URL("./cadcraft-worker.ts", import.meta.url), { type: "module" });
   private sequence = 0;
-  private pasteInput: {bytes:Uint8Array;id:number;ready:boolean}|undefined;
+  private checkpointTransport = new CadCheckpointTransport();
+  private drawingSourceIds = new WeakMap<Uint8Array, string>();
+  private pasteInput: { bytes: Uint8Array; id: number; ready: boolean } | undefined;
   private closed = false;
   private macReplies: (() => void)[] = [];
   private macReplyTimer: ReturnType<typeof setTimeout> | undefined;
@@ -93,13 +106,32 @@ export class CadcraftClient {
         if (!waiter) return;
         clearTimeout(waiter.timer);
         this.pending.delete(result.id);
-        if (result.ok) waiter.resolve(result.value);
-        else waiter.reject(new Error(result.error.replace(/^CAD_GEAR_MESH_REJECTED:/, "")));
+        if (!result.ok) {
+          waiter.reject(new Error(result.error.replace(/^CAD_GEAR_MESH_REJECTED:/, "")));
+          return;
+        }
+        const value = result.value;
+        if (value?.checkpoint) {
+          try {
+            value.checkpoint = this.checkpointTransport.decode(value.checkpoint);
+          } catch (error) {
+            // Geometry may already have advanced. Require the normal recovery
+            // path to reload the last accepted checkpoint before another edit.
+            const failure = error as Error;
+            waiter.reject(failure);
+            this.close(failure.message);
+            return;
+          }
+        }
+        waiter.resolve(value);
       };
       // On Mac, separate structured-clone decoding from a dense scene's UI
       // work. Preserve reply order, including later small replies and errors.
-      if (isMacPlatform() && (this.macReplyTimer !== undefined ||
-          result.ok && result.value?.scene?.primitives?.length >= 5000)) {
+      if (
+        isMacPlatform() &&
+        (this.macReplyTimer !== undefined ||
+          (result.ok && result.value?.scene?.primitives?.length >= 5000))
+      ) {
         this.macReplies.push(deliver);
         this.scheduleMacReply();
       } else deliver();
@@ -139,24 +171,65 @@ export class CadcraftClient {
     if (this.closed) return Promise.reject(new Error("CAD 编辑会话已关闭。"));
     return new Promise<T>((resolve, reject) => {
       const id = ++this.sequence;
-      let pasteInput:typeof this.pasteInput;
-      if(method==="editPaste"&&args[0] instanceof Uint8Array) {
-        const bytes=args[0];
-        pasteInput=this.pasteInput?.bytes===bytes ? this.pasteInput : {bytes,id,ready:false};
-        this.pasteInput=pasteInput;
-        args[0]={id:pasteInput.id,...(!pasteInput.ready?{bytes}:{})};
+      const checkpointArg =
+        method === "remember"
+          ? 1
+          : method === "load" || method === "restore" || method === "materialize"
+            ? 0
+            : -1;
+      const data = args[checkpointArg];
+      if (data instanceof Uint8Array && (method === "load" || method === "restore")) {
+        let sourceId = this.drawingSourceIds.get(data);
+        if (!sourceId) {
+          sourceId = crypto.randomUUID();
+          this.drawingSourceIds.set(data, sourceId);
+        }
+        args[checkpointArg] = this.checkpointTransport.encode({
+          source: data,
+          sourceId,
+          edits: [],
+        });
+      } else if (data && !(data instanceof Uint8Array)) {
+        args[checkpointArg] = this.checkpointTransport.encode(data as CadCheckpoint);
+      }
+      let pasteInput: typeof this.pasteInput;
+      if (method === "editPaste" && args[0] instanceof Uint8Array) {
+        const bytes = args[0];
+        pasteInput =
+          this.pasteInput?.bytes === bytes ? this.pasteInput : { bytes, id, ready: false };
+        this.pasteInput = pasteInput;
+        args[0] = { id: pasteInput.id, ...(!pasteInput.ready ? { bytes } : {}) };
       }
       const timer = setTimeout(
         () => this.close("CAD 操作超时，已停止处理，已保存内容不受影响。"),
         120_000,
       );
-      this.pending.set(id, { resolve: (value) => {if(pasteInput)pasteInput.ready=true;resolve(value as T);}, reject:(error)=>{if(this.pasteInput===pasteInput)this.pasteInput=undefined;reject(error);}, timer });
-      this.worker.postMessage({ id, method, args });
+      const pending = {
+        resolve: (value: unknown) => {
+          if (pasteInput) pasteInput.ready = true;
+          resolve(value as T);
+        },
+        reject: (error: Error) => {
+          if (this.pasteInput === pasteInput) this.pasteInput = undefined;
+          reject(error);
+        },
+        timer,
+      };
+      this.pending.set(id, pending);
+      try {
+        this.worker.postMessage({ id, method, args });
+      } catch (error) {
+        this.checkpointTransport.forgetSent();
+        clearTimeout(timer);
+        this.pending.delete(id);
+        pending.reject(error instanceof Error ? error : new Error(String(error)));
+      }
     });
   }
   close(message = "CAD 编辑会话已关闭。") {
     this.closed = true;
-    this.pasteInput=undefined;
+    this.checkpointTransport = new CadCheckpointTransport();
+    this.pasteInput = undefined;
     clearTimeout(this.macReplyTimer);
     this.macReplyTimer = undefined;
     this.macReplies = [];

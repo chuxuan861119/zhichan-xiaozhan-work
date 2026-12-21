@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { cadSemanticKey as auditSemanticKey } from "../../../shared/drawing-markup/cad-semantic-key";
 import type { DrawingProject } from "../../../shared/drawing-markup/model";
 import { drawingProjectFixture } from "../../../shared/drawing-markup/test-fixture";
 import type { PatentApi } from "../../../shared/ipc/contract";
@@ -132,10 +133,26 @@ async function ready(expand = true) {
 
 test("folder requests open the exact drawing project and can reopen a different project", async () => {
   const session = sessionFixture();
-  const {rerender} = render(<DrawingWorkspace session={session} active openProjectRequest={{projectId: id(12), key: 1}} />);
-  await waitFor(() => expect(screen.getByRole("button", {name: "乙图"}).getAttribute("aria-pressed")).toBe("true"));
-  rerender(<DrawingWorkspace session={session} active openProjectRequest={{projectId: id(11), key: 2}} />);
-  await waitFor(() => expect(screen.getByRole("button", {name: "甲图"}).getAttribute("aria-pressed")).toBe("true"));
+  const { rerender } = render(
+    <DrawingWorkspace
+      session={session}
+      active
+      openProjectRequest={{ projectId: id(12), key: 1 }}
+    />,
+  );
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "乙图" }).getAttribute("aria-pressed")).toBe("true"),
+  );
+  rerender(
+    <DrawingWorkspace
+      session={session}
+      active
+      openProjectRequest={{ projectId: id(11), key: 2 }}
+    />,
+  );
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "甲图" }).getAttribute("aria-pressed")).toBe("true"),
+  );
 });
 
 test("switching from an image never sends its retained bytes to the CAD decoder", async () => {
@@ -157,9 +174,7 @@ test("switching from an image never sends its retained bytes to the CAD decoder"
   });
   render(<DrawingWorkspace session={session} active />);
   await ready(false);
-  await act(async () =>
-    fireEvent.click(screen.getByRole("button", { name: "乙图" })),
-  );
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "乙图" })));
   expect(prepare.mock.calls.some(([bytes]) => bytes === png)).toBe(false);
   await act(async () => resolveSource({ ok: true, value: svg }));
   await waitFor(() => expect(prepare).toHaveBeenCalledWith(svg, expect.anything()));
@@ -206,9 +221,9 @@ test.each([false, true])(
         within(modify).getByRole("button", { name: "局部放大" }),
       );
       expect(
-        within(within(panel).getByRole("group", { name: "绘图" })).queryByRole(
-          "button", { name: "局部放大" },
-        ),
+        within(within(panel).getByRole("group", { name: "绘图" })).queryByRole("button", {
+          name: "局部放大",
+        }),
       ).toBeNull();
       expect(container.querySelectorAll('[data-drawing-tool="detail"]')).toHaveLength(1);
     }
@@ -238,12 +253,10 @@ test.each(["constructor", "load"])(
         terminate() {}
       },
     );
-    const prepare = vi
-      .fn()
-      .mockResolvedValue({
-        ok: false,
-        error: { code: "CAD_RUNTIME_UNAVAILABLE", message: "CAD native unavailable" },
-      });
+    const prepare = vi.fn().mockResolvedValue({
+      ok: false,
+      error: { code: "CAD_RUNTIME_UNAVAILABLE", message: "CAD native unavailable" },
+    });
     window.patentApi.assets.prepareCad = prepare;
     const session = sessionFixture();
     session.patent.drawingProjects[0]!.sourceKind = "dxf";
@@ -472,6 +485,34 @@ function railScope(container: HTMLElement): HTMLElement {
   return scope;
 }
 
+test("平板每次进入CAD均展开钉住，旧收起记录不覆盖默认状态", async () => {
+  document.documentElement.dataset.deviceForm = "tablet";
+  localStorage.setItem("patent-workbench:cad-function-rail:user-intent:v1", "collapsed");
+  const session = sessionFixture();
+  const view = render(<DrawingWorkspace session={session} active />);
+  try {
+    await ready(false);
+    expect(screen.getByRole("button", { name: "取消固定" }).getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "收起功能栏" }));
+    expect(
+      railScope(view.container)
+        .querySelector(".patent-global-function-rail-slot")
+        ?.getAttribute("data-expanded"),
+    ).toBe("false");
+    view.rerender(<DrawingWorkspace session={session} active={false} />);
+    view.rerender(<DrawingWorkspace session={session} active />);
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "取消固定" }).getAttribute("aria-pressed")).toBe(
+        "true",
+      ),
+    );
+  } finally {
+    view.unmount();
+    delete document.documentElement.dataset.deviceForm;
+  }
+});
 test("CAD标号首次默认展开并钉住", async () => {
   const { container } = render(<DrawingWorkspace session={sessionFixture()} active />);
   await ready(false);
@@ -856,6 +897,118 @@ test("跨图纸删除先确认，取消不修改，确认后可整体撤销重�
   expect(screen.getByRole("img", { name: "标号1：尚未标注" })).toBeTruthy();
 });
 
+test("failed native cross-drawing undo and redo keep the history entry retryable", async () => {
+  const session = historySession();
+  const native = session.patent.drawingProjects[1]!;
+  native.sourceKind = "dxf";
+  native.cad = {
+    version: 1,
+    engine: "cadcraft",
+    engineVersion: "a".repeat(40),
+    assetId: id(901),
+    mapping: { originX: 0, originY: 800, scale: 1 },
+    unified: 1,
+    objects: [],
+  };
+  native.cad.semanticKey = auditSemanticKey(native);
+  let requestedUndo = 0;
+  let rejectUndo = true;
+  vi.stubGlobal(
+    "Worker",
+    class {
+      onmessage: ((event: { data: unknown }) => void) | null = null;
+      onerror: null = null;
+      postMessage(req: { id: number; method?: string; args?: [DrawingProject] }) {
+        if (req.method !== "synchronize") return;
+        const project = req.args![0];
+        const fail = rejectUndo && project.annotations.length > 0;
+        if (fail) requestedUndo++;
+        const scene = {
+          revision: 1,
+          entityCount: 0,
+          selection: [],
+          primitives: [],
+          entities: [],
+          bounds: null,
+          svgFrame: { origin: [0, 800], width: 1000, height: 800 },
+        };
+        queueMicrotask(() =>
+          this.onmessage?.({
+            data: fail
+              ? {
+                  id: req.id,
+                  ok: false,
+                  error: "audit injected second-drawing CAD rebuild failure",
+                }
+              : {
+                  id: req.id,
+                  ok: true,
+                  value: { bytes: new Uint8Array([110, 111]), scene, objects: [] },
+                },
+          }),
+        );
+      }
+      terminate() {}
+    },
+  );
+  let rejectPrepare = false;
+  window.patentApi.assets.prepareCad = (async ({
+    frame,
+  }: {
+    frame: { width: number; height: number };
+  }) =>
+    rejectPrepare
+      ? {
+          ok: false,
+          error: { code: "TEST_FAILURE", message: "audit injected CAD checkpoint failure" },
+        }
+      : {
+          ok: true,
+          value: {
+            width: frame.width,
+            height: frame.height,
+            cad: { ...native.cad, assetId: id(911) },
+            assets: [{ descriptor: { assetId: id(912) } }],
+          },
+        }) as never;
+  render(<DrawingWorkspace session={session} active />);
+  await ready();
+  await deleteGlobalNumber();
+  expect(savedProjects().map((p) => p.annotations.length)).toEqual([0, 0]);
+  const undo = () => screen.getByRole("button", { name: "撤销标号编辑" }) as HTMLButtonElement;
+  const redo = () => screen.getByRole("button", { name: "重做标号编辑" }) as HTMLButtonElement;
+  await waitFor(() => expect(undo().disabled).toBe(false));
+  expect(redo().disabled).toBe(true);
+  const publishes = mocks.update.mock.calls.length;
+  fireEvent.click(undo());
+  await waitFor(() =>
+    expect(screen.getByText("audit injected second-drawing CAD rebuild failure")).toBeTruthy(),
+  );
+  expect(requestedUndo).toBe(1);
+  expect(mocks.update).toHaveBeenCalledTimes(publishes);
+  expect(savedProjects().map((p) => p.annotations.length)).toEqual([0, 0]);
+  expect(undo().disabled).toBe(false);
+  expect(redo().disabled).toBe(true);
+  rejectUndo = false;
+  fireEvent.click(undo());
+  await waitFor(() => expect(savedProjects().map((p) => p.annotations.length)).toEqual([1, 1]));
+  expect(redo().disabled).toBe(false);
+  const redoPublishes = mocks.update.mock.calls.length;
+  rejectPrepare = true;
+  fireEvent.click(redo());
+  await waitFor(() =>
+    expect(screen.getByText("audit injected CAD checkpoint failure")).toBeTruthy(),
+  );
+  expect(mocks.update).toHaveBeenCalledTimes(redoPublishes);
+  expect(savedProjects().map((p) => p.annotations.length)).toEqual([1, 1]);
+  expect(redo().disabled).toBe(false);
+  expect(undo().disabled).toBe(true);
+  rejectPrepare = false;
+  fireEvent.click(redo());
+  await waitFor(() => expect(savedProjects().map((p) => p.annotations.length)).toEqual([0, 0]));
+  expect(undo().disabled).toBe(false);
+});
+
 test("只读关键词的复制、删除和撤销按键不会操作 CAD 画布", async () => {
   const { container } = render(<DrawingWorkspace session={sessionFixture(threeMarks())} active />);
   await ready();
@@ -940,40 +1093,43 @@ test("Command+X cuts CAD marks into the internal clipboard with undo available",
   ).toBeGreaterThan(0);
 });
 
-test.each(["openharmony", "ohos", "darwin", "win32"])("%s ordinary vertical wheel zooms CAD instead of scrolling the canvas", async (platform) => {
-  vi.stubGlobal("documentFontPlatform", platform);
-  render(<DrawingWorkspace session={sessionFixture()} active />);
-  await ready(false);
-  const canvas = screen.getByLabelText("CAD标号画布") as unknown as SVGSVGElement;
-  Object.defineProperty(canvas, "getScreenCTM", {
-    value: () => ({ inverse: () => ({ a: 1, b: 0, c: 0, d: 1 }) }),
-  });
-  vi.stubGlobal(
-    "DOMPoint",
-    class {
-      constructor(
-        public x: number,
-        public y: number,
-      ) {}
-      matrixTransform() {
-        return this;
-      }
-    },
-  );
-  const before = (canvas.getAttribute("viewBox") ?? "").split(/\s+/).map(Number);
-  fireEvent.wheel(canvas, { deltaX: 0, deltaY: -120, clientX: 300, clientY: 200 });
-  await waitFor(() => {
-    const after = (canvas.getAttribute("viewBox") ?? "").split(/\s+/).map(Number);
-    expect(after[2]).toBeCloseTo((before[2] ?? NaN) * Math.exp(-120 * 0.0014));
-    expect(after[3]).toBeCloseTo((before[3] ?? NaN) * Math.exp(-120 * 0.0014));
-  });
-  fireEvent.wheel(canvas, { deltaX: 0, deltaY: 120, clientX: 300, clientY: 200 });
-  await waitFor(() => {
-    const after = (canvas.getAttribute("viewBox") ?? "").split(/\s+/).map(Number);
-    expect(after[2]).toBeCloseTo(before[2] ?? NaN);
-    expect(after[3]).toBeCloseTo(before[3] ?? NaN);
-  });
-});
+test.each(["openharmony", "ohos", "darwin", "win32"])(
+  "%s ordinary vertical wheel zooms CAD instead of scrolling the canvas",
+  async (platform) => {
+    vi.stubGlobal("documentFontPlatform", platform);
+    render(<DrawingWorkspace session={sessionFixture()} active />);
+    await ready(false);
+    const canvas = screen.getByLabelText("CAD标号画布") as unknown as SVGSVGElement;
+    Object.defineProperty(canvas, "getScreenCTM", {
+      value: () => ({ inverse: () => ({ a: 1, b: 0, c: 0, d: 1 }) }),
+    });
+    vi.stubGlobal(
+      "DOMPoint",
+      class {
+        constructor(
+          public x: number,
+          public y: number,
+        ) {}
+        matrixTransform() {
+          return this;
+        }
+      },
+    );
+    const before = (canvas.getAttribute("viewBox") ?? "").split(/\s+/).map(Number);
+    fireEvent.wheel(canvas, { deltaX: 0, deltaY: -120, clientX: 300, clientY: 200 });
+    await waitFor(() => {
+      const after = (canvas.getAttribute("viewBox") ?? "").split(/\s+/).map(Number);
+      expect(after[2]).toBeCloseTo((before[2] ?? NaN) * Math.exp(-120 * 0.0014));
+      expect(after[3]).toBeCloseTo((before[3] ?? NaN) * Math.exp(-120 * 0.0014));
+    });
+    fireEvent.wheel(canvas, { deltaX: 0, deltaY: 120, clientX: 300, clientY: 200 });
+    await waitFor(() => {
+      const after = (canvas.getAttribute("viewBox") ?? "").split(/\s+/).map(Number);
+      expect(after[2]).toBeCloseTo(before[2] ?? NaN);
+      expect(after[3]).toBeCloseTo(before[3] ?? NaN);
+    });
+  },
+);
 
 test.each(["openharmony", "ohos", "darwin"])(
   "%s CAD two-axis scroll moves the view without zooming",

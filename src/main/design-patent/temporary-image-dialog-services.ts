@@ -29,7 +29,9 @@ export function createTemporaryImageDialogServices(
       const selection = await showSaveDialog({
         title: "导出编辑后的图片",
         defaultPath: name,
-        filters: [{ name: `${format.toUpperCase()} 图片`, extensions }],
+        filters: [
+          { name: format === "pdf" ? "PDF 文档" : `${format.toUpperCase()} 图片`, extensions },
+        ],
       });
       return selection.canceled ? null : (selection.filePath ?? null);
     },

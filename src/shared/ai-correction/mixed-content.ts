@@ -96,7 +96,11 @@ export function aiContentBlocks(content: readonly BlockNode[]): AiContentBlock[]
   return result;
 }
 
-export function mixedSelection(blocks: readonly AiContentBlock[], spans: readonly MixedSpan[]) {
+export function mixedSelection(
+  blocks: readonly AiContentBlock[],
+  spans: readonly MixedSpan[],
+  firstLineIndex = 0,
+) {
   let previous = -1;
   const lines = spans.map((span, index): MixedLine => {
     const at = blocks.findIndex((b) => b.id === span.blockId);
@@ -123,13 +127,15 @@ export function mixedSelection(blocks: readonly AiContentBlock[], spans: readonl
           end,
           text,
           ...(part.description
-            ? { token: `〔只读${index + 1}.${parts.length + 1} ${part.description}〕` }
+            ? {
+                token: `〔只读${firstLineIndex + index + 1}.${parts.length + 1} ${part.description}〕`,
+              }
             : {}),
         });
       }
       offset += part.text.length;
     }
-    const prefix = `〔片段${index + 1} ${block.structure}〕`;
+    const prefix = `〔片段${firstLineIndex + index + 1} ${block.structure}〕`;
     return { prefix, span, parts, text: prefix + parts.map((p) => p.token ?? p.text).join("") };
   });
   return { text: lines.map((line) => line.text).join("\n"), lines };

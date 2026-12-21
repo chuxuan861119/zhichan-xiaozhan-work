@@ -36,6 +36,14 @@ export class PrintTimeoutError extends Error {
   override readonly name = "PrintTimeoutError";
 }
 
+export class PrintTableWidthError extends Error {
+  override readonly name = "PrintTableWidthError";
+
+  constructor() {
+    super("表格超出正文宽度，请在编辑器中适配正文宽度或减少列数后再导出、打印。");
+  }
+}
+
 export function mapPrintError(error: unknown): AppResult<never> | null {
   if (error instanceof PrintTimeoutError) {
     return { ok: false, error: { code: "INTERNAL", message: error.message } };

@@ -15,6 +15,7 @@ import { renderedParagraphFontSize } from "./extensions/inline-formula-size";
 import { ListBehavior } from "./extensions/list-behavior";
 import "katex/contrib/mhchem";
 import "katex/dist/katex.min.css";
+import { AIRevision } from "./extensions/ai-revision";
 import { FindReplaceHighlights } from "./extensions/find-replace-highlights";
 import { FormatPainter } from "./extensions/format-painter";
 import { InspectionSelection } from "./extensions/inspection-selection";
@@ -153,6 +154,7 @@ export function createPatentExtensions(
     }),
     ...(capabilities.lists ? [ListBehavior] : []),
     Underline,
+    AIRevision,
     ClaimReferenceReview,
     FindReplaceHighlights,
     InspectionSelection,

@@ -3,6 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BrowserWindow, dialog } from "electron";
+import { projectAiRevisionBlocks } from "../../shared/document/ai-revisions.js";
 import type { ExportIssue } from "../../shared/exports/report.js";
 import { IPC_CHANNELS } from "../../shared/ipc/contract.js";
 import {
@@ -10,6 +11,7 @@ import {
   type PatentBundleResult,
 } from "../../shared/ipc/patent-bundle.js";
 import { collectPatentStructureIssues } from "../../shared/patent/document-structure-ruler.js";
+import { availablePatentBookKinds } from "../../shared/patent/model.js";
 import type { PatentPatdocPayload } from "../documents/patdoc-format.js";
 import { patdocRestoreBytes } from "../documents/patdoc-history.js";
 import { writePatdoc } from "../documents/patdoc-writer.js";
@@ -18,6 +20,7 @@ import { fiveBookPatent, importPatentBundle } from "../documents/patent-bundle-s
 import { savePatentDocxToPath } from "../exports/patent-docx-exporter.js";
 import type { RegisterLibraryIpcOptions } from "../library/register-library-ipc.js";
 import { writeExportFile } from "../platform/atomic-export-write.js";
+import { confirmDraftExport } from "./confirm-draft-export.js";
 import {
   type OwnedDialogEvent,
   showOwnedOpenDialog,
@@ -76,6 +79,7 @@ export function registerPatentBundleIpc(
     const service = options.patents;
     if (!service) throw new Error("专利库不可用。");
     const warnings: string[] = [];
+    const pendingDrafts: string[] = [];
     let singleName = "未命名专利";
     for (const item of request.patents) {
       await service.flush(item.patentId, item.expectedRevision);
@@ -84,6 +88,16 @@ export function registerPatentBundleIpc(
         const patent = await service.loadForExport({ ...item, sessionId: opened.sessionId });
         singleName = bundleFileName(patent.name ?? singleName);
         if (request.format !== "patdoc") {
+          const kinds = availablePatentBookKinds(patent);
+          if (
+            patent.books.some(
+              ({ kind, document }) =>
+                kinds.includes(kind) &&
+                projectAiRevisionBlocks(document.content) !== document.content,
+            )
+          ) {
+            pendingDrafts.push(patent.name ?? "未命名专利");
+          }
           const issues = collectPatentStructureIssues(patent);
           if (issues.length)
             warnings.push(`${patent.name ?? "未命名专利"}：${issues.length} 个结构问题`);
@@ -92,6 +106,7 @@ export function registerPatentBundleIpc(
         await service.release(opened.sessionId);
       }
     }
+    if (!(await confirmDraftExport(event, pendingDrafts))) return { ok: true, value: null };
     if (warnings.length) {
       const owner = BrowserWindow.fromWebContents(event.sender);
       if (!owner) throw new Error("导出窗口不可用。");

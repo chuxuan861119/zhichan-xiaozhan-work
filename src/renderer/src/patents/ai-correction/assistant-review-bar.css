@@ -1,0 +1,37 @@
+.assistant-review-navigation {
+  display: inline-flex;
+  gap: 2px;
+}
+.assistant-review-navigation button,
+.assistant-review-more > button {
+  display: grid;
+  place-items: center;
+  min-width: 24px;
+  min-height: 24px;
+}
+.assistant-review-bar button:hover:not(:disabled) {
+  background: #edf2f7;
+}
+.assistant-review-more {
+  position: relative;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  min-width: 0;
+}
+.assistant-review-more-menu {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 3px);
+  right: 0;
+  padding: 4px;
+  min-width: max-content;
+  background: var(--surface, white);
+  border: 1px solid #d9dce1;
+  border-radius: 8px;
+  box-shadow: 0 4px 16px #18233a22;
+}
+.assistant-review-more-menu button[role="menuitem"] {
+  border: 0;
+  padding: 5px 12px;
+}

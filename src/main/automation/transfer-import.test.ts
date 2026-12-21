@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { randomUUID } from "node:crypto";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
@@ -110,6 +110,92 @@ test("revoked or expired prepared imports are discarded, including an unreceived
   expect(f.services.discard).toHaveBeenCalledWith(p.importId);
   expect(f.services.fail).toHaveBeenCalledWith(p.importId);
 });
+
+test.each(["cleanup", "handoff"] as const)(
+  "concurrent cleanup joins the %s cancellation and retires staging only once",
+  async (firstCaller) => {
+    const f = await fixture();
+    const store = new TransferHandoffStore(f.root, join(f.root, "live"));
+    const p = await f.manager.prepare(f.path, "password", f.owner, new AbortController().signal);
+    const staging = join(f.root, "owned-staging");
+    const retired = join(f.root, "retired-staging");
+    await writeFile(staging, "fixture contents");
+    vi.mocked(f.services.schedule).mockImplementation(async (id) => {
+      await store.write(id, "scheduled");
+    });
+    vi.mocked(f.services.discard).mockImplementation(async () => {
+      await rename(staging, retired);
+    });
+    let entered!: () => void;
+    let release!: () => void;
+    const started = new Promise<void>((resolve) => {
+      entered = resolve;
+    });
+    const paused = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let writes = 0;
+    vi.mocked(f.services.fail).mockImplementation(async (id) => {
+      writes += 1;
+      entered();
+      await paused;
+      await store.write(id, "failed");
+    });
+    await f.manager.schedule(p.importId, f.owner);
+    f.revoke();
+    const first = firstCaller === "cleanup" ? f.manager.cleanup() : f.manager.fail(p.importId);
+    await started;
+    const concurrent = Promise.allSettled([first, f.manager.cleanup(), f.manager.cleanup()]);
+    release();
+    const results = await concurrent;
+    expect(writes).toBe(1);
+    expect(results.map((result) => result.status)).toEqual(["fulfilled", "fulfilled", "fulfilled"]);
+    expect(await store.read()).toMatchObject({ importId: p.importId, phase: "failed" });
+    expect(await readFile(retired, "utf8")).toBe("fixture contents");
+  },
+);
+
+test.each([false, true])(
+  "cleanup retries a cancellation that failed during scheduling (grant revoked=%s)",
+  async (revoked) => {
+    const f = await fixture();
+    const store = new TransferHandoffStore(f.root, join(f.root, "live"));
+    const p = await f.manager.prepare(f.path, "password", f.owner, new AbortController().signal);
+    const staging = join(f.root, "owned-staging");
+    const retired = join(f.root, "retired-staging");
+    await writeFile(staging, "fixture contents");
+    vi.mocked(f.services.discard).mockImplementation(async () => {
+      await rename(staging, retired);
+    });
+    vi.mocked(f.services.schedule).mockImplementationOnce(async (id) => {
+      await store.write(id, "scheduled");
+      if (revoked) f.revoke();
+      throw new Error("scheduling interrupted");
+    });
+    vi.mocked(f.services.fail).mockRejectedValueOnce(new Error("cancellation write failed"));
+    vi.mocked(f.services.fail).mockImplementation(async (id) => {
+      await store.write(id, "failed");
+    });
+    await expect(f.manager.schedule(p.importId, f.owner)).rejects.toThrow();
+    expect(await store.read()).toMatchObject({ importId: p.importId, phase: "scheduled" });
+    if (!revoked) {
+      await expect(f.manager.schedule(p.importId, f.owner)).rejects.toMatchObject({
+        code: "OPERATION_IN_PROGRESS",
+      });
+    }
+    await f.manager.cleanup();
+    expect(await store.read()).toMatchObject({ importId: p.importId, phase: "failed" });
+    if (!revoked) {
+      expect(f.manager.read(p.importId, f.owner).preview.packageVerified).toBe(true);
+      await f.manager.discard(p.importId, f.owner);
+    }
+    expect(await readFile(retired, "utf8")).toBe("fixture contents");
+    const nextId = randomUUID();
+    await store.write(nextId, "scheduled");
+    await f.manager.fail(p.importId);
+    expect(await store.read()).toMatchObject({ importId: nextId, phase: "scheduled" });
+  },
+);
 test("revocation during preparation disposes the newly created package and paths stay scoped", async () => {
   const f = await fixture();
   vi.mocked(f.services.prepare).mockImplementationOnce(async () => {

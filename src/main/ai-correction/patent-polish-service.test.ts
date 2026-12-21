@@ -12,6 +12,7 @@ import type {
 import { createBlankPatent } from "../../shared/patent/defaults.js";
 import { AiRequestError } from "./https-json-client.js";
 import {
+  AssistantTurnFormatError,
   ContextWindowExceededError,
   IncompatibleModelError,
 } from "./openai-compatible-provider.js";
@@ -352,6 +353,7 @@ describe("patent polish service", () => {
 
 function conversationFixture(
   history?: import("./text-polish-history-store.js").TextPolishHistoryStore,
+  harness?: ConstructorParameters<typeof PatentPolishService>[0]["harness"],
 ) {
   const { patent, block, selectedText, startOffset } = fixture();
   const profileId = randomUUID();
@@ -401,6 +403,7 @@ function conversationFixture(
   };
   const service = new PatentPolishService({
     ...(history ? { history } : {}),
+    ...(harness ? { harness } : {}),
     readSettings: async () => settings,
     vault,
     patents: { requireActiveReadSession: () => structuredClone(patent) },
@@ -432,6 +435,561 @@ function conversationFixture(
 }
 
 describe("patent polish conversation state machine", () => {
+  test("stale credential consent cannot authorize a patent upload, including changes while acquiring the key", async () => {
+    const harness = vi.fn(async () => "不应调用");
+    const { service, settings, startRequest, patent, vault } = conversationFixture(
+      undefined,
+      harness,
+    );
+    let revision = 1;
+    Object.defineProperty(vault, "credentialRevision", { get: () => revision });
+    const request = {
+      ...startRequest,
+      authorizedModel: { ...settings.profiles[0]!, pinned: true },
+      scope: { kind: "generation" as const, bookKind: "description" as const },
+      instruction: "/harness 阅读",
+      document: {
+        bookKind: "description" as const,
+        scope: "document" as const,
+        focus: [],
+        expectedRevision: patent.revision,
+      },
+    };
+    await expect(service.startConversation("owner", request)).rejects.toMatchObject({
+      code: "MODEL_CHANGED",
+    });
+    vault.withApiKey = async (_id, use) => {
+      revision++;
+      return use("replacement");
+    };
+    const { conversationId } = await service.startConversation("owner", {
+      ...request,
+      authorizedModel: { ...request.authorizedModel, credentialRevision: 1 },
+    });
+    await vi.waitFor(async () =>
+      expect(
+        (
+          await service.snapshotConversation("owner", {
+            ...startRequest,
+            conversationId,
+            bookKind: "description",
+          })
+        ).lastTurnOutcome,
+      ).toMatchObject({ status: "failed", message: expect.stringContaining("密钥") }),
+    );
+    expect(harness).not.toHaveBeenCalled();
+    const identity = { ...startRequest, conversationId, bookKind: "description" as const };
+    const snapshot = await service.snapshotConversation("owner", identity);
+    const retry = {
+      identity,
+      clientRequestId: randomUUID(),
+      kind: "retry" as const,
+      expectedConversationRevision: snapshot.conversationRevision,
+      turnId: snapshot.lastTurnOutcome!.turnId,
+    };
+    const pinned = request.authorizedModel;
+    expect(snapshot.model.pinned).toBe(true);
+    await expect(
+      service.sendConversation("owner", {
+        ...retry,
+        authorizedModel: { ...pinned, credentialRevision: 1 },
+      }),
+    ).rejects.toMatchObject({ code: "MODEL_CHANGED" });
+    vault.withApiKey = async (_id, use) => use("replacement");
+    await service.sendConversation("owner", {
+      ...retry,
+      authorizedModel: { ...pinned, credentialRevision: revision },
+    });
+    await vi.waitFor(() => expect(harness).toHaveBeenCalledOnce());
+  });
+  test.each(["/harness-auto 再短点", "这段顺一下", "/harness-auto 这个结构有什么用"])(
+    "Harness routes %s without the legacy intent gate",
+    async (instruction) => {
+      const harness = vi.fn(async () => "回复");
+      const { service, settings, startRequest, provider } = conversationFixture(undefined, harness);
+      const edit = !instruction.includes("结构");
+      await service.startConversation("owner", {
+        ...startRequest,
+        scope: { kind: "generation", bookKind: "description" },
+        document: {
+          bookKind: "description",
+          scope: "document",
+          focus: [],
+          expectedRevision: startRequest.expectedPatentRevision,
+        },
+        authorizedModel: settings.profiles[0]!,
+        replyMode: edit ? "edit" : "chat",
+        instruction,
+      });
+      await vi.waitFor(() =>
+        expect(harness).toHaveBeenCalledWith(
+          expect.objectContaining({
+            question: instruction.replace("/harness-auto ", ""),
+            edit,
+            automatic: true,
+          }),
+        ),
+      );
+      expect(provider.converseTextPolish).not.toHaveBeenCalled();
+    },
+  );
+  test("Harness keeps native state private, reuses it across turns and forgets superseded notes", async () => {
+    const memories: unknown[] = [];
+    const state = { header: { id: "memory" }, events: ["PRIVATE_TRACE"], size: 123 };
+    const { service, settings, startRequest, events } = conversationFixture(
+      undefined,
+      async (turn) => {
+        memories.push(turn.checkpoint);
+        turn.onCheckpoint?.(state);
+        turn.onReasoning("PRIVATE_TRACE");
+        return "已核对";
+      },
+    );
+    const route = {
+      document: {
+        bookKind: "description" as const,
+        scope: "document" as const,
+        focus: [],
+        expectedRevision: startRequest.expectedPatentRevision,
+      },
+      authorizedModel: settings.profiles[0]!,
+      instruction: "/harness-auto 解释一下",
+    };
+    const { conversationId } = await service.startConversation("owner", {
+      ...startRequest,
+      ...route,
+      patentNotes: "旧约定",
+      scope: { kind: "generation", bookKind: "description" },
+    });
+    const identity = { ...startRequest, conversationId, bookKind: route.document.bookKind };
+    const read = () => service.snapshotConversation("owner", identity);
+    for (const patentNotes of ["旧约定", "新约定"]) {
+      await vi.waitFor(async () => expect((await read()).activeTurn).toBeNull());
+      await service.sendConversation("owner", {
+        ...route,
+        identity,
+        kind: "new",
+        clientRequestId: randomUUID(),
+        patentNotes,
+        expectedConversationRevision: (await read()).conversationRevision,
+      });
+    }
+    await vi.waitFor(async () => expect((await read()).activeTurn).toBeNull());
+    expect(memories).toEqual([undefined, state, undefined]);
+    expect(JSON.stringify(events)).not.toContain("PRIVATE_TRACE");
+    expect(JSON.stringify(await read())).not.toContain("PRIVATE_TRACE");
+  });
+  test("Harness compacts complete turns without losing early requirements or long message tails", async () => {
+    const harness = vi.fn(async () => "回复".repeat(2000));
+    const { service, settings, startRequest, provider } = conversationFixture(undefined, harness);
+    const document = {
+      bookKind: "description" as const,
+      scope: "document" as const,
+      focus: [],
+      expectedRevision: startRequest.expectedPatentRevision,
+    };
+    const route = { document, authorizedModel: settings.profiles[0]! };
+    const { conversationId } = await service.startConversation("owner", {
+      ...startRequest,
+      ...route,
+      scope: { kind: "generation", bookKind: "description" },
+      instruction: "/harness " + "甲".repeat(1600) + "禁止省略部件编号",
+      patentNotes: "本案约定",
+      referenceText: "首轮材料",
+    });
+    const identity = { ...startRequest, conversationId, bookKind: document.bookKind };
+    const read = () => service.snapshotConversation("owner", identity);
+    await vi.waitFor(async () => expect((await read()).activeTurn).toBeNull());
+    const first = (await read()).messages[0]!;
+    provider.summarizeTextPolishConversation.mockImplementation(async (input) => ({
+      coveredThroughMessageId: input.coveredThroughMessageId,
+      items: [
+        {
+          kind: "requirement",
+          text: "保留编号",
+          evidenceQuotes: ["禁止省略部件编号"],
+          sourceMessageIds: [first.messageId],
+        },
+      ],
+    }));
+    for (let i = 0; i < 5; i++) {
+      await service.sendConversation("owner", {
+        ...route,
+        identity,
+        clientRequestId: randomUUID(),
+        kind: "new",
+        expectedConversationRevision: (await read()).conversationRevision,
+        instruction: "/harness 核对" + i,
+        patentNotes: "约定" + i,
+      });
+      await vi.waitFor(async () => expect((await read()).activeTurn).toBeNull());
+    }
+    expect(harness).toHaveBeenCalledTimes(6);
+    expect(harness).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ patentNotes: "本案约定", referenceText: "首轮材料" }),
+    );
+    expect(harness).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        history: expect.arrayContaining([
+          expect.objectContaining({ content: expect.stringContaining("禁止省略部件编号") }),
+        ]),
+        summary: expect.arrayContaining([expect.objectContaining({ text: "保留编号" })]),
+        patentNotes: "约定4",
+      }),
+    );
+    expect((await read()).summary).not.toBeNull();
+    expect(first).toMatchObject({ patentNotes: "本案约定", referenceText: "首轮材料" });
+  });
+  test("Harness receives a regular draft even when context deduplicates the last revision", async () => {
+    const harness = vi.fn(async () => "完成");
+    const { service, settings, startRequest, patent } = conversationFixture(undefined, harness);
+    const { conversationId } = await service.startConversation("owner", startRequest);
+    const identity = { ...startRequest, conversationId, bookKind: "description" as const };
+    const read = () => service.snapshotConversation("owner", identity);
+    await vi.waitFor(async () => expect((await read()).activeTurn).toBeNull());
+    await service.sendConversation("owner", {
+      identity,
+      clientRequestId: randomUUID(),
+      kind: "new",
+      expectedConversationRevision: (await read()).conversationRevision,
+      instruction: "/harness 解释最新稿",
+      authorizedModel: settings.profiles[0]!,
+      document: {
+        bookKind: "description",
+        scope: "document",
+        focus: [],
+        expectedRevision: patent.revision,
+      },
+    });
+    await vi.waitFor(() => expect(harness).toHaveBeenCalledOnce());
+    expect(JSON.stringify(harness.mock.calls)).toContain("一种改进装置。");
+  });
+  test("large whole document edits reach the chunking harness", async () => {
+    const harness = vi.fn(async () => "完成");
+    const { service, settings, startRequest, patent } = conversationFixture(undefined, harness);
+    const rows = patent.books.find((b) => b.kind === "description")!.document.content;
+    const p = rows.find((b) => b.type === "paragraph")!;
+    rows.push(
+      ...Array.from({ length: 40 }, () => ({
+        ...p,
+        id: randomUUID(),
+        content: [{ type: "text" as const, text: "文字".repeat(400), marks: [] }],
+      })),
+    );
+    await service.startConversation("owner", {
+      ...startRequest,
+      authorizedModel: settings.profiles[0]!,
+      scope: { kind: "generation", bookKind: "description" },
+      instruction: "/harness-edit 修改全文语病",
+      replyMode: "edit",
+      document: {
+        bookKind: "description",
+        scope: "document",
+        focus: [],
+        expectedRevision: patent.revision,
+      },
+    });
+    await vi.waitFor(() => expect(harness).toHaveBeenCalledOnce());
+  });
+  test("Harness honors the reviewed continuation and visible draft, not the previous private request", async () => {
+    const { mkdtempSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const { TextPolishHistoryStore } = await import("./text-polish-history-store.js");
+    const store = new TextPolishHistoryStore(mkdtempSync(join(tmpdir(), "assistant-handoff-")));
+    const harness = vi.fn(async () => "完成");
+    const { service, settings, startRequest } = conversationFixture(store, harness);
+    const first = await service.startConversation("owner", {
+      ...startRequest,
+      instruction: "不要携带的旧要求",
+    });
+    const { patentId, sessionId, expectedPatentRevision } = startRequest;
+    await vi.waitFor(() =>
+      expect(store.snapshot(patentId, first.conversationId)?.activeTurn).toBeNull(),
+    );
+    const { snapshot } = await service.workspace("owner", {
+      action: "continue-new",
+      patentId,
+      sessionId,
+      conversationId: first.conversationId,
+      expectedConversationRevision: store.snapshot(patentId, first.conversationId)!
+        .conversationRevision,
+      continuation: "保留铜材质",
+    });
+    if (!snapshot) throw Error("missing snapshot");
+    await service.sendConversation("owner", {
+      identity: {
+        patentId,
+        sessionId,
+        bookKind: "description",
+        conversationId: snapshot.conversationId,
+      },
+      kind: "new",
+      clientRequestId: randomUUID(),
+      expectedConversationRevision: snapshot.conversationRevision,
+      instruction: "/harness 按约定核对最新稿",
+      authorizedModel: settings.profiles[0]!,
+      document: {
+        bookKind: "description",
+        scope: "document",
+        focus: [],
+        expectedRevision: expectedPatentRevision,
+      },
+    });
+    await vi.waitFor(() => expect(harness).toHaveBeenCalledOnce());
+    expect(harness).toHaveBeenCalledWith(
+      expect.objectContaining({
+        history: [],
+        question: "按约定核对最新稿",
+        continuation: { requirement: "保留铜材质", draft: "一种改进装置。" },
+      }),
+    );
+    await vi.waitFor(() =>
+      expect(store.snapshot(patentId, snapshot.conversationId)?.activeTurn).toBeNull(),
+    );
+  });
+  test("Harness revision routes only explicit writes and sends transient activity", async () => {
+    const harness: NonNullable<
+      ConstructorParameters<typeof PatentPolishService>[0]["harness"]
+    > = async (turn) => {
+      turn.onActivity?.("正在查阅 · 说明书");
+      if (!turn.edit) throw Error("missing edit permission");
+      return {
+        kind: "answer",
+        message: "修订待审阅",
+        documentEdits: [
+          {
+            blockId: turn.snapshot.blocks.find((b) => b.text.includes("装置"))!.blockId,
+            part: 0,
+            originalText: "该装置能够进行工作。",
+            replacement: "该装置正常工作。",
+          },
+        ],
+      };
+    };
+    const { service, settings, patent, startRequest, events, provider } = conversationFixture(
+      undefined,
+      harness,
+    );
+    const { conversationId } = await service.startConversation("owner", {
+      ...startRequest,
+      scope: { kind: "generation", bookKind: "description" },
+      authorizedModel: settings.profiles[0]!,
+      instruction: "/harness-edit 修改说明书中的语病",
+      replyMode: "edit",
+      document: {
+        scope: "document",
+        bookKind: "description",
+        expectedRevision: patent.revision,
+        focus: [],
+      },
+    });
+    await vi.waitFor(async () => {
+      const snapshot = await service.snapshotConversation("owner", {
+        conversationId,
+        patentId: patent.patentId,
+        sessionId: startRequest.sessionId,
+        bookKind: "description",
+      });
+      expect(snapshot.messages.at(-1)).toMatchObject({
+        role: "assistant",
+        reply: { documentEdits: [{ replacement: "该装置正常工作。" }] },
+      });
+      expect(JSON.stringify(snapshot)).not.toContain("正在查阅");
+    });
+    expect(events.some((event) => event.activity === "正在查阅 · 说明书")).toBe(true);
+    expect(provider.converseTextPolish).not.toHaveBeenCalled();
+  });
+  test("one key routes only the requested chat to a catalog model and effort", async () => {
+    const harness = vi.fn(async () => "完成");
+    const { service, settings, startRequest, patent, profileId } = conversationFixture(
+      undefined,
+      harness,
+    );
+    const profile = settings.profiles[0]!;
+    profile.catalog = [{ id: "model-b", levels: ["low", "max"] }];
+    const choice = {
+      profileId,
+      providerId: profile.providerId,
+      baseUrl: profile.baseUrl,
+      model: "model-b",
+      displayName: "B",
+      pinned: true,
+      reasoningEffort: "max" as const,
+    };
+    const request = {
+      ...startRequest,
+      instruction: "/harness 概括方案",
+      scope: { kind: "generation" as const, bookKind: "description" as const },
+      document: {
+        scope: "document" as const,
+        bookKind: "description" as const,
+        expectedRevision: patent.revision,
+        focus: [],
+      },
+      authorizedModel: choice,
+    };
+    for (const invalid of [
+      { model: "missing" },
+      { reasoningEffort: "high" as const },
+      { baseUrl: "https://other.invalid" },
+    ]) {
+      await expect(
+        service.startConversation("owner", {
+          ...request,
+          authorizedModel: { ...choice, ...invalid },
+        }),
+      ).rejects.toMatchObject({ code: "MODEL_CHANGED" });
+    }
+    const { conversationId } = await service.startConversation("owner", request);
+    await vi.waitFor(() =>
+      expect(harness).toHaveBeenCalledWith(
+        expect.objectContaining({
+          profile: expect.objectContaining({ profileId, model: "model-b", reasoningEffort: "max" }),
+        }),
+      ),
+    );
+    expect(profile.model).toBe("model-a");
+    const snapshot = await service.snapshotConversation("owner", {
+      ...startRequest,
+      conversationId,
+      bookKind: "description",
+    });
+    expect(snapshot.model).toMatchObject({
+      pinned: true,
+      model: "model-b",
+      reasoningEffort: "max",
+    });
+    expect(snapshot.model).not.toHaveProperty("catalog");
+  });
+  test("Harness read-only bypasses deterministic edits even with an edit request", async () => {
+    const harness = vi.fn(async () => "只读回复");
+    const { service, settings, patent, startRequest, provider } = conversationFixture(
+      undefined,
+      harness,
+    );
+    const { conversationId } = await service.startConversation("owner", {
+      ...startRequest,
+      scope: { kind: "generation", bookKind: "description" },
+      authorizedModel: settings.profiles[0]!,
+      instruction: "/harness 把全文所有“装置”改成“机器”",
+      replyMode: "edit",
+      document: {
+        scope: "document",
+        bookKind: "description",
+        expectedRevision: patent.revision,
+        focus: [],
+      },
+    });
+    await vi.waitFor(async () => {
+      const snapshot = await service.snapshotConversation("owner", {
+        conversationId,
+        patentId: patent.patentId,
+        sessionId: startRequest.sessionId,
+        bookKind: "description",
+      });
+      const last = snapshot.messages.at(-1);
+      expect(last?.role === "assistant" && last.reply).toEqual({
+        kind: "answer",
+        message: "只读回复",
+      });
+    });
+    expect(harness).toHaveBeenCalledOnce();
+    expect(provider.converseTextPolish).not.toHaveBeenCalled();
+  });
+  test("performs an exact full-document replacement without dispatching a paged model call", async () => {
+    const { service, provider, patent, startRequest, settings } = conversationFixture();
+    const block = patent.books
+      .find((b) => b.kind === "description")!
+      .document.content.find((b) => b.type === "paragraph")!;
+    block.content = [{ type: "text", text: "连接杆连接连接杆。", marks: [] }];
+    const { conversationId } = await service.startConversation("owner", {
+      ...startRequest,
+      scope: { kind: "generation", bookKind: "description" },
+      authorizedModel: settings.profiles[0]!,
+      instruction: "把说明书里所有“连接杆”都改成“支撑杆”。",
+      replyMode: "edit",
+      document: {
+        scope: "document",
+        bookKind: "description",
+        expectedRevision: patent.revision,
+        focus: [],
+      },
+    });
+    await vi.waitFor(async () => {
+      const snapshot = await service.snapshotConversation("owner", {
+        conversationId,
+        patentId: patent.patentId,
+        sessionId: startRequest.sessionId,
+        bookKind: "description",
+      });
+      expect(snapshot.messages.at(-1)).toMatchObject({
+        role: "assistant",
+        reply: {
+          message: expect.stringContaining("2 处"),
+          documentEdits: [{ replacement: "支撑杆连接支撑杆。" }],
+        },
+      });
+    });
+    expect(provider.converseTextPolish).not.toHaveBeenCalled();
+  });
+  test("whole-patent access cannot be transferred to a different model while a send is pending", async () => {
+    const { service, provider, startRequest, settings, patent } = conversationFixture();
+    const request = {
+      ...startRequest,
+      document: {
+        bookKind: "description" as const,
+        expectedRevision: patent.revision,
+        scope: "document" as const,
+        focus: [],
+      },
+    };
+    await expect(service.startConversation("owner", request)).rejects.toMatchObject({
+      code: "MODEL_CHANGED",
+    });
+    await expect(
+      service.startConversation("owner", {
+        ...request,
+        authorizedModel: { ...settings.profiles[0]!, profileId: randomUUID() },
+      }),
+    ).rejects.toMatchObject({ code: "MODEL_CHANGED" });
+    expect(provider.converseTextPolish).not.toHaveBeenCalled();
+  });
+  test("supplies the current book on a document-aware turn, not the conversation's first excerpt", async () => {
+    const { service, provider, startRequest, patent, settings } = conversationFixture();
+    const started = await service.startConversation("owner", startRequest);
+    await vi.waitFor(() => expect(provider.converseTextPolish).toHaveBeenCalledTimes(1));
+    const identity = {
+      conversationId: started.conversationId,
+      patentId: patent.patentId,
+      sessionId: startRequest.sessionId,
+      bookKind: "description" as const,
+    };
+    await vi.waitFor(async () =>
+      expect((await service.snapshotConversation("owner", identity)).activeTurn).toBeNull(),
+    );
+    const snap = await service.snapshotConversation("owner", identity);
+    await service.sendConversation("owner", {
+      identity,
+      kind: "new",
+      expectedConversationRevision: snap.conversationRevision,
+      clientRequestId: randomUUID(),
+      instruction: "现在看权利要求",
+      replyMode: "chat",
+      authorizedModel: settings.profiles[0]!,
+      document: {
+        bookKind: "claims",
+        expectedRevision: patent.revision,
+        scope: "document",
+        focus: [],
+      },
+    });
+    await vi.waitFor(() => expect(provider.converseTextPolish).toHaveBeenCalledTimes(2));
+    const input = provider.converseTextPolish.mock.calls[1]![0];
+    expect(input.document?.bookKind).toBe("claims");
+    expect(input.source.kind).not.toBe("selection");
+  });
   test("saves the user turn before calling AI without using synchronous history writes", async () => {
     const { mkdtempSync } = await import("node:fs");
     const { tmpdir } = await import("node:os");
@@ -534,6 +1092,47 @@ describe("patent polish conversation state machine", () => {
     const restored = store.snapshot(startRequest.patentId, started.conversationId);
     expect(restored?.messages).toHaveLength(1);
     expect(restored?.lastTurnOutcome?.status).toBe("cancelled");
+  });
+  test("stopping while a generated reply is being saved suppresses publication and restores cancelled history", async () => {
+    const { mkdtempSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const { TextPolishHistoryStore } = await import("./text-polish-history-store.js");
+    const store = new TextPolishHistoryStore(mkdtempSync(join(tmpdir(), "polish-stop-saving-")));
+    const { service, startRequest, events } = conversationFixture(store);
+    let unlock!: () => void,
+      startedSave = false;
+    const gate = new Promise<void>((r) => {
+      unlock = r;
+    });
+    const save = store.saveAsync.bind(store);
+    vi.spyOn(store, "saveAsync").mockImplementation(async (s) => {
+      if (s.messages.some((m) => m.role === "assistant")) {
+        startedSave = true;
+        await gate;
+      }
+      await save(s);
+    });
+    const started = await service.startConversation("owner", startRequest);
+    try {
+      await vi.waitFor(() => expect(startedSave).toBe(true));
+      expect(
+        service.cancelConversation("owner", { identity: started.snapshot, turnId: started.turnId }),
+      ).toBe(true);
+    } finally {
+      unlock();
+    }
+    await vi.waitFor(() =>
+      expect(
+        store.snapshot(startRequest.patentId, started.conversationId)?.lastTurnOutcome?.status,
+      ).toBe("cancelled"),
+    );
+    expect(
+      events.some(
+        (e) => e.type === "message" && (e.message as { role?: string })?.role === "assistant",
+      ),
+    ).toBe(false);
+    expect(store.snapshot(startRequest.patentId, started.conversationId)?.messages).toHaveLength(1);
   });
   test("stopping a preparing turn while its write is pending prevents the AI request", async () => {
     const { mkdtempSync } = await import("node:fs");
@@ -729,7 +1328,7 @@ describe("patent polish conversation state machine", () => {
         patentId: startRequest.patentId,
         sessionId: startRequest.sessionId,
         conversationId: first.conversationId,
-        action: "delete",
+        action: "trash",
       }),
     ).rejects.toThrow();
     expect(store.snapshot(startRequest.patentId, first.conversationId)).not.toBeNull();
@@ -756,8 +1355,11 @@ describe("patent polish conversation state machine", () => {
       sessionId: startRequest.sessionId,
       conversationId: first.conversationId,
     };
-    await expect(service.workspace("other", { ...base, action: "delete" })).rejects.toThrow();
-    await expect(service.workspace("owner", { ...base, action: "delete" })).rejects.toMatchObject({
+    await expect(service.workspace("other", { ...base, action: "trash" })).rejects.toThrow();
+    await expect(service.workspace("owner", { ...base, action: "archive" })).rejects.toMatchObject({
+      code: "BUSY",
+    });
+    await expect(service.workspace("owner", { ...base, action: "trash" })).rejects.toMatchObject({
       code: "BUSY",
     });
     const running = await service.workspace("owner", { ...base, action: "load" });
@@ -787,7 +1389,25 @@ describe("patent polish conversation state machine", () => {
     expect(next.snapshot?.latestValidDraft).toBe("最新稿件");
     expect(next.snapshot?.messages).toEqual([]);
     expect(provider.converseTextPolish).toHaveBeenCalledOnce();
-    const deleted = await service.workspace("owner", { ...base, action: "delete" });
+    await expect(service.workspace("owner", { ...base, action: "purge" })).rejects.toThrow();
+    const archived = await service.workspace("owner", { ...base, action: "archive" });
+    expect(archived.history.find((i) => i.conversationId === base.conversationId)?.folder).toBe(
+      "archive",
+    );
+    const trash = await service.workspace("owner", { ...base, action: "trash" });
+    const search = { ...base, action: "search" as const, query: "命名的会话" };
+    expect((await service.workspace("owner", search)).history).toHaveLength(0);
+    expect(
+      (await service.workspace("owner", { ...search, searchFolder: "trash" })).history,
+    ).toHaveLength(1);
+    expect(trash.history.find((i) => i.conversationId === base.conversationId)?.folder).toBe(
+      "trash",
+    );
+    await expect(service.workspace("owner", { ...base, action: "open" })).rejects.toThrow();
+    await service.workspace("owner", { ...base, action: "restore" });
+    expect(store.snapshot(base.patentId, base.conversationId)?.latestValidDraft).toBe("最新稿件");
+    await service.workspace("owner", { ...base, action: "trash" });
+    const deleted = await service.workspace("owner", { ...base, action: "purge" });
     expect(deleted.history).toHaveLength(1);
     expect(deleted.snapshot?.conversationId).toBe(next.snapshot?.conversationId);
   });
@@ -1383,6 +2003,61 @@ describe("patent polish conversation state machine", () => {
       if (outcome === "success") expect(batches.join("")).toContain("旧稿");
     },
   );
+  test("persists an in-chat model change and routes the follow-up without touching the default", async () => {
+    const { mkdtempSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const { TextPolishHistoryStore } = await import("./text-polish-history-store.js");
+    const path = mkdtempSync(join(tmpdir(), "chat-model-"));
+    const store = new TextPolishHistoryStore(path);
+    const { service, provider, startRequest, settings, profileId } = conversationFixture(store);
+    const profile = settings.profiles[0]!;
+    profile.catalog = [
+      { id: "model-a", levels: [] },
+      { id: "model-b", levels: ["low", "high"] },
+    ];
+    const { conversationId } = await service.startConversation("owner", startRequest);
+    const { patentId, sessionId } = startRequest;
+    const identity = { patentId, sessionId, conversationId, bookKind: "description" as const };
+    const read = () => service.snapshotConversation("owner", identity);
+    await vi.waitFor(async () => expect((await read()).activeTurn).toBeNull());
+    const before = await read();
+    const targetModel = {
+      profileId,
+      providerId: profile.providerId,
+      baseUrl: profile.baseUrl,
+      displayName: "model-b",
+      model: "model-b",
+      pinned: true,
+      reasoningEffort: "low" as const,
+    };
+    const changed = await service.workspace("owner", {
+      ...identity,
+      action: "change-model",
+      expectedConversationRevision: before.conversationRevision,
+      targetModel,
+    });
+    expect(changed.snapshot?.messages).toEqual(before.messages);
+    expect(new TextPolishHistoryStore(path).snapshot(patentId, conversationId)?.model).toEqual(
+      targetModel,
+    );
+    expect(provider.converseTextPolish).toHaveBeenCalledTimes(1);
+    await service.sendConversation("owner", {
+      identity,
+      instruction: "继续",
+      kind: "new",
+      clientRequestId: randomUUID(),
+      expectedConversationRevision: changed.snapshot!.conversationRevision,
+    });
+    await vi.waitFor(async () => expect((await read()).activeTurn).toBeNull());
+    expect(provider.converseTextPolish).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        model: "model-b",
+        reasoningEffort: "low",
+      }),
+    );
+    expect(profile.model).toBe("model-a");
+  });
   test("adopts a confirmed current model without losing dialogue or sending a request", async () => {
     const { mkdtempSync } = await import("node:fs");
     const { tmpdir } = await import("node:os");
@@ -2310,6 +2985,47 @@ describe("patent polish conversation state machine", () => {
         retryable: true,
       });
     });
+  });
+
+  test("retains readable model text and reuses the edit request on retry", async () => {
+    const { service, provider, startRequest } = conversationFixture();
+    provider.converseTextPolish.mockRejectedValueOnce(
+      new AssistantTurnFormatError("可供参考的答复"),
+    );
+    const started = await service.startConversation("owner-a", {
+      ...startRequest,
+      replyMode: "edit",
+    });
+    const identity = {
+      conversationId: started.conversationId,
+      patentId: startRequest.patentId,
+      sessionId: startRequest.sessionId,
+      bookKind: "description" as const,
+    };
+    const failed = await vi.waitFor(async () => {
+      const s = await service.snapshotConversation("owner-a", {
+        patentId: identity.patentId,
+        sessionId: identity.sessionId,
+        bookKind: identity.bookKind,
+      });
+      expect(s.lastTurnOutcome).toMatchObject({
+        status: "failed",
+        retryable: true,
+        readableReply: "可供参考的答复",
+      });
+      return s;
+    });
+    await service.sendConversation("owner-a", {
+      kind: "retry",
+      identity,
+      turnId: started.turnId,
+      clientRequestId: randomUUID(),
+      expectedConversationRevision: failed.conversationRevision,
+    });
+    await vi.waitFor(() => expect(provider.converseTextPolish).toHaveBeenCalledTimes(2));
+    expect(provider.converseTextPolish).toHaveBeenLastCalledWith(
+      expect.objectContaining({ replyMode: "edit" }),
+    );
   });
 
   test("keeps history but refuses a changed model profile, while release disposes the owner", async () => {

@@ -17,6 +17,12 @@ export class DrawingHistory {
 
   constructor(private limit = 100) {}
 
+  *retainedProjects(): Iterable<DrawingProject> {
+    for (const { undo, redo } of this.projects.values())
+      for (const stack of [undo, redo])
+        for (const entry of stack) if (!("annotationBatch" in entry)) yield entry;
+  }
+
   forProject(id: string): ProjectHistory {
     let history = this.projects.get(id);
     if (!history) {

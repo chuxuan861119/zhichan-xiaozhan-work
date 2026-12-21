@@ -1,5 +1,7 @@
 import { Document, Packer, Paragraph } from "docx";
 import { TableNodeSchema } from "../../shared/document/model.js";
+import { canonicalToTiptap, tiptapToDocumentBlocks } from "../../shared/document/model-adapter.js";
+import { fitCanonicalTableToPage } from "../../shared/document/table-page-fit.js";
 import { convertParsedWordDocument } from "./docx-canonical-converter.js";
 import { readDocxPackageBuffer } from "./docx-package-reader.js";
 import { createDocxTestPackage } from "./docx-test-package.js";
@@ -13,6 +15,116 @@ function documentXml(body: string): string {
 }
 
 describe("WordprocessingML parser", () => {
+  test("does not join sibling equations and keeps explicit run colors", async () => {
+    const bytes = await createDocxTestPackage([
+      [
+        "word/document.xml",
+        documentXml(
+          '<m:oMathPara><m:oMath><m:r><w:rPr><w:color w:val="AA0000"/></w:rPr><m:t>x</m:t></m:r><m:r><m:t>=2</m:t></m:r></m:oMath><m:oMath><m:r><m:t>3y=9</m:t></m:r></m:oMath></m:oMathPara>',
+        ),
+      ],
+    ]);
+    const parsed = await parseWordprocessingDocument(
+      await readDocxPackageBuffer(bytes, "group.docx"),
+    );
+    const { document } = convertParsedWordDocument(parsed, { title: "group", mode: "auxiliary" });
+    expect(document.content).toMatchObject([
+      { type: "block-formula", source: String.raw`\textcolor{#AA0000}{x}=2` },
+      { type: "block-formula", source: "3y=9" },
+    ]);
+    const claims = convertParsedWordDocument(parsed, {
+      title: "group",
+      mode: "formal-book",
+      bookKind: "claims",
+    });
+    expect(claims.document.content).toMatchObject([
+      {
+        type: "paragraph",
+        content: [
+          { type: "inline-formula", source: String.raw`\textcolor{#AA0000}{x}=2` },
+          { type: "hard-break" },
+          { type: "inline-formula", source: "3y=9" },
+        ],
+      },
+    ]);
+  });
+  test.each([true, false])("keeps display math and nearby text (wrapped=%s)", async (wrapped) => {
+    const formula =
+      '<m:oMathPara xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><m:oMathParaPr><m:jc m:val="right"/></m:oMathParaPr><m:oMath><m:r><w:rPr><w:color w:val="AA0000"/><w:sz w:val="40"/></w:rPr><m:t>x</m:t></m:r></m:oMath></m:oMathPara>';
+    const bytes = await createDocxTestPackage([
+      [
+        "word/document.xml",
+        documentXml(
+          `<w:p><w:r><w:t>前文</w:t></w:r></w:p>${wrapped ? `<w:p>${formula}</w:p>` : formula}<w:p><w:r><w:t>后文</w:t></w:r></w:p>`,
+        ),
+      ],
+    ]);
+    const parsed = await parseWordprocessingDocument(
+      await readDocxPackageBuffer(bytes, "display.docx"),
+    );
+    const { document } = convertParsedWordDocument(parsed, { title: "display", mode: "auxiliary" });
+    expect(document.content).toMatchObject([
+      { type: "paragraph", content: [{ text: "前文" }] },
+      { type: "block-formula", source: "x", alignment: "right", color: "#AA0000", fontSizePt: 20 },
+      { type: "paragraph", content: [{ text: "后文" }] },
+    ]);
+  });
+  test("keeps a narrow omitted track fit to page and preserves multiple repeated headers", async () => {
+    const cols = `<w:gridCol w:w="30"/>${'<w:gridCol w:w="600"/>'.repeat(13)}`;
+    const cells = "<w:tc><w:p><w:r><w:t>样品</w:t></w:r></w:p></w:tc>".repeat(13);
+    const row = `<w:tr><w:trPr><w:gridBefore w:val="1"/><w:tblHeader/></w:trPr>${cells}</w:tr>`;
+    const bytes = await createDocxTestPackage([
+      [
+        "word/document.xml",
+        documentXml(
+          `<w:tbl><w:tblPr><w:tblW w:w="7830" w:type="dxa"/></w:tblPr><w:tblGrid>${cols}</w:tblGrid>${row}${row}</w:tbl>`,
+        ),
+      ],
+    ]);
+    const parsed = await parseWordprocessingDocument(
+      await readDocxPackageBuffer(bytes, "narrow.docx"),
+    );
+    const { document } = convertParsedWordDocument(parsed, { title: "narrow", mode: "auxiliary" });
+    const table = document.content.find((block) => block.type === "table");
+    if (!table) throw new Error("table missing");
+    expect(fitCanonicalTableToPage(table, 146.6)).not.toBeNull();
+    expect(table.headerRowCount).toBe(2);
+    expect(table.rows[0]?.cells[1]?.content[0]?.content[0]).toMatchObject({ text: "样品" });
+    const reread = tiptapToDocumentBlocks(canonicalToTiptap({ ...document, assets: [] }));
+    const reloaded = reread.ok && reread.value[0];
+    if (!reloaded || reloaded.type !== "table") throw new Error("table round-trip failed");
+    expect(reloaded.headerRowCount).toBe(2);
+    expect(reloaded.columnWidthsMm).toEqual(table.columnWidthsMm);
+    expect(reloaded.rows).toEqual(table.rows);
+  });
+  test("preserves whole-table alignment and cells after a leading grid gap", async () => {
+    const cell = (text: string) => `<w:tc><w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:tc>`;
+    const bytes = await createDocxTestPackage([
+      [
+        "word/document.xml",
+        documentXml(
+          `<w:tbl><w:tblPr><w:jc w:val="right"/></w:tblPr>
+       <w:tblGrid><w:gridCol w:w="1200"/><w:gridCol w:w="1200"/></w:tblGrid>
+       <w:tr>${cell("A")}${cell("B")}</w:tr>
+       <w:tr><w:trPr><w:gridBefore w:val="1"/></w:trPr>${cell("C")}</w:tr>
+       <w:tr><w:trPr><w:gridAfter w:val="1"/></w:trPr>${cell("D")}</w:tr></w:tbl>`,
+        ),
+      ],
+    ]);
+    const parsed = await parseWordprocessingDocument(
+      await readDocxPackageBuffer(bytes, "grid.docx"),
+    );
+    const converted = convertParsedWordDocument(parsed, { title: "grid", mode: "auxiliary" });
+    const table = converted.document.content.find((node) => node.type === "table");
+    expect(table?.tableAlignment).toBe("right");
+    expect(
+      table?.rows.map((row) => row.cells.map((cell) => cell.content[0]?.content)),
+    ).toMatchObject([
+      [[{ text: "A" }], [{ text: "B" }]],
+      [[], [{ text: "C" }]],
+      [[{ text: "D" }], []],
+    ]);
+  });
   test.each(["exact", "atLeast"])(
     "does not misread %s point spacing as multiple spacing",
     async (rule) => {

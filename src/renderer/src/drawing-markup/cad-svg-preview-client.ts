@@ -22,7 +22,11 @@ type WorkerResponse = {
 
 /** The worker owns the costly XML parse and per-viewport SVG serialization. */
 export class CadSvgPreviewClient {
-  private worker: Worker | null | undefined;
+  private worker: Worker | undefined;
+  private disposed = false;
+  private failedSources = new WeakMap<Uint8Array, number>();
+  private retryAfter = 0;
+  private consecutiveFailures = 0;
   private nextRequest = 0;
   private nextSource = 0;
   private sources = new WeakMap<Uint8Array, number>();
@@ -35,6 +39,7 @@ export class CadSvgPreviewClient {
     number,
     {
       timer: ReturnType<typeof setTimeout>;
+      source: Uint8Array;
       resolve(value: WorkerResponse): void;
       reject(error: Error): void;
     }
@@ -49,36 +54,46 @@ export class CadSvgPreviewClient {
     return id;
   }
 
-  private getWorker() {
-    if (this.worker !== undefined) return this.worker;
+  private getWorker(source: Uint8Array) {
+    if (this.disposed || (this.failedSources.get(source) ?? 0) > Date.now()) return undefined;
+    if (this.worker) return this.worker;
+    if (Date.now() < this.retryAfter) return undefined;
     try {
-      this.worker = new Worker(new URL("./cad-svg-preview.worker.ts", import.meta.url), {
+      const worker = new Worker(new URL("./cad-svg-preview.worker.ts", import.meta.url), {
         type: "module",
       });
-      this.worker.onmessage = (event: MessageEvent<WorkerResponse>) => {
+      this.worker = worker;
+      worker.onmessage = (event: MessageEvent<WorkerResponse>) => {
+        if (this.worker !== worker) return;
         const response = event.data;
         const pending = this.pending.get(response.id);
         if (!pending) return;
+        this.consecutiveFailures = 0;
+        this.retryAfter = 0;
         this.pending.delete(response.id);
         clearTimeout(pending.timer);
         if (response.error) pending.reject(new Error(response.error));
         else pending.resolve(response);
       };
-      this.worker.onerror = this.worker.onmessageerror = () =>
-        this.stopWorker("CAD preview worker stopped");
+      worker.onerror = worker.onmessageerror = () => {
+        if (this.worker === worker) this.stopWorker("CAD preview worker stopped");
+      };
     } catch {
-      this.worker = null;
+      this.recordFailure(source, true);
     }
     return this.worker;
   }
 
-  private request(request: Omit<CadSvgPreviewRequest, "id">): Promise<WorkerResponse> | null {
-    const worker = this.getWorker();
+  private request(
+    source: Uint8Array,
+    request: Omit<CadSvgPreviewRequest, "id">,
+  ): Promise<WorkerResponse> | null {
+    const worker = this.getWorker(source);
     if (!worker) return null;
     const id = ++this.nextRequest;
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => this.stopWorker("CAD preview worker timed out"), 20_000);
-      this.pending.set(id, { timer, resolve, reject });
+      const timer = setTimeout(() => this.stopWorker("CAD preview worker timed out", true), 20_000);
+      this.pending.set(id, { timer, source, resolve, reject });
       try {
         worker.postMessage({
           ...request,
@@ -113,7 +128,7 @@ export class CadSvgPreviewClient {
 
   private async prepareSource(bytes: Uint8Array, project: DrawingSize) {
     try {
-      const response = await this.request({
+      const response = await this.request(bytes, {
         kind: "prepare",
         bytes,
         project,
@@ -177,11 +192,11 @@ export class CadSvgPreviewClient {
         screenPixelScale,
         ...(screenStrokeWidth === undefined ? {} : { screenStrokeWidth }),
       };
-      let response = await this.request(request);
+      let response = await this.request(bytes, request);
       signal?.throwIfAborted();
       // The worker keeps a bounded cache. Restore only when an older source
       // was evicted, never copy the entire source for ordinary viewport changes.
-      if (response?.needsSource) response = await this.request({ ...request, bytes });
+      if (response?.needsSource) response = await this.request(bytes, { ...request, bytes });
       signal?.throwIfAborted();
       if (response?.blob) return response.blob;
       if (response?.bytes) return response.bytes;
@@ -199,12 +214,21 @@ export class CadSvgPreviewClient {
   }
 
   dispose() {
+    this.disposed = true;
     this.stopWorker("CAD preview closed");
   }
 
-  private stopWorker(message: string) {
+  private recordFailure(source: Uint8Array | undefined, timedOut: boolean) {
+    const retry = Date.now() + 30_000;
+    if (source) this.failedSources.set(source, retry);
+    this.consecutiveFailures++;
+    if (timedOut || this.consecutiveFailures >= 2) this.retryAfter = retry;
+  }
+  private stopWorker(message: string, timedOut = false) {
     const worker = this.worker;
-    this.worker = null;
+    this.worker = undefined;
+    const blocked = this.pending.values().next().value;
+    if (!this.disposed) this.recordFailure(blocked?.source, timedOut);
     worker?.terminate();
     for (const pending of this.pending.values()) {
       clearTimeout(pending.timer);

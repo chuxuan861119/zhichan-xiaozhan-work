@@ -46,6 +46,14 @@ export class HostFrameWorkspace {
         const clipboard=bindKlecksClipboardPort(port,{current:()=>{const identity=this.activeIdentity;return identity?{identity,revision:this.runtime.state.checkpointRevision}:null;},
             copy:(cut,merged)=>this.runtime.copyForSystem(cut,merged),paste:(image,inPlace,revision,signal,layerName)=>this.runtime.pasteForSystem(image,inPlace,revision,signal,layerName)});
         const clipboardMode=(event:MessageEvent<unknown>)=>{const data=event.data as Record<string,unknown>|null;if(!data||typeof data!=='object'||Array.isArray(data)||Object.keys(data).length!==4||data.type!=='klecks:clipboard:mode'||data.version!==1||data.sessionId!==this.sessionId||typeof data.enabled!=='boolean')return;this.runtime.setExternalClipboard(data.enabled);};
+        const availableMemory = (event: MessageEvent<unknown>) => {
+            const data = event.data as Record<string,unknown> | null;
+            if (!data || typeof data !== 'object' || data.type !== 'klecks:memory' || data.version !== 1 ||
+                data.sessionId !== this.sessionId || typeof data.availableBytes !== 'number' ||
+                !Number.isSafeInteger(data.availableBytes) || data.availableBytes < 0) return;
+            this.runtime.updateAvailableMemory(data.availableBytes);
+        };
+        port.addEventListener('message',availableMemory);
         port.addEventListener('message',clipboardMode);let clipboardSequence=0;
         const clipboardRequests=this.runtime.onClipboardRequested(action=>{const identity=this.activeIdentity;if(identity)port.postMessage({type:'klecks:clipboard-request',version:1,sequence:++clipboardSequence,identity,action});});
         const documents = bindKlecksDocumentPort(port, {
@@ -135,7 +143,7 @@ export class HostFrameWorkspace {
         this.publishers.add(publish);
         const unsubscribe = this.runtime.subscribe(publish);
         publish();
-        const release = () => { fileDrop();this.runtime.setExternalClipboard(false);port.removeEventListener('message',clipboardMode);clipboardRequests();clipboard();saves();unsubscribe(); this.publishers.delete(publish); tools(); documents(); projects(); this.releases.delete(release); };
+        const release = () => { fileDrop();this.runtime.setExternalClipboard(false);port.removeEventListener('message',clipboardMode);port.removeEventListener('message',availableMemory);clipboardRequests();clipboard();saves();unsubscribe(); this.publishers.delete(publish); tools(); documents(); projects(); this.releases.delete(release); };
         this.releases.add(release); return release;
     }
     destroy(): void {

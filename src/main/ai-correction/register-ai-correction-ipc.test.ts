@@ -8,6 +8,55 @@ import { IPC_CHANNELS } from "../../shared/ipc/contract.js";
 import { registerAiCorrectionIpc } from "./register-ai-correction-ipc.js";
 
 describe("AI correction IPC registration", () => {
+  test("keyed model save never publishes the new profile on credential failure", async () => {
+    const handlers = new Map<string, (...args: unknown[]) => unknown>();
+    const profileId = randomUUID();
+    const settings = {
+      ...DEFAULT_AI_CORRECTION_SETTINGS,
+      activeProfileId: profileId,
+      profiles: [
+        {
+          profileId,
+          providerId: "deepseek" as const,
+          displayName: "模型",
+          baseUrl: "https://api.deepseek.com",
+          model: "new-model",
+        },
+      ],
+    };
+    const updateSettings = vi.fn(async () => settings);
+    const setApiKey = vi
+      .fn(
+        async (_id: string, _value: string, options?: { commitSettings?: () => Promise<void> }) => {
+          await options?.commitSettings?.();
+        },
+      )
+      .mockRejectedValueOnce(Error("加密失败"));
+    registerAiCorrectionIpc((channel, handler) => handlers.set(channel, handler), {
+      readSettings: async () => structuredClone(DEFAULT_AI_CORRECTION_SETTINGS),
+      updateSettings,
+      vault: {
+        listProfileIds: async () => [profileId],
+        credentialRevision: 2,
+        setApiKey,
+        clearApiKey: vi.fn(),
+      },
+      correction: { start: vi.fn(), cancel: vi.fn() },
+      polish: { start: vi.fn(), cancel: vi.fn() },
+      testConnection: vi.fn(),
+      discoverModels: vi.fn(),
+      openExternal: vi.fn(),
+    });
+    const save = () =>
+      handlers.get(IPC_CHANNELS.aiCorrectionSetApiKey)?.(
+        {},
+        { profileId, apiKey: "fixture", settings },
+      );
+    expect(await save()).toMatchObject({ ok: false });
+    expect(updateSettings).not.toHaveBeenCalled();
+    expect(await save()).toMatchObject({ ok: true, value: { settings, credentialRevision: 2 } });
+    expect(updateSettings).toHaveBeenCalledWith(settings);
+  });
   test("keeps local history available offline and validates draft writes", async () => {
     const handlers = new Map<string, (...args: unknown[]) => unknown>();
     const workspace = vi.fn(async () => ({
@@ -121,11 +170,15 @@ describe("AI correction IPC registration", () => {
     const handlers = new Map<string, (...args: unknown[]) => unknown>();
     const vault = {
       listProfileIds: vi.fn(async () => [profileId]),
+      withApiKey: async <T>(id: string, use: (key: string) => Promise<T>) => {
+        expect(id).toBe(profileId);
+        return use("vault-test");
+      },
       setApiKey: vi.fn(),
       clearApiKey: vi.fn(),
     };
     const openExternal = vi.fn(async () => undefined);
-    const discoverModels = vi.fn(async () => ["remote-model", "remote-model-fast"]);
+    const discoverModels = vi.fn(async () => ({ models: ["remote-model", "remote-model-fast"] }));
     const settings = {
       ...DEFAULT_AI_CORRECTION_SETTINGS,
       activeProfileId: profileId,
@@ -193,6 +246,19 @@ describe("AI correction IPC registration", () => {
       timeoutMs: DEFAULT_AI_CORRECTION_SETTINGS.timeoutMs,
     });
 
+    const saved = await handlers.get("ai-correction:discover-models")?.(
+      {},
+      {
+        providerId: "deepseek",
+        baseUrl: AI_PROVIDER_PRESETS[0].baseUrl,
+        profileId,
+      },
+    );
+    expect(saved).toEqual(discovered);
+    expect(discoverModels).toHaveBeenLastCalledWith(
+      expect.objectContaining({ apiKey: "vault-test" }),
+    );
+    expect(JSON.stringify(saved)).not.toContain("vault-test");
     const mismatchedPreset = await handlers.get("ai-correction:discover-models")?.(
       {},
       {

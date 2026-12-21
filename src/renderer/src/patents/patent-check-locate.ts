@@ -30,12 +30,20 @@ function findNodePositionById(editor: Editor, nodeId: string): number | null {
   return position;
 }
 
+function isDeletedText(node: ProseMirrorNode): boolean {
+  return (
+    node.isText &&
+    node.marks.some((mark) => mark.type.name === "aiRevision" && mark.attrs.kind === "delete")
+  );
+}
+
 function canonicalRange(node: ProseMirrorNode, start: number, end: number) {
   if (!node.isTextblock || !Number.isInteger(start) || !Number.isInteger(end)) return null;
   let offset = 0;
   let from: number | undefined;
   let to: number | undefined;
   node.forEach((child, position) => {
+    if (isDeletedText(child)) return;
     const length = child.isText
       ? (child.text?.length ?? 0)
       : child.type.name === "hardBreak"
@@ -81,6 +89,7 @@ export function resolvePatentIssueRange(
     let text = "";
     const positions: number[] = [];
     node.descendants((child, position) => {
+      if (isDeletedText(child)) return false;
       if (!child.isText && !child.isLeaf) return true;
       const value = child.isText
         ? (child.text ?? "")

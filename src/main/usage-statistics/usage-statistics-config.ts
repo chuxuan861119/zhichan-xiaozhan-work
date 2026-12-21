@@ -5,15 +5,16 @@ import {
   DisclosureSchema,
   ReleaseChannelSchema,
   sameUsageRelease,
-  UsageReleaseSchema,
-  USAGE_RETRY_DAYS,
   USAGE_PUBLICATION_DELAY_DAYS,
+  USAGE_RETRY_DAYS,
+  UsageReleaseSchema,
   usagePlatform,
   VersionGroupSchema,
 } from "../../shared/usage-statistics/model.js";
 
 export const UsageConfigSchema = z
   .object({
+    liveReports: z.boolean().optional(),
     protocol: z.union([z.literal(5), z.literal(6)]).optional(),
     endpoint: z.string().max(2048),
     noticeVersion: z.string().trim().min(1).max(80),
@@ -75,6 +76,7 @@ export function usageStatisticsConfig(): UsageConfig {
 /** Endpoint and disclosure changes invalidate previous consent even if a version bump was missed. */
 export function usageScopeVersion(config: UsageConfig): string {
   const scope = JSON.stringify([
+    ...(config.liveReports ? ["live-v1"] : []),
     config.protocol ?? 5, // A different protocol requires a new choice.
     ...(config.protocol === 6 ? ["harmony-device-form"] : []),
     USAGE_RETRY_DAYS,

@@ -580,6 +580,37 @@ html.dual-pane-swap-motion .dual-document-pane * {
   animation: none !important;
 }
 
+.window-shell.is-design-workspace {
+  grid-template-rows: 38px calc(30px * var(--settings-ui-scale, 1)) minmax(0, 1fr) 26px;
+}
+
+.window-shell.is-design-workspace > .patent-tabs {
+  grid-area: 1 / 1;
+}
+
+.window-shell.is-design-workspace > .menu-bar {
+  grid-area: 2 / 1;
+}
+
+.window-shell.is-design-workspace
+  > .menu-bar
+  > :is(.menu-bar__book-navigation, .menu-bar__book-navigation-separator, .patent-split-controls) {
+  display: none;
+}
+
+/* Keep document sessions mounted, but do not give their stage a grid cell. */
+.window-shell.is-design-workspace > .app-view-transition-stage:not(.design-workbench-stage) {
+  display: none;
+}
+
+.window-shell.is-design-workspace > .design-workbench-stage {
+  grid-area: 3 / 1;
+}
+
+.window-shell.is-design-workspace > .status-bar {
+  grid-area: 4 / 1;
+}
+
 .app-view-transition-stage {
   position: relative;
   display: flex;
@@ -1559,36 +1590,45 @@ html[data-platform="mac"] .patent-tabs__library-tab.is-active::before {
 .patent-book-picker {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 14px;
+  gap: 0;
   width: min(620px, calc(100% - 32px));
   margin: 32px auto;
-  padding: 18px;
-  background: #fff;
-  border: 1px solid #d8dde5;
-  border-radius: 8px;
-  box-shadow: 0 8px 24px rgb(15 23 42 / 8%);
+  padding: 12px;
+  color: var(--ui-color-text);
+  background: var(--ui-color-surface);
+  border: 0;
+  border-radius: var(--ui-radius-window);
+  box-shadow: var(--ui-shadow-floating);
+  font-size: 14px;
+  line-height: 1.5;
 }
 
 .patent-book-picker__column {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  min-height: 280px;
-  padding: 12px;
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
-  border-radius: 6px;
+  min-height: 0;
+  padding: 4px 12px 4px 0;
+  background: transparent;
+  border: 0;
+}
+
+.patent-book-picker__column--books {
+  padding: 4px 0 4px 12px;
+  border-left: 1px solid #e2e8f0;
 }
 
 .patent-book-picker__column h2 {
-  margin: 0 0 10px;
-  color: #334155;
-  font-size: 14px;
+  margin: 0 0 8px;
+  padding: 0 8px;
+  color: var(--ui-color-text-muted);
+  font-size: 12px;
+  font-weight: 500;
 }
 
 .patent-book-picker__column ul {
   display: grid;
-  gap: 6px;
+  gap: 2px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -1598,13 +1638,23 @@ html[data-platform="mac"] .patent-tabs__library-tab.is-active::before {
 .patent-book-picker__reveal-existing,
 .patent-book-picker__open-other {
   width: 100%;
-  padding: 9px 10px;
-  color: #334155;
-  background: #fff;
-  border: 1px solid #d6dce5;
-  border-radius: 5px;
+  min-width: 0;
+  min-height: var(--ui-control-height);
+  padding: 7px 8px;
+  color: var(--ui-color-text);
+  background: transparent;
+  border: 0;
+  border-radius: var(--ui-radius-control);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.5;
   text-align: left;
+  white-space: normal;
   cursor: pointer;
+}
+
+.patent-book-picker__column li button {
+  overflow-wrap: anywhere;
 }
 
 .patent-book-picker__column li button:hover,
@@ -1612,26 +1662,31 @@ html[data-platform="mac"] .patent-tabs__library-tab.is-active::before {
 .patent-book-picker__reveal-existing:hover,
 .patent-book-picker__open-other:hover {
   background: #eff6ff;
-  border-color: #93c5fd;
+}
+
+.patent-book-picker button:focus-visible {
+  outline: 2px solid var(--ui-color-primary);
+  outline-offset: -2px;
 }
 
 .patent-book-picker button[aria-pressed="true"] {
   color: #1d4ed8;
-  background: #dbeafe;
-  border-color: #93c5fd;
-  font-weight: 600;
+  background: #eaf1fc;
+  font-weight: 500;
 }
 
 .patent-book-picker__open-other {
-  margin-top: auto;
-  color: #1d4ed8;
-  text-align: center;
+  margin-top: 12px;
+  color: var(--ui-color-primary);
+  text-align: left;
 }
 
 .patent-book-picker__reveal-existing {
-  margin-top: auto;
-  color: #64748b;
+  margin-top: 10px;
+  color: var(--ui-color-text-muted);
   font-size: 12px;
+  border-top: 1px solid #e2e8f0;
+  border-radius: 0;
 }
 
 .patent-book-picker__empty {
@@ -1885,19 +1940,23 @@ html[data-platform="mac"] .patent-tabs__library-tab.is-active::before {
   width: 420px;
   max-width: calc(100% - 16px);
   max-height: min(430px, calc(100vh - 170px));
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--ui-color-surface);
   border-radius: var(--ui-radius-window, 12px);
-  box-shadow: 0 14px 34px rgb(15 23 42 / 22%);
+  box-shadow: var(--ui-shadow-floating);
   transform: translateX(-50%);
 }
 
 .dual-document-pane__switcher-popover .patent-book-picker {
   width: 100%;
   margin: 0;
+  box-shadow: none;
 }
 
-.dual-document-pane__switcher-popover .patent-book-picker__column {
-  min-height: 220px;
+.dual-document-pane__header .patent-book-picker button {
+  text-align: left;
 }
 
 .dual-document-pane__body {
@@ -3696,6 +3755,12 @@ html[data-reduced-motion="true"] *::after {
   border: 1px solid #6ee7b7;
 }
 
+.patent-type-badge--design {
+  color: #623a96;
+  background: #f2eafd;
+  border: 1px solid #d8c5f1;
+}
+
 .patent-card-actions {
   max-width: none;
 }
@@ -5063,6 +5128,7 @@ html[data-reduced-motion="true"] *::after {
 }
 
 .status-bar {
+  grid-row: 5;
   display: flex;
   align-items: center;
   gap: 18px;
@@ -7114,6 +7180,21 @@ html[data-reduced-motion="true"] *::after {
 .close-dialog {
   width: min(420px, calc(100vw - 48px));
   max-height: calc(100dvh - 48px);
+  overflow: auto;
+  padding: 24px;
+  background: #fff;
+  border: 1px solid #d7dbe1;
+  border-radius: 10px;
+  box-shadow: 0 18px 50px rgb(20 25 35 / 24%);
+}
+
+.close-dialog:has(> .dialog-actions > button:nth-child(3)) {
+  width: min(520px, calc(100vw - 48px));
+}
+
+.legacy-migration-dialog {
+  width: min(680px, calc(100vw - 48px));
+  max-height: 76vh;
   overflow: auto;
   padding: 20px;
   color: #25324a;
@@ -12114,6 +12195,14 @@ button.patent-global-function-rail__header-action.dialog-close-control[aria-pres
     flex-direction: column;
   }
 }
+.window-shell:has(.text-polish-panel) .data-safety-guide {
+  z-index: calc(var(--ui-layer-panel) + 1);
+}
+@media (min-width: 850px) {
+  .window-shell:has(.text-polish-panel) .data-safety-guide {
+    right: 440px;
+  }
+}
 .data-safety-guide {
   position: fixed;
   right: 20px;
@@ -16124,8 +16213,6 @@ button.patent-global-function-rail__header-action.dialog-close-control[aria-pres
     grid-template-columns: minmax(0, 1fr);
   }
 }
-/* Exterior-design workbench */
-/* Exterior-design workbench */
 /* Exterior-design workbench */
 .design-patent-workbench {
   --design-accent: #1d6673;

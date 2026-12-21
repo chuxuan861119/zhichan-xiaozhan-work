@@ -48,13 +48,17 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { flushSync } from "react-dom";
+import { defaultChatModel, resolveChatModel } from "../../../shared/ai-correction/assistant-model";
 import type {
   AiCorrectionBookKind,
   AiCorrectionIssue,
 } from "../../../shared/ai-correction/contract";
 import { activeAiModel } from "../../../shared/ai-correction/model";
+import type { TextPolishConversationModel } from "../../../shared/ai-correction/text-polish-contract";
+import { projectAiRevisionBlocks } from "../../../shared/document/ai-revisions";
 import { createDocxSuggestedName } from "../../../shared/exports/docx-filename";
 import type { ExportReport } from "../../../shared/exports/report";
 import type { FlowchartEditorMode } from "../../../shared/flowcharts/bridge";
@@ -81,6 +85,7 @@ import {
 import type { FolderFormat, PatentFolderEntry } from "../../../shared/patent/folder";
 import {
   availablePatentBookKinds,
+  type CanonicalPatent,
   MAX_PATENT_FIGURE_WIDTH_MM,
   MIN_PATENT_FIGURE_WIDTH_MM,
   PATENT_BOOK_LABELS,
@@ -111,6 +116,8 @@ import {
   type ChemicalStructureDraft,
   ChemistryDialog,
   type ChemistryDialogRequest,
+  STRUCTURE_DRAFT_SWITCH_LABELS,
+  STRUCTURE_DRAFT_SWITCH_PROMPT,
 } from "../editor/chemistry-dialog";
 import {
   type FormulaDrawingReplacement,
@@ -152,11 +159,12 @@ import { LibraryProvider, useLibrary } from "../library/library-context";
 import { PatentFolderDialog } from "../library/patent-folder-dialog";
 import { TrashDialog } from "../library/trash-dialog";
 import { AiCorrectionPanel } from "../patents/ai-correction/ai-correction-panel";
+import { AssistantReviewBar } from "../patents/ai-correction/assistant-review-bar";
 import {
   applyCorrectionIssues,
   selectCorrectionAnchor,
 } from "../patents/ai-correction/correction-anchor";
-import { applyTextPolish } from "../patents/ai-correction/text-polish-anchor";
+import { stageTextPolish } from "../patents/ai-correction/text-polish-anchor";
 import { TextPolishPanel } from "../patents/ai-correction/text-polish-panel";
 import { useAiCorrection } from "../patents/ai-correction/use-ai-correction";
 import { useModelReadiness } from "../patents/ai-correction/use-model-readiness";
@@ -1184,13 +1192,25 @@ function WorkbenchWindow() {
   const retainedEditorIds = useMemo(() => {
     const ids = new Set(documents.state.sessions.map((session) => session.sessionId));
     for (const session of patents.state.sessions) {
+      if (session.activeAuxiliaryDocumentId)
+        ids.add(auxiliaryDocumentEditorId(session.sessionId, session.activeAuxiliaryDocumentId));
+      if (workspaceLayout.mode === "dual") {
+        for (const pane of [workspaceLayout.left, workspaceLayout.right]) {
+          if (
+            pane.kind === "document" &&
+            pane.target.kind === "auxiliary" &&
+            pane.target.patentId === session.patentId
+          )
+            ids.add(auxiliaryDocumentEditorId(session.sessionId, pane.target.auxiliaryDocumentId));
+        }
+      }
       for (const bookKind of ["claims", "description", "abstract"] as const) {
         if (!session.patent.books.some((book) => book.kind === bookKind)) continue;
         ids.add(patentBookEditorId(session.sessionId, bookKind));
       }
     }
     return ids;
-  }, [documents.state.sessions, patents.state.sessions]);
+  }, [documents.state.sessions, patents.state.sessions, workspaceLayout]);
   useEffect(() => {
     commandBus.disposeRetainedEditorsExcept(retainedEditorIds);
   }, [commandBus, retainedEditorIds]);
@@ -1225,21 +1245,142 @@ function WorkbenchWindow() {
     modelName: activeAiCorrectionProfile?.displayName,
     prepare: patents.prepareActiveAiCorrection,
   });
+  // A retained formal book can still be mounted behind a single-pane auxiliary editor.
+  const singleAux =
+    workspaceLayout.mode === "single" ? patents.activeSession?.activeAuxiliaryDocumentId : null;
+  const polishTarget = useMemo(
+    () =>
+      singleAux && activePatentSession
+        ? {
+            kind: "auxiliary" as const,
+            patentId: activePatentSession.patentId,
+            auxiliaryDocumentId: singleAux,
+          }
+        : activeWorkspaceTarget,
+    [singleAux, activePatentSession, activeWorkspaceTarget],
+  );
+  const assistantAvailable = Boolean(
+    library.view === "editor" &&
+      activePatentSession &&
+      !embeddedEditorActive &&
+      (polishTarget || activePatentSession.patent.patentType === "design"),
+  );
+  const polishBookKind =
+    polishTarget?.kind === "book" &&
+    (polishTarget.bookKind === "claims" ||
+      polishTarget.bookKind === "description" ||
+      polishTarget.bookKind === "abstract")
+      ? polishTarget.bookKind
+      : null;
+  const polishEditorId =
+    activePatentSession && library.view === "editor"
+      ? polishTarget?.kind === "auxiliary"
+        ? auxiliaryDocumentEditorId(activePatentSession.sessionId, polishTarget.auxiliaryDocumentId)
+        : polishBookKind
+          ? patentBookEditorId(activePatentSession.sessionId, polishBookKind)
+          : null
+      : null;
+  const polishSurface = useMemo(() => {
+    if (polishTarget?.kind === "auxiliary")
+      return { kind: "auxiliary" as const, id: polishTarget.auxiliaryDocumentId };
+    if (polishBookKind) return undefined;
+    const k = polishTarget?.kind === "book" ? polishTarget.bookKind : null;
+    return {
+      kind: "read-only" as const,
+      view: k === "description-drawings" || k === "abstract-drawing" ? k : ("overview" as const),
+    };
+  }, [polishTarget, polishBookKind]);
+  const polishLabel = polishBookKind
+    ? PATENT_BOOK_LABELS[polishBookKind]
+    : polishSurface?.kind === "auxiliary"
+      ? activePatentSession?.patent.auxiliaryDocuments.find(
+          (d) => d.auxiliaryDocumentId === polishSurface.id,
+        )?.title
+      : undefined;
+  const polishEditor = useSyncExternalStore(
+    useCallback(
+      (changed: () => void) =>
+        commandBus.subscribeEditors((id) => {
+          if (id === polishEditorId) changed();
+        }),
+      [commandBus, polishEditorId],
+    ),
+    () => commandBus.getEditor(polishEditorId),
+  );
+  const authorizedAssistantSessions = useRef(new Set<string>());
+  const assistantSession = useRef(activePatentSession);
+  assistantSession.current = activePatentSession;
+  const accessKey =
+    activePatentSession && activeAiCorrectionProfile
+      ? JSON.stringify([
+          activePatentSession.sessionId,
+          activeAiCorrectionProfile.profileId,
+          activeAiCorrectionProfile.baseUrl,
+          activeAiCorrectionProfile.model,
+        ])
+      : null;
+  const currentAccessKey = useRef(accessKey);
+  currentAccessKey.current = accessKey;
+  const authorizeAssistantRead = useCallback(
+    async (choice?: TextPolishConversationModel | null) => {
+      if (!activeAiCorrectionProfile || !accessKey || currentAccessKey.current !== accessKey)
+        return false as const;
+      const recipient = choice?.pinned
+        ? resolveChatModel(documents.settings.aiCorrection.profiles, choice)
+        : defaultChatModel(activeAiCorrectionProfile);
+      if (!recipient) throw new Error("模型配置已变化，请重新选择模型。");
+      const settings = await window.patentApi.aiCorrection.getSettings();
+      if (!settings.ok || currentAccessKey.current !== accessKey)
+        throw new Error("无法确认当前模型配置，请检查设置后重试。");
+      const credentialRevision = settings.value.credentialRevision ?? 0;
+      const grant = JSON.stringify([
+        accessKey,
+        recipient.profileId,
+        recipient.baseUrl,
+        recipient.model,
+        credentialRevision,
+      ]);
+      if (authorizedAssistantSessions.current.has(grant))
+        return { ...recipient, credentialRevision };
+      const ok = await confirmAppAction(
+        `助手可将这件专利的文档文字（含旧版保留的其他文档）、图号和附图标记发送至 ${recipient.displayName}（${recipient.model}）。其他专利和图片文件不会发送。只有您要求修改时，才会在当前编辑文档生成待审修订。`,
+        { title: "允许助手查阅整件专利？", confirmLabel: "允许并发送", cancelLabel: "取消" },
+      );
+      if (!ok || currentAccessKey.current !== accessKey) return false as const;
+      authorizedAssistantSessions.current.add(grant);
+      return { ...recipient, credentialRevision };
+    },
+    [accessKey, activeAiCorrectionProfile, documents.settings.aiCorrection.profiles],
+  );
   const textPolish = useTextPolish({
     patentId: activePatentSession?.patentId ?? null,
     sessionId: activePatentSession?.sessionId ?? null,
     openSessionIds: openAiCorrectionSessionIds,
-    bookKind: activeAiBookKind,
-    editor:
-      activeEditorId &&
-      activeWorkspaceTarget?.kind === "book" &&
-      isTextPatentBook(activeWorkspaceTarget.bookKind)
-        ? commandBus.getEditor(activeEditorId)
-        : null,
+    bookKind: polishBookKind ?? activeAiBookKind,
+    editor: polishEditor,
+    surface: polishSurface,
+    authorizePatentRead: authorizeAssistantRead,
     keepSelectionHighlight: textPolishOpen,
-    prepare: patents.prepareActiveAiCorrection,
+    prepare: () => patents.prepareActiveAiCorrection(activePatentSession?.sessionId),
   });
   const textPolishActionKey = `${activePatentSession?.sessionId ?? "draft"}:${textPolish.conversationId ?? "new"}`;
+  const confirmUnwrittenAssistantRevisions = useCallback(
+    (targetSessionId?: string) =>
+      !textPolish.hasUnwrittenRevisions(targetSessionId) ||
+      confirmAppAction(
+        "有小栈AI助手的修改尚未写入正文，或仍在生成。继续关闭会放弃这些修订，历史不会重新写入。",
+        { title: "尚有 AI 修订未写入", confirmLabel: "仍然关闭", cancelLabel: "返回文档" },
+      ),
+    [textPolish.hasUnwrittenRevisions],
+  );
+  useEffect(
+    () =>
+      applicationPersistence.registerCloseGuard(
+        "text-polish-unwritten-revisions",
+        async () => await confirmUnwrittenAssistantRevisions(),
+      ),
+    [applicationPersistence, confirmUnwrittenAssistantRevisions],
+  );
   useEffect(
     () =>
       applicationPersistence.register(
@@ -1349,7 +1490,7 @@ function WorkbenchWindow() {
   ] = useSessionState(activePatentSession?.sessionId, false, openAiCorrectionSessionIds);
   const [
     drawingChemistryEditor,
-    setDrawingChemistryEditor,
+    ,
     drawingChemistryEditorSessions,
     setDrawingChemistryEditorForSession,
   ] = useSessionState<{
@@ -1359,12 +1500,20 @@ function WorkbenchWindow() {
     request?: ChemistryDialogRequest;
     editTarget?: { figureId: string; assetId: string };
   } | null>(activePatentSession?.sessionId, null, openAiCorrectionSessionIds);
-  const [
-    ,
-    setDrawingChemistryEditorOpen,
-    drawingChemistryEditorOpenSessions,
-    setDrawingChemistryEditorOpenForSession,
-  ] = useSessionState(activePatentSession?.sessionId, false, openAiCorrectionSessionIds);
+  const drawingChemistryEditorsRef = useRef(drawingChemistryEditorSessions);
+  drawingChemistryEditorsRef.current = drawingChemistryEditorSessions;
+  const dirtyDrawingChemicalDrafts = useRef(new Set<string>());
+  const drawingChemicalIntents = useRef(new Map<string, object>());
+  useEffect(() => {
+    for (const id of dirtyDrawingChemicalDrafts.current) {
+      if (!openAiCorrectionSessionIds.includes(id)) dirtyDrawingChemicalDrafts.current.delete(id);
+    }
+    for (const id of drawingChemicalIntents.current.keys()) {
+      if (!openAiCorrectionSessionIds.includes(id)) drawingChemicalIntents.current.delete(id);
+    }
+  }, [openAiCorrectionSessionIds]);
+  const [, , drawingChemistryEditorOpenSessions, setDrawingChemistryEditorOpenForSession] =
+    useSessionState(activePatentSession?.sessionId, false, openAiCorrectionSessionIds);
   const formulaDrawingGeneration = useRef(new Map<string, number>());
   const [formulaDrawing, , formulaDrawingSessions, setFormulaDrawingForSession] = useSessionState<{
     patentId: string;
@@ -2866,14 +3015,17 @@ function WorkbenchWindow() {
     }
   };
 
-  const activeExportRequest = (): ExportRequest | null => {
+  const outputAuxiliaryId =
+    polishTarget?.kind === "auxiliary" ? polishTarget.auxiliaryDocumentId : null;
+  const activeExportRequest = (snapshot?: CanonicalPatent | null): ExportRequest | null => {
     if (patentsAvailable && activePatentSession) {
       const session = activePatentSession;
-      if (session.patent.patentType === "design") return null;
-      const patentName = session.patent.name ?? "未命名专利";
-      if (activeWorkspaceTarget?.kind === "auxiliary") {
-        const auxiliary = session.patent.auxiliaryDocuments.find(
-          (document) => document.auxiliaryDocumentId === activeWorkspaceTarget.auxiliaryDocumentId,
+      const patent = snapshot ?? session.patent;
+      if (patent.patentType === "design") return null;
+      const patentName = patent.name ?? "未命名专利";
+      if (outputAuxiliaryId) {
+        const auxiliary = patent.auxiliaryDocuments.find(
+          (document) => document.auxiliaryDocumentId === outputAuxiliaryId,
         );
         if (!auxiliary) return null;
         return {
@@ -2881,20 +3033,20 @@ function WorkbenchWindow() {
           document: {
             ...auxiliary.document,
             title: auxiliary.title,
-            patentType: session.patent.patentType,
-            assets: session.patent.assets,
+            patentType: patent.patentType,
+            assets: patent.assets,
           },
           suggestedName: createDocxSuggestedName(`${patentName}-${auxiliary.title}`),
         };
       }
-      const activeBook = session.patent.books.find((book) => book.kind === session.activeBookKind);
+      const activeBook = patent.books.find((book) => book.kind === session.activeBookKind);
       if (!activeBook) return null;
       return {
         sessionId: session.sessionId,
         document: {
           ...activeBook.document,
-          patentType: session.patent.patentType,
-          assets: session.patent.assets,
+          patentType: patent.patentType,
+          assets: patent.assets,
         },
         suggestedName: createDocxSuggestedName(`${patentName}-${activeBook.document.title}`),
       };
@@ -2908,6 +3060,52 @@ function WorkbenchWindow() {
     };
   };
 
+  const confirmProposedOutput = async (
+    documents: readonly Pick<CanonicalPatent["books"][number]["document"], "title" | "content">[],
+  ) => {
+    const affected = documents.filter(
+      (document) => projectAiRevisionBlocks(document.content) !== document.content,
+    );
+    return (
+      !affected.length ||
+      confirmAppAction(
+        `${affected.map((document) => document.title).join("、")}有待审 AI 修订。按拟稿输出将包含新增文字、排除拟删文字，原文档中的标记会保留。`,
+        {
+          title: "此文档含待审 AI 修订",
+          confirmLabel: "保留AI编辑的文字并继续",
+          cancelLabel: "返回审阅",
+        },
+      )
+    );
+  };
+  const confirmPreparedOutput = async (
+    prepared: { patentId: string; expectedRevision: number },
+    target?: PatentBookKind | { auxiliaryDocumentId: string },
+  ) => {
+    const snapshot = patents.getReferenceMarkPatentSnapshot(prepared.patentId);
+    if (!snapshot || snapshot.revision !== prepared.expectedRevision) {
+      showAppAlert("导出准备期间正文有变化，请重新发起导出。");
+      return false;
+    }
+    // Verify pending AI marks on the exact saved revision, not on the older render
+    // that opened the export dialog. The IPC request is pinned to the same revision.
+    if (typeof target === "object") {
+      const auxiliary = snapshot.auxiliaryDocuments.find(
+        (document) => document.auxiliaryDocumentId === target.auxiliaryDocumentId,
+      );
+      if (!auxiliary) {
+        showAppAlert("其他文档已不可用，请重新发起导出。");
+        return false;
+      }
+      return confirmProposedOutput([{ ...auxiliary.document, title: auxiliary.title }]);
+    }
+    const available = availablePatentBookKinds(snapshot);
+    return confirmProposedOutput(
+      snapshot.books
+        .filter((book) => (!target || book.kind === target) && available.includes(book.kind))
+        .map((book) => ({ ...book.document, title: PATENT_BOOK_LABELS[book.kind] })),
+    );
+  };
   const exportPatentDocx = async (
     mode: PatentExportMode,
     bookKind: PatentBookKind,
@@ -2915,7 +3113,11 @@ function WorkbenchWindow() {
   ) => {
     await runFileOperation("正在生成并保存 DOCX…", async () => {
       const prepared = await patents.prepareActivePatentExport();
-      if (!prepared) return;
+      if (
+        !prepared ||
+        !(await confirmPreparedOutput(prepared, mode === "single" ? bookKind : undefined))
+      )
+        return;
       const request = { ...prepared, suggestedName: suggestedName ?? prepared.suggestedName };
       try {
         const result = await window.patentApi.exports.patentDocx(
@@ -2977,7 +3179,11 @@ function WorkbenchWindow() {
   ) => {
     await runFileOperation("正在生成并保存 PDF…", async () => {
       const prepared = await patents.prepareActivePatentExport();
-      if (!prepared) return;
+      if (
+        !prepared ||
+        !(await confirmPreparedOutput(prepared, mode === "single" ? bookKind : undefined))
+      )
+        return;
       const request = { ...prepared, suggestedName: suggestedName ?? prepared.suggestedName };
       try {
         const result = await window.patentApi.exports.patentPdf(
@@ -3017,23 +3223,32 @@ function WorkbenchWindow() {
   };
 
   const openPrintCenter = async () => {
-    const request = activeExportRequest();
+    const printPatent =
+      activePatentSession &&
+      (patents.getReferenceMarkPatentSnapshot(activePatentSession.patentId) ??
+        activePatentSession.patent);
+    const request = activeExportRequest(printPatent);
     const sessionTargetId =
       patentsAvailable && activePatentSession
         ? activePatentSession.patentId
         : documents.activeSession?.model.documentId;
     if (!request || !sessionTargetId) return;
     const snapshot =
-      patentsAvailable && activePatentSession
-        ? createPatentPrintSnapshot(activePatentSession.patent, activePatentSession.activeBookKind)
+      patentsAvailable && activePatentSession && printPatent
+        ? createPatentPrintSnapshot(printPatent, activePatentSession.activeBookKind)
         : null;
+    const current = outputAuxiliaryId ? request.document : (snapshot?.current ?? request.document);
+    const candidates =
+      snapshot && !outputAuxiliaryId
+        ? snapshot.documents
+        : [current, ...(snapshot?.documents ?? [])];
+    if (!(await confirmProposedOutput(candidates))) return;
     setPrintCenterRequest({
       ...request,
       sessionTargetId,
+      document: current,
       ...(snapshot
         ? {
-            document:
-              activeWorkspaceTarget?.kind === "auxiliary" ? request.document : snapshot.current,
             documents: snapshot.documents,
             figureLabels: snapshot.figureLabels,
             combinedSuggestedName: createDocxSuggestedName(
@@ -3051,15 +3266,19 @@ function WorkbenchWindow() {
       else runSafely(format === "docx" ? exportDocx() : exportPdf());
       return;
     }
-    if (activeWorkspaceTarget?.kind === "auxiliary") {
+    if (format !== "patdoc" && outputAuxiliaryId) {
       const auxiliary = session.patent.auxiliaryDocuments.find(
-        (document) => document.auxiliaryDocumentId === activeWorkspaceTarget.auxiliaryDocumentId,
+        (document) => document.auxiliaryDocumentId === outputAuxiliaryId,
       );
       if (!auxiliary) return;
       runSafely(
         runFileOperation(`正在生成并保存 ${format === "docx" ? "DOCX" : "PDF"}…`, async () => {
-          const prepared = await patents.prepareActivePatentExport();
-          if (!prepared) return;
+          const prepared = await patents.preparePatentExport(session.patentId);
+          if (
+            !prepared ||
+            !(await confirmPreparedOutput(prepared, { auxiliaryDocumentId: outputAuxiliaryId }))
+          )
+            return;
           const request = {
             ...prepared,
             auxiliaryDocumentId: auxiliary.auxiliaryDocumentId,
@@ -3426,24 +3645,75 @@ function WorkbenchWindow() {
     else setDrawingChemistryEditorOpenForSession(owner, true);
   };
 
-  const openChemicalFigureEditor = async (
+  const resetDrawingChemicalEditor = (sessionId: string) => {
+    dirtyDrawingChemicalDrafts.current.delete(sessionId);
+    drawingChemicalIntents.current.delete(sessionId);
+    setDrawingChemistryEditorOpenForSession(sessionId, false);
+    setDrawingChemistryEditorForSession(sessionId, null);
+  };
+
+  const runDrawingChemistryIntent = async (
+    sessionId: string,
+    run: (intentIsCurrent: () => boolean) => Promise<void>,
+  ) => {
+    const intent = {};
+    drawingChemicalIntents.current.set(sessionId, intent);
+    const isCurrent = () =>
+      drawingChemicalIntents.current.get(sessionId) === intent &&
+      chemicalSessionsRef.current.some((session) => session.sessionId === sessionId);
+    try {
+      if (isCurrent()) await run(isCurrent);
+    } catch (error) {
+      if (isCurrent())
+        showAppAlert(error instanceof Error ? error.message : "未能打开结构源数据，请重试。");
+    } finally {
+      if (drawingChemicalIntents.current.get(sessionId) === intent)
+        drawingChemicalIntents.current.delete(sessionId);
+    }
+  };
+
+  const allowDrawingChemistrySwitch = async (sessionId: string, isCurrent: () => boolean) =>
+    isCurrent() &&
+    (!dirtyDrawingChemicalDrafts.current.has(sessionId) ||
+      (await confirmAppAction(STRUCTURE_DRAFT_SWITCH_PROMPT, STRUCTURE_DRAFT_SWITCH_LABELS))) &&
+    isCurrent();
+
+  const openNewDrawingChemistry = (
+    { patentId, sessionId }: { patentId: string; sessionId: string },
+    kind: "equation" | "structure",
+    resumeMatchingKind = false,
+  ) =>
+    runDrawingChemistryIntent(sessionId, async (isCurrent) => {
+      const current = drawingChemistryEditorsRef.current[sessionId];
+      if (current?.kind === kind && (resumeMatchingKind || !current.editTarget)) {
+        setDrawingChemistryEditorOpenForSession(sessionId, true);
+        return;
+      }
+      // The two modes of a new editor share one request and one retained canvas.
+      if (current?.editTarget) {
+        if (!(await allowDrawingChemistrySwitch(sessionId, isCurrent)) || !isCurrent()) return;
+        dirtyDrawingChemicalDrafts.current.delete(sessionId);
+      }
+      setDrawingChemistryEditorForSession(sessionId, { patentId, sessionId, kind });
+      setDrawingChemistryEditorOpenForSession(sessionId, true);
+    });
+
+  const openChemicalFigureEditor = (
     owner: { patentId: string; sessionId: string },
     figureId: string,
     assetId: string,
-  ) => {
-    if (
-      drawingChemistryEditor?.sessionId === owner.sessionId &&
-      drawingChemistryEditor.editTarget?.figureId === figureId &&
-      drawingChemistryEditor.editTarget.assetId === assetId
-    ) {
-      setDrawingChemistryEditorOpenForSession(owner.sessionId, true);
-      return;
-    }
-    try {
+  ) =>
+    runDrawingChemistryIntent(owner.sessionId, async (isCurrent) => {
+      const current = drawingChemistryEditorsRef.current[owner.sessionId];
+      if (current?.editTarget?.figureId === figureId && current.editTarget.assetId === assetId) {
+        setDrawingChemistryEditorOpenForSession(owner.sessionId, true);
+        return;
+      }
       const result = await window.patentApi.chemistry.readStructureSource({
         sessionId: owner.sessionId,
         assetId,
       });
+      if (!isCurrent()) return;
       if (!result.ok) throw new Error(result.error.message);
       const session = chemicalSessionsRef.current.find(
         (item) => item.sessionId === owner.sessionId && item.patentId === owner.patentId,
@@ -3458,6 +3728,16 @@ function WorkbenchWindow() {
         throw new Error(
           "这张旧附图未保存结构源数据，仍可调整尺寸或导出图片；如需修改化学结构，请重新绘制。",
         );
+      if (!(await allowDrawingChemistrySwitch(owner.sessionId, isCurrent)) || !isCurrent()) return;
+      if (
+        !chemicalSessionsRef.current
+          .find((session) => session.sessionId === owner.sessionId)
+          ?.patent.figures.some(
+            (figure) => figure.figureId === figureId && figure.assetId === assetId,
+          )
+      )
+        return;
+      dirtyDrawingChemicalDrafts.current.delete(owner.sessionId);
       setDrawingChemistryEditorForSession(owner.sessionId, {
         ...owner,
         kind: "structure",
@@ -3471,10 +3751,7 @@ function WorkbenchWindow() {
         },
       });
       setDrawingChemistryEditorOpenForSession(owner.sessionId, true);
-    } catch (error) {
-      showAppAlert(error instanceof Error ? error.message : "未能打开结构源数据，请重试。");
-    }
-  };
+    });
 
   const saveChemicalFigure = (draft: ChemicalStructureDraft, owner = drawingChemistryEditor) => {
     if (!owner?.editTarget) return;
@@ -3497,8 +3774,7 @@ function WorkbenchWindow() {
       [...session.patent.assets, draft.previewDescriptor],
       { ownerBookKind: "description-drawings", label: "编辑化学结构式" },
     );
-    setDrawingChemistryEditorOpenForSession(owner.sessionId, false);
-    setDrawingChemistryEditorForSession(owner.sessionId, null);
+    resetDrawingChemicalEditor(owner.sessionId);
   };
 
   const insertFormulaDrawing = async (
@@ -3601,8 +3877,7 @@ function WorkbenchWindow() {
         setDrawingFormulaEditorForSession(formulaDrawing.sessionId, null);
         setDrawingFormulaEditorOpenForSession(formulaDrawing.sessionId, false);
       } else if (formulaDrawing.sourceEditor === "drawing-chemistry") {
-        setDrawingChemistryEditorForSession(formulaDrawing.sessionId, null);
-        setDrawingChemistryEditorOpenForSession(formulaDrawing.sessionId, false);
+        resetDrawingChemicalEditor(formulaDrawing.sessionId);
       }
       closeFormulaDrawingInsert(false, formulaDrawing);
     } catch (error) {
@@ -4343,6 +4618,9 @@ function WorkbenchWindow() {
   };
 
   const closePatentWithEmbeddedEditors = async (patentId: string): Promise<boolean> => {
+    const closingSession = patents.state.sessions.find((session) => session.patentId === patentId);
+    if (closingSession && !(await confirmUnwrittenAssistantRevisions(closingSession.sessionId)))
+      return false;
     if (!(await textPolish.flushPatentDrafts(patentId))) {
       showAppAlert("输入草稿保存失败，请重试或先复制保留后再关闭专利。");
       return false;
@@ -4570,21 +4848,7 @@ function WorkbenchWindow() {
                   setDrawingFormulaEditorOpenForSession(bookSession.sessionId, true);
                 }
               }}
-              onOpenDrawingChemistry={(kind) => {
-                setDrawingChemistryEditorForSession(bookSession.sessionId, (current) =>
-                  current?.patentId === bookSession.patentId &&
-                  current.sessionId === bookSession.sessionId &&
-                  current.kind === kind &&
-                  !current.editTarget
-                    ? current
-                    : {
-                        patentId: bookSession.patentId,
-                        sessionId: bookSession.sessionId,
-                        kind,
-                      },
-                );
-                setDrawingChemistryEditorOpenForSession(bookSession.sessionId, true);
-              }}
+              onOpenDrawingChemistry={(kind) => void openNewDrawingChemistry(bookSession, kind)}
               onEditChemicalFigure={(figureId, assetId) =>
                 void openChemicalFigureEditor(bookSession, figureId, assetId)
               }
@@ -4986,18 +5250,7 @@ function WorkbenchWindow() {
 
   const handleWorkspaceInsertChemistry = () => {
     if (activePatentSession?.activeBookKind === "description-drawings") {
-      setDrawingChemistryEditor((current) =>
-        current?.patentId === activePatentSession.patentId &&
-        current.sessionId === activePatentSession.sessionId &&
-        current.kind === "equation"
-          ? current
-          : {
-              patentId: activePatentSession.patentId,
-              sessionId: activePatentSession.sessionId,
-              kind: "equation",
-            },
-      );
-      setDrawingChemistryEditorOpen(true);
+      void openNewDrawingChemistry(activePatentSession, "equation", true);
       return;
     }
     commandBus.openChemistryEditor(activeEditorId, "equation");
@@ -5005,18 +5258,7 @@ function WorkbenchWindow() {
 
   const handleWorkspaceInsertChemicalStructure = () => {
     if (activePatentSession?.activeBookKind === "description-drawings") {
-      setDrawingChemistryEditor((current) =>
-        current?.patentId === activePatentSession.patentId &&
-        current.sessionId === activePatentSession.sessionId &&
-        current.kind === "structure"
-          ? current
-          : {
-              patentId: activePatentSession.patentId,
-              sessionId: activePatentSession.sessionId,
-              kind: "structure",
-            },
-      );
-      setDrawingChemistryEditorOpen(true);
+      void openNewDrawingChemistry(activePatentSession, "structure", true);
       return;
     }
     commandBus.openChemistryEditor(activeEditorId, "structure");
@@ -5178,7 +5420,7 @@ function WorkbenchWindow() {
       libraryMode={patentsAvailable && library.view === "library"}
       onOpenDrawingMarkup={() => launchDrawing()}
       workspaceTabDrag={workspaceTabDrag.bindings}
-      auxiliaryDocumentActive={activeWorkspaceTarget?.kind === "auxiliary"}
+      auxiliaryDocumentActive={Boolean(outputAuxiliaryId)}
       editorAvailable={
         !embeddedEditorActive && Boolean(activeEditorId) && !activeAutomationReadOnly
       }
@@ -5347,10 +5589,11 @@ function WorkbenchWindow() {
         setTextPolishOpen(false);
         setAiCorrectionOpen(true);
       }}
+      textPolishAvailable={assistantAvailable}
       onTextPolish={() => {
         if (!isNetworkAiAvailable()) return;
-        if (!activePatentSession || !isTextPatentBook(activePatentSession.activeBookKind)) {
-          showAppAlert("请先打开权利要求书、说明书或说明书摘要。");
+        if (!assistantAvailable) {
+          showAppAlert("请先打开一件专利的文档。");
           return;
         }
         setPatentCheckRequest(null);
@@ -5684,7 +5927,7 @@ function WorkbenchWindow() {
                   : undefined
               }
               onOpenDrawingMarkup={() => launchDrawing()}
-              auxiliaryDocumentActive={activeWorkspaceTarget?.kind === "auxiliary"}
+              auxiliaryDocumentActive={Boolean(outputAuxiliaryId)}
               editorAvailable={Boolean(activeEditorId) && !activeAutomationReadOnly}
               historyAvailable={historyAvailable && !activeAutomationReadOnly}
               canUndo={canUndo}
@@ -5756,8 +5999,9 @@ function WorkbenchWindow() {
                 setTextPolishOpen(false);
                 setAiCorrectionOpen((open) => !open);
               }}
+              textPolishAvailable={assistantAvailable}
               onTextPolish={() => {
-                if (!isNetworkAiAvailable()) return;
+                if (!isNetworkAiAvailable() || !assistantAvailable) return;
                 setPatentCheckRequest(null);
                 setAiCorrectionOpen(false);
                 setTextPolishActionError(null);
@@ -6493,8 +6737,84 @@ function WorkbenchWindow() {
             }}
           />
           <TextPolishPanel
+            tools={
+              activePatentSession
+                ? {
+                    patentId: activePatentSession.patentId,
+                    sessionId: activePatentSession.sessionId,
+                    editor: polishEditor,
+                    reviewByTurn: textPolish.reviewByTurn,
+                    snapshot: () =>
+                      patents.getReferenceMarkPatentSnapshot(activePatentSession.patentId) ??
+                      activePatentSession.patent,
+                    apply: (plan) => {
+                      if (
+                        !polishBookKind ||
+                        !polishEditor?.isEditable ||
+                        polishEditor.isDestroyed ||
+                        assistantSession.current?.sessionId !== activePatentSession.sessionId ||
+                        assistantSession.current.activeBookKind !== polishBookKind
+                      )
+                        return false;
+                      return patents.applyReferenceMarkPlan(
+                        activePatentSession.patentId,
+                        polishBookKind,
+                        plan,
+                      );
+                    },
+                    locate: async (source) => {
+                      const { patentId, sessionId } = activePatentSession;
+                      const editor = await resolvePatentCheckEditor({
+                        commandBus,
+                        sessionId,
+                        targetBookKind: source.kind,
+                        switchToBook: () => patents.activateBook(patentId, source.kind),
+                      });
+                      if (assistantSession.current?.sessionId !== sessionId) return;
+                      const matches: { from: number; to: number }[] = [];
+                      editor?.state.doc.forEach((node, pos) => {
+                        if (node.attrs.nodeId !== source.blockId || !node.isTextblock) return;
+                        const text = node.textBetween(0, node.content.size, "", "\uFFFC");
+                        const index = text.indexOf(source.text);
+                        if (
+                          index < 0 ||
+                          text.indexOf(source.text, index + 1) >= 0 ||
+                          text.length !== node.content.size
+                        )
+                          return;
+                        matches.push({
+                          from: pos + 1 + index,
+                          to: pos + 1 + index + source.text.length,
+                        });
+                      });
+                      const range = matches[0];
+                      if (
+                        !editor ||
+                        !range ||
+                        matches.length !== 1 ||
+                        assistantSession.current.activeBookKind !== source.kind
+                      ) {
+                        setTextPolishActionError("引文已变化或无法唯一定位，请重新查引文。");
+                        return;
+                      }
+                      setTextPolishActionError(null);
+                      editor.chain().setTextSelection(range).scrollIntoView().run();
+                      editor.view.focus();
+                      centerPatentIssue(editor, range.from, range.to, "smooth");
+                    },
+                  }
+                : undefined
+            }
+            canEditDocument={Boolean(
+              polishEditor && !polishEditor.isDestroyed && polishEditor.isEditable,
+            )}
+            {...(polishLabel ? { editBookLabel: polishLabel } : {})}
+            editNotice={textPolish.editNotice}
+            reviewBar={
+              polishLabel && <AssistantReviewBar editor={polishEditor} label={polishLabel} />
+            }
             onApplyResult={(result) => {
-              const editor = activeEditorId ? commandBus.getEditor(activeEditorId) : null;
+              const editor = polishEditor;
               if (
                 !editor ||
                 activeWorkspaceTarget?.kind !== "book" ||
@@ -6503,17 +6823,12 @@ function WorkbenchWindow() {
                 setTextPolishActionError("请切回原文档后采纳修改。");
                 return;
               }
-              const applied = applyTextPolish(editor, result);
+              const applied = stageTextPolish(editor, result);
               setTextPolishActionError(applied.ok ? null : applied.message);
             }}
             documentKey={activePatentSession?.patentId ?? "draft"}
             open={textPolishOpen}
-            hidden={
-              library.view !== "editor" ||
-              embeddedEditorActive ||
-              !activeWorkspaceTarget ||
-              !activePatentSession
-            }
+            hidden={!assistantAvailable}
             inputDraft={textPolish.inputDraft}
             onInputDraftChange={textPolish.saveInputDraft}
             history={textPolish.history}
@@ -6531,36 +6846,29 @@ function WorkbenchWindow() {
             error={textPolish.error ?? textPolishActionError}
             modelConfigured={activeAiCorrectionProfile !== null}
             phase={textPolish.phase}
+            harnessActivity={textPolish.harnessActivity}
             summaryBatch={textPolish.summaryBatch}
-            reasoning={textPolish.reasoning}
-            reasoningByTurn={textPolish.reasoningByTurn}
-            reasoningTruncated={textPolish.reasoningTruncated}
             conversationId={textPolish.conversationId}
             messages={textPolish.messages}
             source={textPolish.source}
             model={textPolish.model}
             configuredModelName={activeAiCorrectionProfile?.displayName}
+            profiles={documents.settings.aiCorrection.profiles}
             configuredModel={
-              activeAiCorrectionProfile
-                ? {
-                    profileId: activeAiCorrectionProfile.profileId,
-                    providerId: activeAiCorrectionProfile.providerId,
-                    displayName: activeAiCorrectionProfile.displayName,
-                    baseUrl: activeAiCorrectionProfile.baseUrl,
-                    model: activeAiCorrectionProfile.model,
-                  }
-                : null
+              activeAiCorrectionProfile ? defaultChatModel(activeAiCorrectionProfile) : null
             }
             onChangeModel={textPolish.changeModel}
             summary={textPolish.summary}
             latestValidDraft={textPolish.latestValidDraft}
             canRetry={textPolish.canRetry}
-            onStart={(requirement) => {
+            readableReply={textPolish.readableReply}
+            onStart={(requirement, model, reference) => {
               setTextPolishActionError(null);
-              void textPolish.start(requirement).catch((error: unknown) => {
+              return textPolish.start(requirement, model, reference).catch((error: unknown) => {
                 setTextPolishActionError(
                   error instanceof Error ? error.message : "小栈AI助手启动失败。",
                 );
+                return false;
               });
             }}
             onCancel={() => {
@@ -6729,6 +7037,15 @@ function WorkbenchWindow() {
                           }
                         }
                         drawingsOnly
+                        onStructureDirtyChange={(dirty) => {
+                          if (
+                            drawingChemistryEditorsRef.current[owner.sessionId] !==
+                            drawingChemistryEditor
+                          )
+                            return;
+                          if (dirty) dirtyDrawingChemicalDrafts.current.add(owner.sessionId);
+                          else dirtyDrawingChemicalDrafts.current.delete(owner.sessionId);
+                        }}
                         onConfirm={(draft) => {
                           if (draft.kind === "structure")
                             saveChemicalFigure(draft, drawingChemistryEditor);

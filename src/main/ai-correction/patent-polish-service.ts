@@ -1,4 +1,13 @@
 import { createHash, randomUUID } from "node:crypto";
+import type {
+  AssistantDocument,
+  AssistantDocumentTarget,
+} from "../../shared/ai-correction/assistant-document.js";
+import { assistantPromptText } from "../../shared/ai-correction/assistant-document.js";
+import {
+  resolveChatModel,
+  sameRoute as sameModel,
+} from "../../shared/ai-correction/assistant-model.js";
 import type { AiCorrectionPhase } from "../../shared/ai-correction/contract.js";
 import { mixedTextForDisplay } from "../../shared/ai-correction/mixed-content.js";
 import type {
@@ -9,6 +18,7 @@ import type {
 import { AiModelProfileSchema, activeAiModel } from "../../shared/ai-correction/model.js";
 import { textPolishHistoryCapacity } from "../../shared/ai-correction/text-polish-capacity.js";
 import type {
+  AssistantReplyMode,
   TextPolishConversationCancelRequest,
   TextPolishConversationEvent,
   TextPolishConversationMessage,
@@ -29,12 +39,20 @@ import type {
 } from "../../shared/ai-correction/text-polish-contract.js";
 import {
   TEXT_POLISH_MAX_TURN_COUNT,
+  type TextPolishAssistantReply,
   TextPolishConversationModelSchema,
   TextPolishConversationSnapshotSchema,
 } from "../../shared/ai-correction/text-polish-contract.js";
 import type { CanonicalPatent } from "../../shared/patent/model.js";
+import {
+  exactGlobalReplacement,
+  type PatentReader,
+  preparePatentReading,
+} from "./assistant-patent-reading.js";
+import { readAssistantPatent } from "./assistant-patent-workspace.js";
 import { AiRequestError } from "./https-json-client.js";
 import {
+  AssistantTurnFormatError,
   ContextWindowExceededError,
   IncompatibleModelError,
   IncompleteModelOutputError,
@@ -62,6 +80,11 @@ type ConversationRequestReceipt = {
 };
 
 type ConversationState = {
+  // Native event log, never part of #snapshot(), history, renderer IPC or backups.
+  harnessMemory?: {
+    key: string;
+    data: import("../../../tools/harness-p0/bridge.mjs").HarnessCheckpoint;
+  };
   historySaveFailed?: boolean;
   reasoningByTurn?: TextPolishConversationSnapshot["reasoningByTurn"];
   ownerToken: string;
@@ -101,17 +124,37 @@ function conversationKey(patentId: string, sessionId: string, _bookKind: string)
   return `${patentId}\u0000${sessionId}`;
 }
 
-function sameModel(model: TextPolishConversationModel, profile: AiModelProfile): boolean {
-  return (
-    model.profileId === profile.profileId &&
-    model.providerId === profile.providerId &&
-    model.baseUrl === profile.baseUrl &&
-    model.model === profile.model
-  );
+type ChatProfile = AiModelProfile & TextPolishConversationModel;
+
+function selectedProfile(
+  settings: AiCorrectionSettings,
+  selection?: TextPolishConversationModel,
+): ChatProfile | null {
+  if (!selection?.pinned) return activeAiModel(settings);
+  const profile = settings.profiles.find((item) => item.profileId === selection.profileId);
+  if (!profile || !AiModelProfileSchema.safeParse(profile).success) return null;
+  const resolved = resolveChatModel([profile], selection);
+  return resolved && { ...resolved, providerId: profile.providerId };
 }
 
-function modelFromProfile(profile: AiModelProfile): TextPolishConversationModel {
+function requirePatentReadRecipient(
+  approved: TextPolishConversationModel | undefined,
+  recipient: TextPolishConversationModel,
+  credentialRevision: number,
+) {
+  if ((approved?.credentialRevision ?? 0) !== credentialRevision)
+    throw new PatentCorrectionServiceError("MODEL_CHANGED", "模型密钥已变化，请重新授权后发送。");
+  if (!approved || !sameModel(approved, recipient))
+    throw new PatentCorrectionServiceError(
+      "MODEL_CHANGED",
+      "本轮未授权向这个模型发送整件专利，请核对模型后再次发送。",
+    );
+}
+
+function modelFromProfile(profile: ChatProfile): TextPolishConversationModel {
   return TextPolishConversationModelSchema.parse({
+    ...(profile.pinned ? { pinned: true } : {}),
+    ...(profile.reasoningEffort ? { reasoningEffort: profile.reasoningEffort } : {}),
     profileId: profile.profileId,
     providerId: profile.providerId,
     displayName: profile.displayName,
@@ -136,6 +179,9 @@ type Provider = {
     onReasoningDelta?(delta: string): void;
   }): Promise<string>;
   converseTextPolish?(input: {
+    reasoningEffort?: TextPolishConversationModel["reasoningEffort"];
+    document?: AssistantDocument;
+    readDocument?: PatentReader;
     providerId: AiProviderId;
     baseUrl: string;
     model: string;
@@ -148,7 +194,9 @@ type Provider = {
     summary: TextPolishConversationSummary | null;
     latestValidDraft: string | null;
     instruction: string;
+    patentNotes?: string;
     referenceText?: string;
+    replyMode?: AssistantReplyMode;
     maxUploadCharacters?: number;
     onPhase?(phase: AiCorrectionPhase): void;
     onReasoningDelta?(delta: string): void;
@@ -156,6 +204,7 @@ type Provider = {
     import("../../shared/ai-correction/text-polish-contract.js").TextPolishAssistantReply
   >;
   summarizeTextPolishConversation?(input: {
+    reasoningEffort?: TextPolishConversationModel["reasoningEffort"];
     providerId: AiProviderId;
     baseUrl: string;
     model: string;
@@ -166,6 +215,7 @@ type Provider = {
     messages: readonly TextPolishConversationMessage[];
     coveredThroughMessageId: string | null;
     previousSummary?: TextPolishConversationSummary | null;
+    maxSummaryUpload?: number;
     onPhase?(phase: AiCorrectionPhase): void;
     onReasoningDelta?(delta: string): void;
   }): Promise<{
@@ -175,6 +225,7 @@ type Provider = {
 };
 
 type Vault = {
+  readonly credentialRevision?: number;
   hasApiKey(profileId: string): Promise<boolean>;
   withApiKey<T>(profileId: string, use: (apiKey: string) => Promise<T>): Promise<T>;
 };
@@ -197,6 +248,7 @@ export class PatentPolishService {
   constructor(
     private readonly dependencies: {
       history?: TextPolishHistoryStore;
+      harness?: ReturnType<typeof import("./harness-preview.js").createHarnessPreview>;
       readSettings(): Promise<AiCorrectionSettings>;
       vault: Vault;
       patents: { requireActiveReadSession(sessionId: string, patentId: string): CanonicalPatent };
@@ -212,6 +264,21 @@ export class PatentPolishService {
     this.dependencies.patents.requireActiveReadSession(request.sessionId, request.patentId);
     const store = this.dependencies.history;
     if (!store) throw new Error("小栈AI助手历史保存尚未接入。");
+    if (request.action === "extract-docx" && request.docx) {
+      const { extractAssistantDocx } = await import("./assistant-docx.js");
+      const referenceText = await extractAssistantDocx(request.docx);
+      this.dependencies.patents.requireActiveReadSession(request.sessionId, request.patentId);
+      return { snapshot: null, draft: { text: "", presets: [], referenceText }, history: [] };
+    }
+    if (request.action === "extract-docx") throw Error("请选择参考文件。");
+    if (request.action === "preferences") {
+      return {
+        snapshot: null,
+        draft: { text: "", presets: [] },
+        history: [],
+        patentNotes: store.preferences(request.patentId, request).patentNotes,
+      };
+    }
     if (request.action !== "draft" && request.action !== "stop") {
       await store.waitForDraftWrites(request.patentId);
       this.dependencies.patents.requireActiveReadSession(request.sessionId, request.patentId);
@@ -221,7 +288,10 @@ export class PatentPolishService {
       request.action === "stop" ||
       ((request.action === "open" || request.action === "load") && request.includeHistory === false)
         ? []
-        : await store.list(request.patentId);
+        : await store.list(
+            request.patentId,
+            request.action === "search" ? request.query : undefined,
+          );
     const pendingSaves = this.#waitForSaves(request.patentId);
     if (pendingSaves && request.action !== "stop" && request.action !== "draft") await pendingSaves;
     this.dependencies.patents.requireActiveReadSession(request.sessionId, request.patentId);
@@ -240,7 +310,20 @@ export class PatentPolishService {
     const unavailableHistory: TextPolishWorkspace["history"] = [];
     if (current && current.ownerToken !== ownerToken)
       throw new PatentCorrectionServiceError("NOT_FOUND", "当前对话不属于此窗口。");
-    if (["draft", "recover", "rename", "delete", "stop", "continue-new"].includes(request.action)) {
+    if (request.action === "search")
+      return {
+        snapshot: null,
+        draft: { text: "", presets: [] },
+        history: history().filter(
+          (item) => (item.folder ?? "active") === (request.searchFolder ?? "active"),
+        ),
+      };
+    const moving =
+      request.action === "archive" ||
+      request.action === "trash" ||
+      request.action === "restore" ||
+      request.action === "purge";
+    if (moving || ["draft", "recover", "rename", "stop", "continue-new"].includes(request.action)) {
       // Recovery also touches the shared active pointer. Check ownership before
       // saving drafts or moving unreadable files, not only when opening afterwards.
       for (const live of this.#liveConversations.values()) {
@@ -253,7 +336,7 @@ export class PatentPolishService {
           throw new PatentCorrectionServiceError("NOT_FOUND", "当前对话不属于此窗口或专利。");
       }
     }
-    if (["rename", "delete", "stop", "continue-new"].includes(request.action)) {
+    if (moving || ["rename", "stop", "continue-new"].includes(request.action)) {
       const id = request.conversationId;
       if (!id) throw new Error("请选择对话。");
       const live = this.#liveConversations.get(id);
@@ -272,7 +355,7 @@ export class PatentPolishService {
           ? { text: "", presets: [] }
           : store.draft(
               request.patentId,
-              request.action === "delete" && current?.identity.conversationId === id
+              moving && current?.identity.conversationId === id
                 ? null
                 : (current?.identity.conversationId ?? null),
             );
@@ -292,14 +375,28 @@ export class PatentPolishService {
           listedHistory = listedHistory.map((item) =>
             item.conversationId === id ? { ...item, title } : item,
           );
-        } else if (request.action === "delete") {
-          store.remove(request.patentId, id);
+        } else if (moving) {
+          if (live?.historySaveFailed) this.#save(live);
+          if (request.action === "purge") {
+            if (store.folder(request.patentId, id) !== "trash")
+              throw new Error("只能永久删除回收站中的对话。");
+            store.remove(request.patentId, id);
+            listedHistory = listedHistory.filter((item) => item.conversationId !== id);
+          } else if (
+            request.action === "archive" ||
+            request.action === "trash" ||
+            request.action === "restore"
+          ) {
+            const folder = store.move(request.patentId, id, request.action);
+            listedHistory = listedHistory.map((item) =>
+              item.conversationId === id ? { ...item, folder } : item,
+            );
+          }
           this.#liveConversations.delete(id);
           if (current?.identity.conversationId === id) {
             this.#conversations.delete(key);
             current = undefined;
           }
-          listedHistory = listedHistory.filter((item) => item.conversationId !== id);
         } else {
           if (
             !current ||
@@ -374,7 +471,7 @@ export class PatentPolishService {
         throw new PatentCorrectionServiceError("BUSY", "请先停止思考，再切换模型配置。");
       if (selected.revision !== request.expectedConversationRevision)
         throw new PatentCorrectionServiceError("REVISION_CONFLICT", "对话状态已更新，请重新确认。");
-      const profile = activeAiModel(await this.dependencies.readSettings());
+      const profile = selectedProfile(await this.dependencies.readSettings(), request.targetModel);
       if (!profile || !request.targetModel || !sameModel(request.targetModel, profile))
         throw new PatentCorrectionServiceError(
           "MODEL_CHANGED",
@@ -388,7 +485,7 @@ export class PatentPolishService {
       if (!(await this.dependencies.vault.hasApiKey(profile.profileId)))
         throw new PatentCorrectionServiceError("AI_CREDENTIAL_UNAVAILABLE", "请先配置 API Key。");
       // Awaiting credentials/settings must not let a concurrent send or switch bypass the guard.
-      const latest = activeAiModel(await this.dependencies.readSettings());
+      const latest = selectedProfile(await this.dependencies.readSettings(), request.targetModel);
       if (
         current !== this.#conversations.get(key) ||
         selected.activeTurn ||
@@ -412,6 +509,7 @@ export class PatentPolishService {
       const entries = history();
       selected.model = modelFromProfile(latest);
       selected.profileId = latest.profileId;
+      delete selected.harnessMemory;
       selected.revision++;
       try {
         this.#save(selected);
@@ -444,10 +542,16 @@ export class PatentPolishService {
         if (id) {
           try {
             saved = live ? this.#snapshot(live) : store.snapshot(request.patentId, id);
+            if (saved && store.folder(request.patentId, id)) {
+              if (request.action === "open") throw new Error("请先恢复对话。");
+              id = null;
+              saved = null;
+            }
           } catch (error) {
             if (request.action === "open") throw error;
             // Keep damaged records untouched; loading the workspace can still offer a new dialogue.
             id = null;
+            saved = null;
           }
         }
         if (id && !saved) {
@@ -572,7 +676,13 @@ export class PatentPolishService {
     request: TextPolishConversationStartRequest,
   ): Promise<TextPolishConversationStartResult> {
     const settings = await this.dependencies.readSettings();
-    const profile = await this.#requireProfile(settings, null, true);
+    const profile = await this.#requireProfile(settings, null, true, request.authorizedModel);
+    if (request.document)
+      requirePatentReadRecipient(
+        request.authorizedModel,
+        profile,
+        this.dependencies.vault.credentialRevision ?? 0,
+      );
     const pending = this.#waitForSaves(request.patentId);
     if (pending) await pending;
     const key = conversationKey(request.patentId, request.sessionId, request.scope.bookKind);
@@ -661,7 +771,16 @@ export class PatentPolishService {
     this.#liveConversations.set(conversation.identity.conversationId, conversation);
     let turnId: string;
     try {
-      turnId = await this.#appendUserTurn(conversation, request.clientRequestId, instruction);
+      turnId = await this.#appendUserTurn(
+        conversation,
+        request.clientRequestId,
+        instruction,
+        undefined,
+        request.referenceText,
+        request.replyMode,
+        request.document,
+        request.patentNotes,
+      );
     } catch (error) {
       this.#conversations.delete(key);
       this.#liveConversations.delete(conversation.identity.conversationId);
@@ -671,7 +790,12 @@ export class PatentPolishService {
     const result = { conversationId: conversation.identity.conversationId, turnId, snapshot };
     rememberRequest(conversation, request.clientRequestId, { operation: "start", turnId });
     if (!this.#closing.has(conversation))
-      void this.#runConversationTurn(conversation, turnId, instruction);
+      void this.#runConversationTurn(
+        conversation,
+        turnId,
+        instruction,
+        request.document ? request.authorizedModel : undefined,
+      );
     return structuredClone(result);
   }
 
@@ -682,6 +806,18 @@ export class PatentPolishService {
     const pending = this.#waitForSaves(request.identity.patentId, request.identity.conversationId);
     if (pending) await pending;
     const conversation = this.#requireConversation(ownerToken, request.identity);
+    const readsPatent =
+      request.kind === "new"
+        ? request.document
+        : conversation.messages.some(
+            (m) => m.role === "user" && m.turnId === request.turnId && m.document,
+          );
+    if (readsPatent)
+      requirePatentReadRecipient(
+        request.authorizedModel,
+        conversation.model,
+        this.dependencies.vault.credentialRevision ?? 0,
+      );
     const previous = conversation.requestResults.get(request.clientRequestId);
     if (previous?.operation === "send") {
       return { snapshot: structuredClone(this.#snapshot(conversation)) };
@@ -701,7 +837,9 @@ export class PatentPolishService {
       !textPolishHistoryCapacity(
         conversation.messages,
         conversation.latestValidDraft ?? "",
-        request.kind === "new" ? request.instruction + (request.referenceText ?? "") : "",
+        request.kind === "new"
+          ? request.instruction + (request.referenceText ?? "") + (request.patentNotes ?? "")
+          : "",
       ).canSend
     ) {
       throw new PatentCorrectionServiceError(
@@ -725,6 +863,9 @@ export class PatentPolishService {
         instruction,
         turnId,
         request.referenceText,
+        request.replyMode,
+        request.document,
+        request.patentNotes,
       );
     } else {
       const userMessage = conversation.messages.find(
@@ -771,7 +912,12 @@ export class PatentPolishService {
     const result = { snapshot };
     rememberRequest(conversation, request.clientRequestId, { operation: "send", turnId });
     if (!this.#closing.has(conversation))
-      void this.#runConversationTurn(conversation, turnId, instruction);
+      void this.#runConversationTurn(
+        conversation,
+        turnId,
+        instruction,
+        readsPatent ? request.authorizedModel : undefined,
+      );
     return structuredClone(result);
   }
 
@@ -929,12 +1075,20 @@ export class PatentPolishService {
     settings: AiCorrectionSettings,
     conversation: ConversationState | null,
     starting: boolean,
-  ): Promise<AiModelProfile> {
-    const profile = conversation
-      ? (settings.profiles.find((candidate) => candidate.profileId === conversation.profileId) ??
-        null)
-      : activeAiModel(settings);
-    if (!profile || !AiModelProfileSchema.safeParse(profile).success) {
+    selection = conversation?.model,
+  ): Promise<ChatProfile> {
+    const profile = selection?.pinned
+      ? selectedProfile(settings, selection)
+      : conversation
+        ? (settings.profiles.find((candidate) => candidate.profileId === conversation.profileId) ??
+          null)
+        : activeAiModel(settings);
+    if (selection?.pinned && !profile)
+      throw new PatentCorrectionServiceError(
+        "MODEL_CHANGED",
+        "所选模型或推理强度已不可用，请重新选择。",
+      );
+    if (!profile || (!selection?.pinned && !AiModelProfileSchema.safeParse(profile).success)) {
       throw new PatentCorrectionServiceError(
         starting ? "AI_DISABLED" : "MODEL_CHANGED",
         starting
@@ -963,12 +1117,18 @@ export class PatentPolishService {
     instruction: string,
     requestedTurnId: string = randomUUID(),
     referenceText?: string,
+    replyMode?: AssistantReplyMode,
+    document?: AssistantDocumentTarget,
+    patentNotes?: string,
   ): Promise<string> {
     const message: TextPolishConversationMessage = {
       role: "user",
       messageId: randomUUID(),
       turnId: requestedTurnId,
       text: instruction,
+      ...(patentNotes ? { patentNotes } : {}),
+      ...(document ? { document } : {}),
+      ...(replyMode ? { replyMode } : {}),
       ...(referenceText ? { referenceText } : {}),
     };
     const previousMessages = conversation.messages;
@@ -1066,6 +1226,7 @@ export class PatentPolishService {
     turnId: string,
     phase: AiCorrectionPhase,
     summaryBatch?: number,
+    activity?: string,
   ): void {
     if (!conversation.activeTurn || conversation.activeTurn.turnId !== turnId) return;
     const { summaryBatch: _previousBatch, ...activeTurn } = conversation.activeTurn;
@@ -1082,6 +1243,7 @@ export class PatentPolishService {
       conversationRevision: conversation.revision,
       turnId,
       phase,
+      ...(activity ? { activity } : {}),
       ...(phase === "summarizing" && summaryBatch ? { summaryBatch } : {}),
     });
   }
@@ -1110,6 +1272,7 @@ export class PatentPolishService {
     conversation: ConversationState,
     turnId: string,
     instruction: string,
+    approved?: TextPolishConversationModel,
   ): Promise<void> {
     const controller = conversation.controller ?? new AbortController();
     conversation.controller = controller;
@@ -1128,9 +1291,16 @@ export class PatentPolishService {
       // A turn may make several summary/retry requests. Keep its credential paired
       // with the same endpoint, never reread a replacement profile's key mid-turn.
       const apiKey = await this.#withConversationApiKey(profile, controller.signal, async (key) => {
-        const current = (await this.dependencies.readSettings()).profiles.find(
-          (candidate) => candidate.profileId === profile.profileId,
-        );
+        const latestSettings = await this.dependencies.readSettings();
+        if (approved)
+          requirePatentReadRecipient(
+            approved,
+            profile,
+            this.dependencies.vault.credentialRevision ?? 0,
+          );
+        const current = profile.pinned
+          ? selectedProfile(latestSettings, profile)
+          : latestSettings.profiles.find((candidate) => candidate.profileId === profile.profileId);
         if (!current || !sameModel(profile, current)) {
           throw new PatentCorrectionServiceError(
             "MODEL_CHANGED",
@@ -1154,20 +1324,194 @@ export class PatentPolishService {
         (message) => message.role === "user" && message.turnId === turnId,
       );
       const referenceText = currentUser?.role === "user" ? currentUser.referenceText : undefined;
+      const patentNotes = currentUser?.role === "user" ? currentUser.patentNotes : undefined;
+      const target = currentUser?.role === "user" ? currentUser.document : undefined;
+      let document: AssistantDocument | undefined;
+      let readDocument: PatentReader | undefined;
+      let localReply: TextPolishAssistantReply | undefined;
+      let runPreview: (() => Promise<TextPolishAssistantReply>) | undefined;
+      let checkPreviewRevision: (() => void) | undefined;
+      const route = /^\/harness(-edit|-auto)?(?:\s|$)/u.exec(instruction.trim());
+      const automatic = !route || route[1] === "-auto";
+      const useHarness = !!(
+        this.dependencies.harness &&
+        target &&
+        profile.providerId === "deepseek" &&
+        profile.baseUrl === "https://api.deepseek.com"
+      );
+      if (route && !useHarness)
+        throw new AiRequestError("当前模型或环境不支持 Harness，正文未修改。");
+      let nextMemory: ConversationState["harnessMemory"];
+      if (target) {
+        const { sessionId, patentId } = conversation.identity;
+        const patent = this.dependencies.patents.requireActiveReadSession(sessionId, patentId);
+        if (patent.revision !== target.expectedRevision)
+          throw new PatentCorrectionServiceError(
+            "REVISION_CONFLICT",
+            "文档版本已变化，请在当前文档重新发送指令。",
+          );
+        const snapshot = readAssistantPatent(patent, target);
+        if (useHarness && this.dependencies.harness) {
+          const question = assistantPromptText(instruction.trim()).trim();
+          const canEdit =
+            currentUser?.role === "user" &&
+            currentUser.replyMode === "edit" &&
+            target.surface?.kind !== "read-only" &&
+            !referenceText;
+          const edit = (automatic || route?.[1] === "-edit") && canEdit;
+          if (route?.[1] === "-edit" && !canEdit)
+            throw new AiRequestError("请切到可编辑文档，并明确要修改的文字或章节。正文未修改。");
+          if (!question) throw new AiRequestError("请填写需要查询的问题。");
+          const checkRevision = () => {
+            if (
+              this.dependencies.patents.requireActiveReadSession(sessionId, patentId).revision !==
+              target.expectedRevision
+            )
+              throw new AiRequestError("专利已发生变化，请重新提问。");
+          };
+          checkPreviewRevision = checkRevision;
+          const harness = this.dependencies.harness;
+          if (edit) localReply = exactGlobalReplacement(snapshot, question);
+          runPreview = async () => {
+            const key = createHash("sha256")
+              .update(
+                JSON.stringify([
+                  profile.profileId,
+                  profile.baseUrl,
+                  profile.model,
+                  this.dependencies.vault.credentialRevision,
+                  patentNotes,
+                  settings.maxUploadCharacters,
+                ]),
+              )
+              .digest("hex");
+            const checkpoint =
+              conversation.harnessMemory?.key === key ? conversation.harnessMemory.data : undefined;
+            // Only cold starts (including restored local histories) need Work's history importer.
+            const context: Pick<
+              TextPolishContextPackage,
+              "messages" | "summary" | "latestValidDraft"
+            > = checkpoint
+              ? { messages: [], summary: null, latestValidDraft: null }
+              : await runSummaryIfNeeded();
+            checkRevision();
+            const history = context.messages
+              .filter((item) => item.role !== "system")
+              .map((item) => {
+                const content =
+                  item.role === "user"
+                    ? [assistantPromptText(item.text), item.referenceText]
+                        .filter(Boolean)
+                        .join("\n")
+                    : item.reply.kind === "revision"
+                      ? [item.reply.message, item.reply.revisedText].join("\n")
+                      : item.reply.message;
+                return { role: item.role, content };
+              });
+            // A normal chat copies its first request into source. A continued chat starts
+            // with a separately reviewed agreement and optionally a carried draft.
+            const first = conversation.messages.find((item) => item.role === "user");
+            const carriedDraft =
+              conversation.latestValidDraft &&
+              !conversation.messages.some(
+                (item) => item.role === "assistant" && item.reply.kind === "revision",
+              )
+                ? conversation.latestValidDraft
+                : null;
+            const continuation =
+              conversation.source.kind === "generation" &&
+              (conversation.source.requirement !== first?.text || carriedDraft)
+                ? {
+                    requirement: assistantPromptText(conversation.source.requirement),
+                    draft: carriedDraft,
+                  }
+                : undefined;
+            this.#emitPhase(conversation, turnId, "connecting");
+            let harnessUsage: { requests: number; totalTokens?: number } | undefined;
+            const message = await harness({
+              onUsage: (usage) => {
+                harnessUsage = usage;
+              },
+              edit,
+              automatic,
+              ...(checkpoint ? { checkpoint } : {}),
+              onCheckpoint: (data) => {
+                nextMemory = { key, data };
+              },
+              ...(patentNotes ? { patentNotes } : {}),
+              ...(referenceText ? { referenceText } : {}),
+              ...(context.summary
+                ? {
+                    summary: context.summary.items.map(({ kind, text, evidenceQuotes }) => ({
+                      kind,
+                      text,
+                      evidenceQuotes,
+                    })),
+                  }
+                : {}),
+              onActivity: (activity) =>
+                this.#emitPhase(conversation, turnId, "connecting", undefined, activity),
+              profile,
+              apiKey,
+              signal: controller.signal,
+              remainingTime,
+              question,
+              history,
+              snapshot,
+              ...(continuation && !checkpoint ? { continuation } : {}),
+              ...(context.latestValidDraft && !carriedDraft
+                ? { latestDraft: context.latestValidDraft }
+                : {}),
+              limit: settings.maxUploadCharacters,
+              checkRevision,
+              // Harness handles reasoning for tool continuity. Do not publish it over IPC.
+              onReasoning: () => undefined,
+            });
+            checkRevision();
+            const result =
+              typeof message === "string" ? { kind: "answer" as const, message } : message;
+            if (!edit && result.kind === "answer" && result.documentEdits)
+              throw new AiRequestError("只读模式不能提交修订。");
+            if (result.kind === "answer" && harnessUsage) return { ...result, harnessUsage };
+            return result;
+          };
+        } else {
+          const access = preparePatentReading(
+            snapshot,
+            settings.maxUploadCharacters,
+            currentUser?.role === "user" && currentUser.replyMode === "edit"
+              ? instruction
+              : undefined,
+          );
+          document = access.document;
+          readDocument = access.read;
+          localReply = access.localReply;
+        }
+      }
       let summaryBatch = 0;
       const runSummaryIfNeeded = async (overflowContext?: TextPolishContextPackage) => {
         let stagedSummary = conversation.summary;
         for (let pass = 0; pass <= TEXT_POLISH_MAX_TURN_COUNT; pass++) {
           if (controller.signal.aborted) throw controller.signal.reason;
           const contextResult = buildTextPolishContext({
-            source: conversation.source,
-            messages: conversation.messages,
+            source: document
+              ? { kind: "generation", bookKind: document.bookKind, requirement: instruction }
+              : conversation.source,
+            ...(document ? { document } : {}),
+            ...(useHarness ? { recentTurnCount: 1, maxEstimatedContextCharacters: 36000 } : {}),
+            // Notes belong to the submitted turn. Do not revive superseded or
+            // removed notes from previous turns in history or model summaries.
+            messages: conversation.messages.map((message) => {
+              if (message.role !== "user" || !message.patentNotes) return message;
+              const { patentNotes: _oldNotes, ...rest } = message;
+              return rest;
+            }),
             summary: stagedSummary,
             latestValidDraft: conversation.latestValidDraft,
             instruction,
             ...(referenceText ? { referenceText } : {}),
             activeTurnId: turnId,
-            maxUploadCharacters: settings.maxUploadCharacters,
+            maxUploadCharacters: settings.maxUploadCharacters - (patentNotes?.length ?? 0),
             ...(overflowContext
               ? {
                   recentTurnCount: 1,
@@ -1227,7 +1571,10 @@ export class PatentPolishService {
                 (size, item) => size + item.text.length + item.evidenceQuotes.join("").length,
                 0,
               ) ?? 0;
-            const budget = Math.min(12_000, settings.maxUploadCharacters - summaryCharacters);
+            const budget = Math.min(
+              12_000,
+              settings.maxUploadCharacters - summaryCharacters - (useHarness ? 2500 : 0),
+            );
             if (budget < 2)
               throw new PatentCorrectionServiceError(
                 "CONTEXT_CAPACITY_EXCEEDED",
@@ -1240,7 +1587,10 @@ export class PatentPolishService {
             pending = remaining.flat();
             const coveredThroughMessageId =
               batch.at(-1)?.messageId ?? contextResult.coveredThroughMessageId;
+            checkPreviewRevision?.();
             const summaryOutput = await summarizeTextPolishConversation.call(provider, {
+              ...(useHarness ? { maxSummaryUpload: settings.maxUploadCharacters } : {}),
+              reasoningEffort: profile.reasoningEffort,
               providerId: profile.providerId,
               baseUrl: profile.baseUrl,
               model: profile.model,
@@ -1292,36 +1642,49 @@ export class PatentPolishService {
         );
       };
 
-      let context = await runSummaryIfNeeded();
-      let retriedAfterOverflow = false;
-      let reply: import("../../shared/ai-correction/text-polish-contract.js").TextPolishAssistantReply;
-      while (true) {
-        try {
-          this.#emitPhase(conversation, turnId, "connecting");
-          if (controller.signal.aborted) throw controller.signal.reason;
-          reply = await converseTextPolish.call(provider, {
-            providerId: profile.providerId,
-            baseUrl: profile.baseUrl,
-            model: profile.model,
-            apiKey,
-            timeoutMs: remainingTime(),
-            thinkingEnabled: true,
-            signal: controller.signal,
-            source: context.source,
-            messages: context.messages,
-            summary: context.summary,
-            latestValidDraft: context.latestValidDraft,
-            instruction: context.instruction,
-            ...(context.referenceText ? { referenceText: context.referenceText } : {}),
-            maxUploadCharacters: settings.maxUploadCharacters,
-            onPhase: (phase) => this.#emitPhase(conversation, turnId, phase),
-            onReasoningDelta: (delta) => this.#emitReasoning(conversation, turnId, delta),
-          });
-          break;
-        } catch (error) {
-          if (!(error instanceof ContextWindowExceededError) || retriedAfterOverflow) throw error;
-          retriedAfterOverflow = true;
-          context = await runSummaryIfNeeded(context);
+      let reply: TextPolishAssistantReply;
+      if (localReply) {
+        reply = localReply;
+      } else if (runPreview) {
+        reply = await runPreview();
+      } else {
+        let context = await runSummaryIfNeeded();
+        let retriedAfterOverflow = false;
+        while (true) {
+          try {
+            this.#emitPhase(conversation, turnId, "connecting");
+            if (controller.signal.aborted) throw controller.signal.reason;
+            reply = await converseTextPolish.call(provider, {
+              reasoningEffort: profile.reasoningEffort,
+              providerId: profile.providerId,
+              baseUrl: profile.baseUrl,
+              model: profile.model,
+              apiKey,
+              timeoutMs: remainingTime(),
+              thinkingEnabled: true,
+              signal: controller.signal,
+              source: context.source,
+              ...(context.document ? { document: context.document } : {}),
+              ...(readDocument ? { readDocument } : {}),
+              messages: context.messages,
+              summary: context.summary,
+              latestValidDraft: context.latestValidDraft,
+              instruction: context.instruction,
+              ...(patentNotes ? { patentNotes } : {}),
+              ...(currentUser?.role === "user" && currentUser.replyMode
+                ? { replyMode: currentUser.replyMode }
+                : {}),
+              ...(context.referenceText ? { referenceText: context.referenceText } : {}),
+              maxUploadCharacters: settings.maxUploadCharacters,
+              onPhase: (phase) => this.#emitPhase(conversation, turnId, phase),
+              onReasoningDelta: (delta) => this.#emitReasoning(conversation, turnId, delta),
+            });
+            break;
+          } catch (error) {
+            if (!(error instanceof ContextWindowExceededError) || retriedAfterOverflow) throw error;
+            retriedAfterOverflow = true;
+            context = await runSummaryIfNeeded(context);
+          }
         }
       }
       if (conversation.controller !== controller) return;
@@ -1332,44 +1695,49 @@ export class PatentPolishService {
         turnId,
         reply,
       };
-      const previousMessages = conversation.messages;
-      const previousDraft = conversation.latestValidDraft;
-      const previousActiveTurn = conversation.activeTurn;
-      conversation.messages = [...previousMessages, assistantMessage];
-      if (reply.kind === "revision") conversation.latestValidDraft = reply.revisedText;
-      conversation.activeTurn = null;
-      conversation.lastTurnOutcome = { status: "completed", turnId };
-      conversation.controller = null;
-      conversation.revision += 1;
-      let completedSnapshot: TextPolishConversationSnapshot;
-      try {
-        completedSnapshot = this.#snapshot(conversation);
-      } catch (error) {
-        conversation.messages = previousMessages;
-        conversation.latestValidDraft = previousDraft;
-        conversation.activeTurn = previousActiveTurn;
-        conversation.lastTurnOutcome = null;
-        conversation.controller = controller;
-        conversation.revision -= 1;
-        throw error;
-      }
-      const publishReply = () =>
-        this.#emitConversation({
-          type: "message",
-          conversationId: conversation.identity.conversationId,
-          conversationRevision: conversation.revision,
-          message: assistantMessage,
-        });
+      const completion = {
+        messages: [...conversation.messages, assistantMessage],
+        latestValidDraft:
+          reply.kind === "revision" ? reply.revisedText : conversation.latestValidDraft,
+        activeTurn: null,
+        lastTurnOutcome: { status: "completed" as const, turnId },
+        controller: null,
+        revision: conversation.revision + 1,
+      };
+      // Keep the live turn cancellable until the result can be published. A
+      // provisional disk snapshot never grants the renderer permission to write.
+      const completedSnapshot = this.#snapshot({ ...conversation, ...completion });
+      let historyFailure = false;
       try {
         await this.#persist(conversation, completedSnapshot);
       } catch {
-        publishReply();
+        historyFailure = true;
+      }
+      if (controller.signal.aborted) throw controller.signal.reason ?? Error("cancelled");
+      if (
+        conversation.controller !== controller ||
+        this.#liveConversations.get(conversation.identity.conversationId) !== conversation
+      )
+        return;
+      if (historyFailure && reply.kind === "answer" && reply.documentEdits?.length)
+        throw new PatentCorrectionServiceError(
+          "HISTORY_SAVE_FAILED",
+          "保存修订结果失败，正文未写入。请检查磁盘空间与目录权限。",
+        );
+      Object.assign(conversation, completion);
+      if (nextMemory) conversation.harnessMemory = nextMemory;
+      else delete conversation.harnessMemory;
+      this.#emitConversation({
+        type: "message",
+        conversationId: conversation.identity.conversationId,
+        conversationRevision: conversation.revision,
+        message: assistantMessage,
+      });
+      if (historyFailure)
         throw new PatentCorrectionServiceError(
           "HISTORY_SAVE_FAILED",
           "回复已生成，但历史保存失败。请先复制保留内容，并检查磁盘空间与目录权限。",
         );
-      }
-      publishReply();
     } catch (error) {
       if (this.#liveConversations.get(conversation.identity.conversationId) !== conversation)
         return;
@@ -1411,9 +1779,14 @@ export class PatentPolishService {
             "HISTORY_SAVE_FAILED",
           ].includes(error.code))
       );
-      conversation.lastTurnOutcome = { status: "failed", turnId, message, retryable };
+      const readable =
+        error instanceof AssistantTurnFormatError && error.readableReply
+          ? { readableReply: error.readableReply }
+          : {};
+      conversation.lastTurnOutcome = { status: "failed", turnId, message, retryable, ...readable };
       this.#emitConversation({
         type: "turn-failed",
+        ...readable,
         conversationId: conversation.identity.conversationId,
         conversationRevision: conversation.revision,
         turnId,

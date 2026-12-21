@@ -352,7 +352,10 @@ test("migrates the legacy default library before opening the renamed library", a
   await import("./index.js");
 
   await vi.waitFor(() => expect(mocks.createMainWindow).toHaveBeenCalledOnce());
-  expect(mocks.resolveLibraryOverride).toHaveBeenCalledWith(process.env);
+  expect(mocks.resolveLibraryOverride).toHaveBeenCalledWith({
+    ZHICHAN_XIAOZHAN_WORK_LIBRARY_ROOT: process.env.ZHICHAN_XIAOZHAN_WORK_LIBRARY_ROOT,
+    PATENT_WORKBENCH_LIBRARY_ROOT: process.env.PATENT_WORKBENCH_LIBRARY_ROOT,
+  });
   expect(mocks.migrateDefaultLibraryDirectory).toHaveBeenCalledWith({
     localAppData,
     hasExplicitOverride: false,
@@ -367,11 +370,28 @@ test("migrates the legacy default library before opening the renamed library", a
   expect(mocks.authorizeCloseForControlledRestart).toHaveBeenCalledWith(mocks.mainWindow);
 });
 
-test("opens the main window without creating a startup splash", async () => {
-  await import("./index.js");
+test.skipIf(process.platform !== "win32")(
+  "starts the splash before the window and passes the close hook",
+  async () => {
+    await import("./index.js");
+    await vi.waitFor(() => expect(mocks.createMainWindow).toHaveBeenCalledOnce());
+    expect(mocks.startupSplash.show).toHaveBeenCalledBefore(mocks.createMainWindow);
+    expect(mocks.createMainWindow).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ beforeShow: expect.any(Function) }),
+    );
+  },
+);
 
-  await vi.waitFor(() => expect(mocks.createMainWindow).toHaveBeenCalledOnce());
-  expect(mocks.createStartupSplash).not.toHaveBeenCalled();
+test("opens the main window without a splash in background runs", async () => {
+  vi.stubEnv("PATENT_WORKBENCH_E2E_BACKGROUND", "1");
+  try {
+    await import("./index.js");
+    await vi.waitFor(() => expect(mocks.createMainWindow).toHaveBeenCalledOnce());
+    expect(mocks.createStartupSplash).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });
 
 test("runs interrupted data-import recovery before opening the runtime", async () => {

@@ -8,6 +8,47 @@ import {
 } from "./patent-context-builder.js";
 
 describe("patent correction context builder", () => {
+  test("reads the proposed book and verifies a later selection using live editor offsets", () => {
+    const patent = createBlankPatent({ patentType: "invention", name: null });
+    const book = patent.books.find((entry) => entry.kind === "claims");
+    const p = book?.document.content.find((node) => node.type === "paragraph");
+    if (!book || p?.type !== "paragraph") throw new Error("fixture");
+    const id = randomUUID();
+    p.content = [
+      { type: "text", text: "旧原文", marks: [{ type: "ai-revision", id, kind: "delete" }] },
+      { type: "text", text: "新文", marks: [{ type: "ai-revision", id, kind: "insert" }] },
+      { type: "text", text: "后段", marks: [] },
+    ];
+    book.document.content = [p];
+    const all = buildPatentCorrectionContext(
+      patent,
+      { kind: "current-book", bookKind: "claims" },
+      100,
+    );
+    expect(all.segments[0]?.text).toBe("新文后段");
+    const scope = {
+      kind: "selection",
+      bookKind: "claims",
+      blocks: [{ blockId: p.id, blockType: "paragraph", startOffset: 5, endOffset: 7 }],
+      selectedTextHash: createHash("sha256").update("后段").digest("hex"),
+    } as const;
+    const selected = { ...scope, blocks: [...scope.blocks] };
+    expect(buildPatentCorrectionContext(patent, selected, 100).segments[0]).toMatchObject({
+      text: "后段",
+      sourceStartOffset: 2,
+    });
+    expect(buildPatentPolishSelection(patent, selected, 100)).toMatchObject({
+      text: "后段",
+      blocks: scope.blocks,
+    });
+    const removed = {
+      ...selected,
+      blocks: [{ ...scope.blocks[0], startOffset: 0, endOffset: 3 }],
+      selectedTextHash: createHash("sha256").update("旧原文").digest("hex"),
+    };
+    expect(() => buildPatentCorrectionContext(patent, removed, 100)).toThrow();
+    expect(() => buildPatentPolishSelection(patent, removed, 100)).toThrow();
+  });
   test("preserves the actual ordered list numbering and separate list identity", () => {
     const patent = createBlankPatent({ patentType: "invention", name: null });
     const book = patent.books.find((book) => book.kind === "description");

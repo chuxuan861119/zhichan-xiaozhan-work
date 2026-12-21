@@ -2,12 +2,13 @@
 import { readFileSync } from "node:fs";
 import { expect, test, vi } from "vitest";
 import init, { CadcraftSession } from "../../../../resources/cadcraft/wasm/cadcraft.js";
-import { drawingProjectFixture } from "../../../shared/drawing-markup/test-fixture";
-import { CadIncrementalComposition } from "./cad-incremental-composition";
-import { CadJournal } from "./cad-journal";
-import { CadDraftCheckpoints } from "./cad-draft-checkpoints";
 import { createDetailView } from "../../../shared/drawing-markup/detail-view";
 import type { DrawingProject } from "../../../shared/drawing-markup/model";
+import { drawingProjectFixture } from "../../../shared/drawing-markup/test-fixture";
+import { CadDraftCheckpoints } from "./cad-draft-checkpoints";
+import { CadIncrementalComposition } from "./cad-incremental-composition";
+import { CadJournal } from "./cad-journal";
+
 await init({
   module_or_path: readFileSync(
     new URL("../../../../resources/cadcraft/wasm/cadcraft_bg.wasm", import.meta.url),
@@ -15,36 +16,72 @@ await init({
 });
 
 test("saved geometry supersedes a stale replay log during later label synchronization and history restore", async () => {
-  const kernel = new CadcraftSession(), reopened = new CadcraftSession();
+  const kernel = new CadcraftSession(),
+    reopened = new CadcraftSession();
   try {
-    kernel.execute("circle", JSON.stringify({center:[50,50],radius:10}));
+    kernel.execute("circle", JSON.stringify({ center: [50, 50], radius: 10 }));
     const bytes = kernel.export_dxf();
     const nativeScene = JSON.parse(kernel.scene());
     const project: DrawingProject = {
-      ...drawingProjectFixture(crypto.randomUUID()), width:100,height:100,annotations:[],detailViews:[],baseFragments:undefined,
-      cad:{version:1,engine:"cadcraft",engineVersion:"a".repeat(40),assetId:crypto.randomUUID(),unified:1,mapping:{originX:0,originY:100,scale:1},objects:[]},
+      ...drawingProjectFixture(crypto.randomUUID()),
+      width: 100,
+      height: 100,
+      annotations: [],
+      detailViews: [],
+      baseFragments: undefined,
+      cad: {
+        version: 1,
+        engine: "cadcraft",
+        engineVersion: "a".repeat(40),
+        assetId: crypto.randomUUID(),
+        unified: 1,
+        mapping: { originX: 0, originY: 100, scale: 1 },
+        objects: [],
+      },
     };
     // The old worker already saved the correct geometry. A replacement solver
     // can no longer replay its old transient object ID; never use that log again.
-    const store = new CadDraftCheckpoints(async()=>({cad:{...project.cad!,assetId:crypto.randomUUID()},assets:[],previewId:crypto.randomUUID()}),async()=>bytes);
-    const draft = store.stage(project,{source:bytes,edits:[{command:"trim",params:{handle:"NO_LONGER_VALID",pick:[0,0]}}]},nativeScene,[],true);
+    const store = new CadDraftCheckpoints(
+      async () => ({
+        cad: { ...project.cad!, assetId: crypto.randomUUID() },
+        assets: [],
+        previewId: crypto.randomUUID(),
+      }),
+      async () => bytes,
+    );
+    const draft = store.stage(
+      project,
+      {
+        source: bytes,
+        edits: [{ command: "trim", params: { handle: "NO_LONGER_VALID", pick: [0, 0] } }],
+      },
+      nativeScene,
+      [],
+      true,
+    );
     await store.resolve(draft);
     const source = store.get(draft.cad!.assetId)?.checkpoint ?? bytes;
-    const next = {...draft,annotations:[{...drawingProjectFixture("p").annotations[0]!,id:"label",text:"1"}]};
+    const next = {
+      ...draft,
+      annotations: [{ ...drawingProjectFixture("p").annotations[0]!, id: "label", text: "1" }],
+    };
     const composition = new CadIncrementalComposition(kernel);
-    const result = composition.synchronize(next,new Map([[draft.cad!.assetId,source]]),draft);
-    expect(result.objects.find(o=>o.id==="label")?.label?.length).toBeGreaterThan(0);
+    const result = composition.synchronize(next, new Map([[draft.cad!.assetId, source]]), draft);
+    expect(result.objects.find((o) => o.id === "label")?.label?.length).toBeGreaterThan(0);
     const journal = new CadJournal(reopened);
     journal.load(result.checkpoint);
     const saved = reopened.export_dxf();
     reopened.load_dxf(saved);
     const scene = JSON.parse(reopened.scene());
-    expect(scene.entities.filter((e:{type:string})=>e.type==="Circle")).toHaveLength(1);
-    expect(scene.entities.some((e:{text?:string})=>e.text==="1")).toBe(true);
+    expect(scene.entities.filter((e: { type: string }) => e.type === "Circle")).toHaveLength(1);
+    expect(scene.entities.some((e: { text?: string }) => e.text === "1")).toBe(true);
     // Restore the older drawing revision without replaying its obsolete log.
     reopened.load_dxf(bytes);
     expect(JSON.parse(reopened.scene()).entities).toHaveLength(1);
-  } finally {kernel.free();reopened.free();}
+  } finally {
+    kernel.free();
+    reopened.free();
+  }
 });
 
 test("successive semantic changes reuse the model without loading, exporting or tessellating unchanged geometry", () => {
@@ -230,5 +267,77 @@ test("new native bytes under an existing asset identity are not mistaken for the
   } finally {
     kernel.free();
     drawing.free();
+  }
+});
+
+test("bringing a detail hatch above its mask reuses the complete scene returned by draworder", () => {
+  const kernel = new CadcraftSession();
+  const composition = new CadIncrementalComposition(kernel);
+  const fullScene = vi.spyOn(kernel, "scene");
+  try {
+    kernel.execute("circle", JSON.stringify({ center: [50, 50], radius: 5 }));
+    const project: DrawingProject = {
+      ...drawingProjectFixture("detail-hatch-order"),
+      width: 100,
+      height: 100,
+      annotations: [],
+      baseFragments: undefined,
+      cad: {
+        version: 1,
+        engine: "cadcraft",
+        engineVersion: "a".repeat(40),
+        assetId: "source",
+        unified: 1,
+        mapping: { originX: 0, originY: 100, scale: 1 },
+        objects: [],
+      },
+    };
+    project.detailViews = [
+      createDetailView(project, { x: 50, y: 50 }, 10, { x: 80, y: 20 }, "A", 2, 8, 1, "d"),
+    ];
+    const first = composition.synchronize(project, new Map([["source", kernel.export_dxf()]]));
+    const previous = { ...project, cad: { ...project.cad!, objects: first.objects } };
+    const body = first.objects.find((o) => o.id === "d")?.body;
+    const frozen = {
+      ...first.checkpoint,
+      edits: [
+        ...first.checkpoint.edits,
+        { command: "hatch", params: { points: [[80, 80]], pattern: "SOLID", associative: true } },
+      ],
+    };
+    const hatched = composition.synchronize(
+      previous,
+      new Map([["source", frozen]]),
+      previous,
+      true,
+    );
+    const hatch = hatched.scene.entities.find((e) => e.type === "Hatch");
+    if (!hatch) throw new Error("The detail has no hatch");
+    const covered = {
+      ...hatched.checkpoint,
+      edits: [
+        ...hatched.checkpoint.edits,
+        { command: "draworder", params: { handles: [hatch.handle], order: "back" } },
+      ],
+    };
+    const materialized = { ...previous, cad: { ...previous.cad, objects: hatched.objects } };
+    fullScene.mockClear();
+    const result = composition.synchronize(
+      materialized,
+      new Map([["source", covered]]),
+      materialized,
+      true,
+    );
+    const backing = result.scene.primitives.findLastIndex(
+      (p) => p.kind === "mask" && body?.includes(p.handle),
+    );
+    const fill = result.scene.primitives.findIndex((p) => p.handle === hatch.handle);
+    expect(backing).toBeGreaterThanOrEqual(0);
+    expect(fill).toBeGreaterThan(backing);
+    expect(result.checkpoint.edits.at(-1)?.command).toBe("draworder");
+    // Only the initial post-hatch scene must be fetched; draworder returns the full result.
+    expect(fullScene).toHaveBeenCalledTimes(1);
+  } finally {
+    kernel.free();
   }
 });

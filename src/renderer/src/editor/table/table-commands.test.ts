@@ -21,6 +21,75 @@ const INSERT: TableInsertRequest = {
   layoutMode: "fit-page",
 };
 
+test("large auto-fit yields and cancels without changing the user's intervening edit", async () => {
+  const element = document.body.appendChild(document.createElement("div"));
+  const editor = new Editor({
+    element,
+    extensions: createPatentExtensions(),
+    content: `<table>${"<tr><td><p>原文</p></td></tr>".repeat(200)}</table>`,
+  });
+  try {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    editor.commands.setTextSelection(4);
+    const before = editor.state.doc.firstChild?.attrs;
+    expect(runTableCommand(editor, "auto-fit-content")).toBe(true);
+    expect(element.querySelector(".table-sizing-status")).not.toBeNull();
+    expect(editor.state.doc.firstChild?.attrs).toEqual(before);
+    editor.view.dispatch(editor.state.tr.insertText("新增", 4));
+    const edited = editor.state.doc;
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    expect(element.querySelector(".table-sizing-status")).toBeNull();
+    expect(editor.state.doc).toBe(edited);
+    expect(editor.state.doc.textContent).toContain("新增");
+  } finally {
+    editor.destroy();
+    element.remove();
+  }
+});
+
+test("large auto-fit preserves rich content and positions, and is one undoable action", async () => {
+  const element = document.body.appendChild(document.createElement("div"));
+  const editor = new Editor({
+    element,
+    extensions: createPatentExtensions(),
+    content: `<table>${"<tr><td><p><strong>原文</strong>其他文字</p></td></tr>".repeat(200)}</table>`,
+  });
+  try {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    editor.commands.setTextSelection(5);
+    const before = editor.state.doc;
+    const position = editor.state.selection.from;
+    let preservedPosition = false;
+    editor.on("transaction", ({ transaction }) => {
+      if (transaction.docChanged) {
+        const mapped = transaction.mapping.mapResult(position);
+        preservedPosition = mapped.pos === position && !mapped.deleted;
+      }
+    });
+    expect(runTableCommand(editor, "auto-fit-content")).toBe(true);
+    const deadline = Date.now() + 5000;
+    while (element.querySelector(".table-sizing-status") && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    expect(element.querySelector(".table-sizing-status")).toBeNull();
+    const after = editor.state.doc;
+    expect(after.firstChild?.attrs.layoutMode).toBe("fixed");
+    expect(preservedPosition).toBe(true);
+    const content = (doc: typeof before) =>
+      Array.from({ length: doc.firstChild?.childCount ?? 0 }, (_, i) =>
+        doc.firstChild?.child(i).firstChild?.content.toJSON(),
+      );
+    expect(content(after)).toEqual(content(before));
+    expect(editor.commands.undo()).toBe(true);
+    expect(editor.state.doc.eq(before)).toBe(true);
+    expect(editor.commands.redo()).toBe(true);
+    expect(editor.state.doc.eq(after)).toBe(true);
+  } finally {
+    editor.destroy();
+    element.remove();
+  }
+});
+
 function cellPositions(editor: Editor): number[] {
   const positions: number[] = [];
   editor.state.doc.descendants((node, position) => {
@@ -857,6 +926,43 @@ describe("table commands", () => {
     const widths = tableJson(editor).attrs?.columnWidthsMm as number[];
     expect(widths[0]! / widths[1]!).toBeCloseTo(30.123 / 54.877, 4);
     editor.destroy();
+  });
+
+  test("a width change keeps merged cells, text, formatting, and the range selection", async () => {
+    const editor = new Editor({
+      extensions: createPatentExtensions(),
+      content:
+        '<p>前文</p><table data-layout-mode="fixed" data-column-widths-mm="30,40"><tr><td colspan="2"><p><strong>合并标题</strong></p></td></tr><tr><td><p><u>文字甲</u></p></td><td><p>文字乙</p></td></tr></table><p>后文</p>',
+    });
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      const [, first, last] = cellPositions(editor);
+      if (first === undefined || last === undefined) throw new Error("missing cell range");
+      editor.commands.setCellSelection({ anchorCell: first, headCell: last });
+      const original = editor.getJSON();
+      const keep = (json: JSONContent) =>
+        JSON.stringify(json, (key, value) =>
+          key === "colwidth" || key === "columnWidthsMm" || key === "layoutMode"
+            ? undefined
+            : value,
+        );
+      const selection = editor.state.selection.toJSON();
+      const bookmark = first + 2;
+      let mapped: { pos: number; deleted: boolean } | undefined;
+      editor.on("transaction", ({ transaction }) => {
+        if (transaction.docChanged) mapped = transaction.mapping.mapResult(bookmark);
+      });
+      expect(runTableCommand(editor, "fit-page")).toBe(true);
+      expect(editor.state.selection.toJSON()).toEqual(selection);
+      expect(mapped).toMatchObject({ pos: bookmark, deleted: false });
+      expect(keep(editor.getJSON())).toBe(keep(original));
+      expect(editor.commands.undo()).toBe(true);
+      expect(editor.getJSON()).toEqual(original);
+      expect(editor.commands.redo()).toBe(true);
+      expect(keep(editor.getJSON())).toBe(keep(original));
+    } finally {
+      editor.destroy();
+    }
   });
 
   test("automatic arrangement clears manual heights and undoes in one step", () => {

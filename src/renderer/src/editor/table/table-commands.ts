@@ -5,6 +5,7 @@ import type { Transaction } from "@tiptap/pm/state";
 import { CellSelection, TableMap } from "@tiptap/pm/tables";
 import { defaultDocumentFontSizePt } from "../../../../shared/document/font-policy";
 import {
+  MAX_TABLE_ROWS,
   TABLE_ROW_HEIGHT_MAX_MM,
   TABLE_ROW_HEIGHT_MIN_MM,
 } from "../../../../shared/document/model";
@@ -14,6 +15,7 @@ import { showAppAlert } from "../../shared/app-dialog";
 import { PATENT_TABLE_CELL_MIN_WIDTH_PX } from "../nodes/table-nodes";
 import { type CellWidthMeasurement, calculateContentColumnWidths } from "./table-autofit";
 import { TABLE_COMMAND_COLUMN_WIDTH_META } from "./table-column-width-sync";
+import { tableCellRects } from "./table-geometry";
 import { hasFirstRowHeader } from "./table-header-state";
 import {
   prepareTableDeletionAnimation,
@@ -26,11 +28,22 @@ import {
   scaleColumnWidths,
 } from "./table-layout-width";
 import { inspectTableSelection } from "./table-selection";
+import { type TableSizingEdit, TableSizingStep } from "./table-sizing-step";
 import { buildSplitTable, type TableSplitRequest } from "./table-split";
 import { fitConstrainedWidths, tableWidthConstraints } from "./table-width-constraints";
-import { normalizeTableTransaction, TABLE_WIDTH_MESSAGE } from "./table-width-policy";
+import {
+  normalizeTableTransaction,
+  TABLE_ROW_LIMIT_MESSAGE,
+  TABLE_WIDTH_MESSAGE,
+  tableTransactionExceedsRowLimit,
+} from "./table-width-policy";
 
 function enforceTableWidth(editor: Editor, tr: Transaction): boolean {
+  if (tableTransactionExceedsRowLimit(tr)) {
+    tr.setMeta("preventDispatch", true);
+    showAppAlert(TABLE_ROW_LIMIT_MESSAGE);
+    return false;
+  }
   if (normalizeTableTransaction(tr, editorContentWidthMm(editor) ?? 165)) return true;
   // Tiptap chains dispatch even when a command returns false unless explicitly cancelled.
   tr.setMeta("preventDispatch", true);
@@ -564,34 +577,80 @@ function applyColumnWidths(
     autoHeight?: boolean;
   } = {},
 ): boolean {
-  let transaction = editor.state.tr.setNodeMarkup(selected.tableFrom, undefined, {
+  const transaction = beginColumnWidths(editor, selected, widthsPx, options);
+  for (const _ of columnWidthEdits(
+    (pos, attrs) => {
+      transaction.setNodeMarkup(pos, undefined, {
+        ...transaction.doc.nodeAt(pos)?.attrs,
+        ...attrs,
+      });
+    },
+    selected,
+    widthsPx,
+    options.autoHeight,
+  )) {
+    // Keep the command synchronous for ordinary small tables and manual operations.
+  }
+  return commitColumnWidths(editor, transaction);
+}
+
+function beginColumnWidths(
+  editor: Editor,
+  selected: SelectedTableCells,
+  widthsPx: readonly number[],
+  options: { layoutMode?: "fit-page" | "fixed"; widthsMm?: readonly number[] },
+): Transaction {
+  return editor.state.tr.setNodeMarkup(selected.tableFrom, undefined, {
     ...selected.table.attrs,
     columnWidthsMm: options.widthsMm ?? widthsPx.map(pixelsToMillimetres),
     ...(options.layoutMode ? { layoutMode: options.layoutMode } : {}),
   });
-  const fullRect = { left: 0, top: 0, right: selected.map.width, bottom: selected.map.height };
-  for (const offset of selected.map.cellsInRect(fullRect)) {
-    const position = selected.tableStart + offset;
-    const cell = transaction.doc.nodeAt(position);
-    if (!cell) continue;
-    const rect = selected.map.findCell(offset);
-    transaction = transaction.setNodeMarkup(position, undefined, {
-      ...cell.attrs,
-      colwidth: widthsPx.slice(rect.left, rect.right),
+}
+
+function* columnWidthEdits(
+  write: (pos: number, attrs: Record<string, unknown>) => void,
+  selected: SelectedTableCells,
+  widthsPx: readonly number[],
+  autoHeight = false,
+): Generator<void> {
+  const rects = tableCellRects(selected.map);
+  // Keep the content positions mappable for pending inline images and other
+  // editor bookmarks. Only write the attributes that actually changed.
+  let rowOffset = 0;
+  for (const row of selected.table.content.content) {
+    const rowPosition = selected.tableStart + rowOffset;
+    row.forEach((cell, cellOffset) => {
+      const rect = rects.get(rowOffset + 1 + cellOffset);
+      if (!rect) return;
+      const widths = widthsPx.slice(rect.left, rect.right);
+      if (
+        widths.length === cell.attrs.colwidth?.length &&
+        widths.every((width, i) => width === cell.attrs.colwidth[i])
+      )
+        return;
+      write(rowPosition + 1 + cellOffset, {
+        colwidth: widths,
+      });
     });
-  }
-  if (options.autoHeight)
-    selected.table.forEach((row, offset) => {
-      transaction = transaction.setNodeMarkup(selected.tableStart + offset, undefined, {
-        ...row.attrs,
+    if (autoHeight && (row.attrs.rowHeightMm != null || row.attrs.rowHeightRule != null))
+      write(rowPosition, {
         rowHeightMm: null,
         rowHeightRule: null,
       });
-    });
+    rowOffset += row.nodeSize;
+    yield;
+  }
+}
+
+function commitColumnWidths(
+  editor: Editor,
+  transaction: Transaction,
+  restoreFocus = true,
+): boolean {
   if (!enforceTableWidth(editor, transaction)) return false;
   closeHistory(transaction);
   editor.view.dispatch(transaction.setMeta(TABLE_COMMAND_COLUMN_WIDTH_META, true));
-  editor.commands.focus();
+  if (restoreFocus) editor.commands.focus();
   return true;
 }
 
@@ -727,20 +786,25 @@ export function fixCurrentTableWidths(editor: Editor): boolean {
 function measuredContentWidths(
   editor: Editor,
   selected: SelectedTableCells,
+  entries = tableCellRects(selected.map),
+  rects = entries.entries(),
+  limit = Infinity,
 ): CellWidthMeasurement[] {
-  const fullRect = { left: 0, top: 0, right: selected.map.width, bottom: selected.map.height };
-  const measurements: CellWidthMeasurement[] = [];
-  for (const offset of selected.map.cellsInRect(fullRect)) {
+  const measurementRoot = document.createElement("div");
+  measurementRoot.className = "patent-prosemirror";
+  measurementRoot.style.cssText =
+    "position:fixed;left:-100000px;top:0;visibility:hidden;pointer-events:none;";
+  const probes = [];
+  for (let index = 0; index < limit; index++) {
+    const next = rects.next();
+    if (next.done) break;
+    const [offset, rect] = next.value;
     const cellPosition = selected.tableStart + offset;
     const cellNode = editor.state.doc.nodeAt(cellPosition);
     const cell = editor.view.nodeDOM(cellPosition);
     if (!(cell instanceof HTMLElement)) continue;
     const content = cell.querySelector<HTMLElement>(".patent-table-cell-content");
     if (!content) continue;
-    const measurementRoot = document.createElement("div");
-    measurementRoot.className = "patent-prosemirror";
-    measurementRoot.style.cssText =
-      "position:fixed;left:-100000px;top:0;visibility:hidden;pointer-events:none;";
     const contentProbe = content.cloneNode(true) as HTMLElement;
     contentProbe.removeAttribute("contenteditable");
     contentProbe.style.width = "max-content";
@@ -748,12 +812,6 @@ function measuredContentWidths(
     contentProbe.style.maxWidth = "none";
     contentProbe.style.overflow = "visible";
     measurementRoot.append(contentProbe);
-    document.body.append(measurementRoot);
-    const intrinsicContentWidth = Math.max(
-      contentProbe.scrollWidth,
-      contentProbe.getBoundingClientRect().width,
-    );
-    measurementRoot.remove();
     let hasNonTextContent = false;
     cellNode?.descendants((node) => {
       if (node.isAtom && !node.isText && node.type.name !== "hardBreak") {
@@ -763,35 +821,67 @@ function measuredContentWidths(
       return true;
     });
     const hasMeasurableContent = Boolean(cellNode?.textContent.trim()) || hasNonTextContent;
-    const contentWidth =
-      intrinsicContentWidth > 0
-        ? intrinsicContentWidth
-        : hasMeasurableContent
-          ? content.scrollWidth
-          : 0;
-    const styles = getComputedStyle(cell);
-    const extras = [
-      styles.paddingLeft,
-      styles.paddingRight,
-      styles.borderLeftWidth,
-      styles.borderRightWidth,
-    ].reduce((sum, value) => sum + (Number.parseFloat(value) || 0), 0);
-    const rect = selected.map.findCell(offset);
-    measurements.push({
-      left: rect.left,
-      right: rect.right,
-      requiredWidthMm: pixelsToMillimetres(contentWidth + extras),
-    });
+    probes.push({ cell, content, contentProbe, hasMeasurableContent, rect });
   }
-  return measurements;
+  if (!probes.length) return [];
+  document.body.append(measurementRoot);
+  try {
+    return probes.map(({ cell, content, contentProbe, hasMeasurableContent, rect }) => {
+      const intrinsicContentWidth = Math.max(
+        contentProbe.scrollWidth,
+        contentProbe.getBoundingClientRect().width,
+      );
+      const contentWidth =
+        intrinsicContentWidth > 0
+          ? intrinsicContentWidth
+          : hasMeasurableContent
+            ? content.scrollWidth
+            : 0;
+      const styles = getComputedStyle(cell);
+      const extras = [
+        styles.paddingLeft,
+        styles.paddingRight,
+        styles.borderLeftWidth,
+        styles.borderRightWidth,
+      ].reduce((sum, value) => sum + (Number.parseFloat(value) || 0), 0);
+      return {
+        left: rect.left,
+        right: rect.right,
+        requiredWidthMm: pixelsToMillimetres(contentWidth + extras),
+      };
+    });
+  } finally {
+    measurementRoot.remove();
+  }
 }
 
 function fitTableToContent(editor: Editor, autoArrange = false): boolean {
   const selected = selectedTableCells(editor);
   if (!selected) return false;
+  if (tableCellRects(selected.map).size > 192)
+    return scheduleLargeTableFit(editor, selected, autoArrange);
+  const widthsMm = contentFitWidths(
+    editor,
+    selected,
+    measuredContentWidths(editor, selected),
+    autoArrange,
+  );
+  if (!widthsMm) return false;
+  return applyColumnWidths(editor, selected, widthsMm.map(millimetresToPixels), {
+    layoutMode: "fixed",
+    widthsMm,
+    autoHeight: autoArrange,
+  });
+}
+
+function contentFitWidths(
+  editor: Editor,
+  selected: SelectedTableCells,
+  measurements: CellWidthMeasurement[],
+  autoArrange: boolean,
+): number[] | null {
   const pageMm = editorContentWidthMm(editor) ?? PRINTABLE_WIDTH_MM;
   const constraints = tableWidthConstraints(selected.table);
-  const measurements = measuredContentWidths(editor, selected);
   const contentWidths = calculateContentColumnWidths(
     [
       ...measurements.map((measurement) => ({
@@ -809,7 +899,7 @@ function fitTableToContent(editor: Editor, autoArrange = false): boolean {
     currentColumnWidthsMm(selected, editor),
     editorContentWidthMm(editor) ?? PRINTABLE_WIDTH_MM,
   );
-  if (contentWidths.length !== selected.map.width) return false;
+  if (contentWidths.length !== selected.map.width) return null;
   const totalPx =
     (Math.min(
       editorContentWidthMm(editor) ?? PRINTABLE_WIDTH_MM,
@@ -822,13 +912,87 @@ function fitTableToContent(editor: Editor, autoArrange = false): boolean {
     totalPx,
     constraints,
   );
-  if (!fitted) return false;
-  const widthsMm = fitted.map((width) => (width * 25.4) / 96);
-  return applyColumnWidths(editor, selected, widthsMm.map(millimetresToPixels), {
-    layoutMode: "fixed",
-    widthsMm,
-    autoHeight: autoArrange,
-  });
+  return fitted?.map((width) => (width * 25.4) / 96) ?? null;
+}
+
+const largeFits = new WeakSet<Editor>();
+const yieldTableFit = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+function scheduleLargeTableFit(editor: Editor, selected: SelectedTableCells, autoArrange: boolean) {
+  if (largeFits.has(editor)) return true;
+  const start = editor.state;
+  const width = editorContentWidthMm(editor);
+  const root = editor.view.dom;
+  const ownerDocument = root.ownerDocument;
+  let cancelled = false;
+  const keydown = (event: KeyboardEvent) => {
+    if (event.key === "Escape") cancelled = true;
+  };
+  const valid = () =>
+    !cancelled &&
+    !editor.isDestroyed &&
+    editor.isEditable &&
+    root.isConnected &&
+    editor.state.doc === start.doc &&
+    editor.state.selection.eq(start.selection) &&
+    editor.state.storedMarks === start.storedMarks &&
+    editorContentWidthMm(editor) === width;
+  largeFits.add(editor);
+  const status = ownerDocument.createElement("div");
+  status.className = "table-sizing-status";
+  status.setAttribute("role", "status");
+  status.textContent = "正在调整表格…（Esc 取消）";
+  root.parentElement?.append(status);
+  ownerDocument.addEventListener("keydown", keydown);
+  void (async () => {
+    try {
+      const entries = tableCellRects(selected.map);
+      const iterator = entries.entries();
+      const measurements: CellWidthMeasurement[] = [];
+      for (let index = 0; index < entries.size; index += 64) {
+        await yieldTableFit();
+        if (!valid()) return;
+        measurements.push(...measuredContentWidths(editor, selected, entries, iterator, 64));
+      }
+      const widthsMm = contentFitWidths(editor, selected, measurements, autoArrange);
+      if (!widthsMm) {
+        showAppAlert(TABLE_WIDTH_MESSAGE);
+        return;
+      }
+      const pixels = widthsMm.map(millimetresToPixels);
+      const edits: TableSizingEdit[] = [
+        {
+          pos: selected.tableFrom,
+          attrs: { layoutMode: "fixed", columnWidthsMm: widthsMm },
+        },
+      ];
+      let rows = 0;
+      for (const _ of columnWidthEdits(
+        (pos, attrs) => edits.push({ pos, attrs }),
+        selected,
+        pixels,
+        autoArrange,
+      )) {
+        if (++rows % 8 !== 0) continue;
+        await yieldTableFit();
+        if (!valid()) return;
+      }
+      if (valid()) {
+        commitColumnWidths(
+          editor,
+          editor.state.tr.step(new TableSizingStep(selected.tableFrom, edits)),
+          false,
+        );
+      }
+    } catch {
+      if (valid()) showAppAlert("未能调整表格，原文和格式未改变。请重试。");
+    } finally {
+      ownerDocument.removeEventListener("keydown", keydown);
+      status.remove();
+      largeFits.delete(editor);
+    }
+  })();
+  return true;
 }
 
 function fitTableToPage(editor: Editor): boolean {
@@ -1072,6 +1236,10 @@ function addTableSectionWithInheritedFormatting(
 ): boolean {
   const selected = selectedTableCells(editor);
   if (!selected) return false;
+  if (axis === "row" && selected.map.height >= MAX_TABLE_ROWS) {
+    showAppAlert(TABLE_ROW_LIMIT_MESSAGE);
+    return false;
+  }
   const sourceFormatting: Array<InheritedCellFormatting | null> = [];
   if (axis === "row") {
     const sourceRow = side === "before" ? selected.rect.top : selected.rect.bottom - 1;
@@ -1166,6 +1334,11 @@ function deleteTableSection(editor: Editor, axis: "row" | "column"): boolean {
 
 export function runTableCommand(editor: Editor, command: TableCommand): boolean {
   if (editor.isDestroyed || !editor.isEditable) return false;
+  if (command === "auto-fit-content" || command === "auto-arrange") {
+    const selected = selectedTableCells(editor);
+    if (selected && tableCellRects(selected.map).size > 192)
+      return scheduleLargeTableFit(editor, selected, command === "auto-arrange");
+  }
   const spatial = [
     "delete-table",
     "merge-cells",

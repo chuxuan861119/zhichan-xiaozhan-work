@@ -273,6 +273,7 @@ type MenuBarProps = {
   onZoomReset?(): void;
   onCheckProblems?(): void;
   onAiCorrection?(): void;
+  textPolishAvailable?: boolean;
   onTextPolish?(): void;
   onClearExtraFormatting?(): void;
   onToggleSplitView?(): void;
@@ -349,6 +350,7 @@ export function MenuBar({
   onZoomReset = () => undefined,
   onCheckProblems = () => undefined,
   onAiCorrection = () => undefined,
+  textPolishAvailable,
   onTextPolish = () => undefined,
   onClearExtraFormatting = () => undefined,
   onToggleSplitView,
@@ -1287,11 +1289,9 @@ export function MenuBar({
                         <MenuItem
                           label="小栈AI助手"
                           unavailableReason={
-                            activeBookKind === "claims" ||
-                            activeBookKind === "description" ||
-                            activeBookKind === "abstract"
+                            (textPolishAvailable ?? Boolean(activeBookKind))
                               ? undefined
-                              : "请先打开权利要求书、说明书或说明书摘要。"
+                              : "请先打开一件专利的文档。"
                           }
                           onClick={() => run(onTextPolish)}
                         />

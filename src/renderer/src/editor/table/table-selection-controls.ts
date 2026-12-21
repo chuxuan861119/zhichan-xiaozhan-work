@@ -3,6 +3,7 @@ import { Extension } from "@tiptap/core";
 import { Plugin } from "@tiptap/pm/state";
 import { CellSelection, TableMap } from "@tiptap/pm/tables";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
+import { isTextOnlyTableTransaction, tableCellRects, tableHandlePosition } from "./table-geometry";
 
 type TableContext = {
   map: TableMap;
@@ -228,7 +229,8 @@ function tableSelectionBoundaryDecorations(
       const cellPosition = tableStart + offset;
       const cell = doc.nodeAt(cellPosition);
       if (!cell) continue;
-      const rectangle = map.findCell(offset);
+      const rectangle = tableCellRects(map).get(offset);
+      if (!rectangle) continue;
       const classes: string[] = [];
       if (rectangle.top === bounds.top) classes.push("table-selection-boundary-top");
       if (rectangle.right === bounds.right) classes.push("table-selection-boundary-right");
@@ -269,7 +271,11 @@ export const TableSelectionControls = Extension.create({
         state: {
           init: (_, state) => tableSelectionDecorations(state.doc),
           apply: (transaction, decorations) =>
-            transaction.docChanged ? tableSelectionDecorations(transaction.doc) : decorations,
+            !transaction.docChanged
+              ? decorations
+              : isTextOnlyTableTransaction(transaction)
+                ? decorations.map(transaction.mapping, transaction.doc)
+                : tableSelectionDecorations(transaction.doc),
         },
         props: {
           decorations(state) {
@@ -285,8 +291,9 @@ export const TableSelectionControls = Extension.create({
               if (!(event.target instanceof Element)) return false;
               const handle = event.target.closest<HTMLElement>(".table-selection-handle");
               if (!handle) return false;
-              const cellPosition = Number(handle.dataset.tableSelectionCell);
-              if (!Number.isSafeInteger(cellPosition)) return false;
+              const position = tableHandlePosition(view, handle);
+              if (!position) return false;
+              const { cellPosition } = position;
               event.preventDefault();
               if (handle.dataset.tableSelectionRow !== undefined)
                 return selectTableRow(

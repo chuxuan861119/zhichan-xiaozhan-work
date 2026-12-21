@@ -5,7 +5,48 @@ import { type CanonicalDocument, CanonicalDocumentSchema } from "../../shared/do
 import { tableRegressionDocument } from "../../shared/document/table-regression-fixture.js";
 import { createDefaultPrintSettings } from "../../shared/printing/model.js";
 import type { StoredAsset } from "../assets/asset-store.js";
-import { renderPrintHtml } from "./print-template.js";
+import { renderPrintDocumentsHtml, renderPrintHtml } from "./print-template.js";
+
+test("merged print sections carry their own printable widths", async () => {
+  const { document } = tableRegressionDocument();
+  const wide = {
+    ...document,
+    content: [],
+    page: { ...document.page, widthMm: 210, marginLeftMm: 20, marginRightMm: 20 },
+  };
+  const narrow = { ...wide, page: { ...wide.page, marginLeftMm: 50, marginRightMm: 50 } };
+  const html = await renderPrintDocumentsHtml([narrow, wide], [], {
+    ...createDefaultPrintSettings(document.page).layout,
+    paperSize: "A4",
+    orientation: "portrait",
+    margins: { mode: "document" },
+  });
+  const sections = [
+    ...new DOMParser()
+      .parseFromString(html, "text/html")
+      .querySelectorAll<HTMLElement>("body > section"),
+  ];
+  expect(
+    sections.map((section) =>
+      Number.parseFloat(section.style.getPropertyValue("--patent-print-body-width")),
+    ),
+  ).toEqual([(110 * 96) / 25.4, (170 * 96) / 25.4]);
+});
+
+test("keeps a header spanning into the next row in the same HTML row group", async () => {
+  const { document } = tableRegressionDocument();
+  const table = document.content.find((node) => node.type === "table");
+  if (table?.type !== "table" || !table.rows[0]?.cells[0]) throw new Error("missing table");
+  table.headerRowCount = 1;
+  table.rows[0].cells[0].rowSpan = 2;
+  table.rows.splice(2);
+  table.rows[1]?.cells.shift();
+  const html = await renderPrintHtml(document, []);
+  const dom = new DOMParser().parseFromString(html, "text/html");
+  expect(dom.querySelector("th[rowspan='2']")?.closest("tbody")).not.toBeNull();
+  expect(dom.querySelector("table > thead")).toBeNull();
+  expect(dom.querySelector("th[rowspan='2']")).not.toBeNull();
+});
 
 test("print retains independent paragraph alignment and header emphasis without mutating content", async () => {
   const { document } = tableRegressionDocument();
@@ -318,8 +359,7 @@ describe("print template", () => {
   });
 
   test("repeats the title row and preserves each table-cell border edge", async () => {
-    const document = await referenceDocument();
-    const assets = await referenceAssets(document);
+    const { document } = tableRegressionDocument();
     const table = document.content.find((node) => node.type === "table");
     if (table?.type !== "table") throw new Error("Reference table is missing");
     table.headerRowCount = 1;
@@ -332,7 +372,7 @@ describe("print template", () => {
       left: "double",
     };
 
-    const html = await renderPrintHtml(document, assets);
+    const html = await renderPrintHtml(document, []);
 
     expect(html).toContain("<thead><tr>");
     expect(html).toContain("</thead><tbody><tr>");

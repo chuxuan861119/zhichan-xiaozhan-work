@@ -1,5 +1,8 @@
 import { z } from "zod";
+import type { BlockNode } from "../document/model.js";
+import { visibleTableAnnotations } from "../document/table-annotations.js";
 import type { CanonicalPatent } from "../patent/model.js";
+import { visibleInlineText } from "../patent/text.js";
 
 export const AutomationSearchSchema = z
   .object({
@@ -16,6 +19,29 @@ export type AutomationSearchMatch = {
   blockId: string | null;
   text: string;
 };
+
+function searchableBlockText(block: BlockNode): string {
+  switch (block.type) {
+    case "paragraph":
+    case "heading":
+      return visibleInlineText(block.content);
+    case "block-formula":
+      return block.source;
+    case "bullet-list":
+    case "ordered-list":
+      return block.items.flatMap((item) => item.content.map(searchableBlockText)).join("\n");
+    case "table": {
+      const { name, note } = visibleTableAnnotations(block);
+      const cells = block.rows.flatMap((row) =>
+        row.cells.flatMap((cell) => cell.content.map(searchableBlockText)),
+      );
+      return [name, ...cells, note].filter(Boolean).join("\n");
+    }
+    default:
+      return "";
+  }
+}
+
 export function searchPatent(
   patent: CanonicalPatent,
   query: string,
@@ -36,25 +62,13 @@ export function searchPatent(
       text: text.slice(Math.max(0, at - 80), at + query.length + 120),
     });
   };
-  const textOf = (value: unknown): string => {
-    if (Array.isArray(value)) return value.map(textOf).join("");
-    if (!value || typeof value !== "object") return "";
-    const node = value as Record<string, unknown>;
-    if (node.type === "text" && typeof node.text === "string") return node.text;
-    if (
-      (node.type === "inline-formula" || node.type === "block-formula") &&
-      typeof node.source === "string"
-    )
-      return node.source;
-    return ["content", "items", "rows", "cells"].map((key) => textOf(node[key])).join(" ");
-  };
   add("metadata", null, `${patent.name ?? ""}\n${patent.customer ?? ""}`);
   for (const book of patent.books)
-    for (const block of book.document.content) add(book.kind, block.id, textOf(block));
+    for (const block of book.document.content) add(book.kind, block.id, searchableBlockText(block));
   for (const auxiliary of patent.auxiliaryDocuments) {
     add(`auxiliary:${auxiliary.auxiliaryDocumentId}`, null, auxiliary.title);
     for (const block of auxiliary.document.content)
-      add(`auxiliary:${auxiliary.auxiliaryDocumentId}`, block.id, textOf(block));
+      add(`auxiliary:${auxiliary.auxiliaryDocumentId}`, block.id, searchableBlockText(block));
   }
   return matches;
 }

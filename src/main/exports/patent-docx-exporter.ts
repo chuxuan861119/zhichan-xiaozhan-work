@@ -17,11 +17,16 @@ import {
   TextRun,
 } from "docx";
 import yauzl, { type ZipFile } from "yauzl";
+import { projectAiRevisionBlocks } from "../../shared/document/ai-revisions.js";
 import { DOCX_HEADING_STYLES } from "../../shared/document/docx-heading-style.js";
 import { DOCX_LIST_PARAGRAPH_STYLES } from "../../shared/document/docx-list-style.js";
 import { normalizeTableColumnWidths } from "../../shared/document/table-column-widths.js";
 import { pageBodyWidthMm } from "../../shared/document/table-page-fit.js";
-import type { ExportIssue, ExportReport } from "../../shared/exports/report.js";
+import {
+  type ExportIssue,
+  type ExportReport,
+  pendingAiRevisionExportIssue,
+} from "../../shared/exports/report.js";
 import {
   availablePatentBookKinds,
   type CanonicalPatent,
@@ -301,11 +306,15 @@ export async function createPatentDocxPackage(
   const issues: ExportIssue[] = [];
   const orderedBooks = exportOrder(request).map((bookKind) => {
     const book = patentBook(request.patent, bookKind);
+    const original = drawingBookContent(request.patent, book);
+    const content = projectAiRevisionBlocks(original);
+    if (content !== original && !issues.includes(pendingAiRevisionExportIssue))
+      issues.push(pendingAiRevisionExportIssue);
     return {
       ...book,
       document: {
         ...book.document,
-        content: drawingBookContent(request.patent, book).map((node) =>
+        content: content.map((node) =>
           node.type === "table" ? normalizeTableColumnWidths(node) : node,
         ),
       },

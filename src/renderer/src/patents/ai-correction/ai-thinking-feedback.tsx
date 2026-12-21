@@ -1,5 +1,6 @@
 import { ChevronDown, ChevronUp, Copy } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { UPLOAD_CONSENT_ACTIVITY } from "../../../../shared/ai-correction/text-polish-contract";
 import { SpatialCollapse } from "../../shared/spatial-collapse";
 import "./ai-thinking-feedback.css";
 
@@ -8,7 +9,7 @@ export function useThinkingActivity(
   active: boolean,
   taskKey: string,
   phase: string | null,
-  text: string,
+  text = "",
 ) {
   const records = useRef(
     new Map<string, { started: number; updated: number; phase: string | null; text: string }>(),
@@ -43,27 +44,15 @@ export function useThinkingActivity(
   };
 }
 
-export function AiThinkingFeedback({
+export function AiTaskStatus({
   label,
-  text,
-  truncated,
   activity,
-  onCopy,
+  children,
 }: {
   label: string;
-  text: string;
-  truncated: boolean;
   activity: ReturnType<typeof useThinkingActivity>;
-  onCopy?: (text: string) => boolean | Promise<boolean>;
+  children?: React.ReactNode;
 }) {
-  const [expanded, setExpanded] = useState(false);
-  const [notice, setNotice] = useState("");
-  const content = useRef<HTMLDivElement>(null);
-  const follow = useRef(true);
-  useEffect(() => {
-    if (expanded && text && follow.current && content.current)
-      content.current.scrollTop = content.current.scrollHeight;
-  }, [expanded, text]);
   return (
     <section className="ai-thinking-feedback" aria-label={label}>
       <div className="ai-thinking-feedback__status">
@@ -75,13 +64,47 @@ export function AiThinkingFeedback({
         </span>
         <small>已等待 {activity.elapsed} 秒</small>
       </div>
-      {activity.quiet ? (
+      {label === UPLOAD_CONSENT_ACTIVITY ? (
+        <p className="ai-thinking-feedback__hint">
+          请在「AI 内容发送确认」窗口中选择是否允许发送。
+        </p>
+      ) : activity.quiet ? (
         <p className="ai-thinking-feedback__hint" role="status">
           暂未收到新内容，仍在等待响应。
         </p>
       ) : activity.elapsed >= 30 ? (
         <p className="ai-thinking-feedback__hint">任务尚未完成，您可以切换页面，稍后回来查看。</p>
       ) : null}
+      {children}
+    </section>
+  );
+}
+
+export function AiThinkingFeedback({
+  label,
+  text,
+  truncated,
+  activity,
+  onCopy,
+  inline = false,
+}: {
+  label: string;
+  text: string;
+  truncated: boolean;
+  activity: ReturnType<typeof useThinkingActivity>;
+  onCopy?: (text: string) => boolean | Promise<boolean>;
+  inline?: boolean;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const [notice, setNotice] = useState("");
+  const content = useRef<HTMLDivElement>(null);
+  const follow = useRef(true);
+  useEffect(() => {
+    if (!inline && expanded && text && follow.current && content.current)
+      content.current.scrollTop = content.current.scrollHeight;
+  }, [expanded, inline, text]);
+  return (
+    <AiTaskStatus label={label} activity={activity}>
       <div className="ai-thinking-feedback__actions">
         <button
           type="button"
@@ -117,7 +140,7 @@ export function AiThinkingFeedback({
       {notice ? <small role="status">{notice}</small> : null}
       <SpatialCollapse open={expanded}>
         <div
-          className="ai-thinking-feedback__content"
+          className={`ai-thinking-feedback__content${inline ? " is-inline" : ""}`}
           aria-live="off"
           ref={content}
           data-selectable-tool-text
@@ -135,6 +158,6 @@ export function AiThinkingFeedback({
           )}
         </div>
       </SpatialCollapse>
-    </section>
+    </AiTaskStatus>
   );
 }

@@ -166,14 +166,14 @@ function geometry(scene: CadScene, entities: Map<string, CadScene["entities"][nu
 function onSegment(segment: Segment, t: number): DrawingPoint {
   return { x: segment.a.x + t * segment.dx, y: segment.a.y + t * segment.dy };
 }
-function segmentIntersection(a: Segment, b: Segment): DrawingPoint | null {
+function segmentIntersectionParameter(a: Segment, b: Segment): number {
   const cross = a.dx * b.dy - a.dy * b.dx;
-  if (Math.abs(cross) <= 1e-12 * Math.sqrt(a.length2 * b.length2)) return null;
+  if (Math.abs(cross) <= 1e-12 * Math.sqrt(a.length2 * b.length2)) return NaN;
   const dx = b.a.x - a.a.x,
     dy = b.a.y - a.a.y;
   const t = (dx * b.dy - dy * b.dx) / cross,
     u = (dx * a.dy - dy * a.dx) / cross;
-  return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? onSegment(a, t) : null;
+  return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? t : NaN;
 }
 function circleSegment(circle: Circle, segment: Segment): DrawingPoint[] {
   const dx = circle.center.x - segment.a.x,
@@ -252,7 +252,11 @@ export function resolveCadSnap(
     }
   };
   for (const feature of data.features) consider(feature.point, feature.type);
-  const segments: { segment: Segment; closest: DrawingPoint }[] = [];
+  const intersections = !enabled || enabled.has("intersection");
+  if (state.best && (!intersections || (state.distance === 0 && state.best.type === "endpoint")))
+    return state.best;
+  if (!intersections && enabled && !enabled.has("nearest")) return null;
+  const segments: { segment: Segment; closest: DrawingPoint; distance2: number }[] = [];
   for (const segment of data.segments) {
     const endX = segment.a.x + segment.dx,
       endY = segment.a.y + segment.dy;
@@ -272,8 +276,8 @@ export function resolveCadSnap(
       ),
     );
     const closest = onSegment(segment, t);
-    if ((point.x - closest.x) ** 2 + (point.y - closest.y) ** 2 < limit)
-      segments.push({ segment, closest });
+    const distance2 = (point.x - closest.x) ** 2 + (point.y - closest.y) ** 2;
+    if (distance2 < limit) segments.push({ segment, closest, distance2 });
   }
   const circles = data.circles.filter(
     (circle) =>
@@ -282,21 +286,96 @@ export function resolveCadSnap(
   );
   // Pairwise intersection checks use nearby geometry, not all pairs across
   // the entire drawing. Scene geometry itself is cached between pointer frames.
-  const straight = segments.filter(({ segment }) => segment.straight);
-  for (let i = 0; i < straight.length; i++) {
-    const a = straight[i]!.segment;
-    for (let j = i + 1; j < straight.length; j++) {
-      const b = straight[j]!.segment;
-      const hit = segmentIntersection(a, b);
-      if (hit) consider(hit, "intersection");
+  if (intersections) {
+    const straight = segments.filter(({ segment }) => segment.straight);
+    const tie = limit * 1e-12;
+    // No later intersection can beat a winner within the existing tie band.
+    const optimal = () => state.best?.type === "intersection" && state.distance <= tie;
+    // An intersection cannot be closer than the nearest point on either line.
+    // Keep original visit/tie order and give the projection numeric headroom.
+    const viable = ({ segment, distance2 }: (typeof segments)[number]) => {
+      if (!state.best) return true;
+      const rounding =
+        Number.EPSILON *
+        64 *
+        Math.max(
+          1,
+          Math.abs(point.x),
+          Math.abs(point.y),
+          Math.abs(segment.a.x),
+          Math.abs(segment.a.y),
+          Math.abs(segment.dx),
+          Math.abs(segment.dy),
+        );
+      return distance2 <= (Math.sqrt(state.distance + tie) + rounding) ** 2;
+    };
+    const candidates = straight.filter(viable);
+    for (let i = 0; i < candidates.length; i++) {
+      const item = candidates[i]!;
+      if (!viable(item)) continue;
+      const a = item.segment;
+      for (let j = i + 1; j < candidates.length; j++) {
+        // Don't allocate a point or run the general candidate resolver for
+        // every crossing; keep their exact distance and tie semantics.
+        const t = segmentIntersectionParameter(a, candidates[j]!.segment);
+        if (Number.isNaN(t)) continue;
+        const x = a.a.x + a.dx * t;
+        const y = a.a.y + a.dy * t;
+        const distance = (x - point.x) ** 2 + (y - point.y) ** 2;
+        if (!(distance < limit)) continue;
+        if (
+          state.best &&
+          !(distance < state.distance - tie) &&
+          !(
+            Math.abs(distance - state.distance) <= tie &&
+            priority.intersection < priority[state.best.type]
+          )
+        )
+          continue;
+        state.distance = distance;
+        state.best = { point: { x, y }, type: "intersection" };
+        if (distance <= tie) return state.best;
+      }
+      for (const circle of circles)
+        for (const hit of circleSegment(circle, a)) {
+          consider(hit, "intersection");
+          if (optimal()) return state.best;
+        }
     }
-    for (const circle of circles)
-      for (const hit of circleSegment(circle, a)) consider(hit, "intersection");
+    const circleCandidates = circles.map((circle) => ({
+      circle,
+      // Distance to the circumference is a lower bound for any intersection.
+      // Near tangency, allow square-root-scale numerical error.
+      distance: Math.abs(
+        Math.hypot(point.x - circle.center.x, point.y - circle.center.y) - circle.radius,
+      ),
+      rounding:
+        Math.sqrt(Number.EPSILON) *
+        16 *
+        Math.max(1, circle.radius, Math.abs(circle.center.x), Math.abs(circle.center.y)),
+    }));
+    const viableCircle = (item: (typeof circleCandidates)[number], max: number) =>
+      item.distance <= max + item.rounding;
+    let max = Math.sqrt(state.distance + tie);
+    const viableCircles = circleCandidates.filter((item) => viableCircle(item, max));
+    for (let i = 0; i < viableCircles.length; i++) {
+      const a = viableCircles[i]!;
+      if (!viableCircle(a, max)) continue;
+      for (let j = i + 1; j < viableCircles.length; j++) {
+        const b = viableCircles[j]!;
+        if (!viableCircle(b, max)) continue;
+        const previousDistance = state.distance;
+        for (const hit of circleIntersection(a.circle, b.circle)) {
+          consider(hit, "intersection");
+          if (optimal()) return state.best;
+        }
+        if (state.distance !== previousDistance) {
+          max = Math.sqrt(state.distance + tie);
+          if (!viableCircle(a, max)) break;
+        }
+      }
+    }
   }
-  for (let i = 0; i < circles.length; i++)
-    for (let j = i + 1; j < circles.length; j++) {
-      for (const hit of circleIntersection(circles[i]!, circles[j]!)) consider(hit, "intersection");
-    }
   if (state.best) return state.best;
   for (const item of segments) consider(item.closest, "nearest");
   for (const circle of circles) {

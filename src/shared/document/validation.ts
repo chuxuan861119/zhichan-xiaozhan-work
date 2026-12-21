@@ -1,3 +1,4 @@
+import { z } from "zod";
 import type { AppResult } from "../ipc/result.js";
 import {
   type AssetDescriptor,
@@ -7,9 +8,13 @@ import {
   CanonicalDocumentSchema,
   type InlineNode,
   MAX_DOCUMENT_NODES,
+  MAX_TABLE_ROWS,
   type ParagraphNode,
   type PatentBookDocument,
   PatentBookDocumentSchema,
+  TableNodeSchema,
+  type TableRow,
+  TableRowSchema,
 } from "./model.js";
 
 function invalidDocument(message: string): AppResult<CanonicalDocument> {
@@ -223,6 +228,11 @@ function validateBookReferences(
 }
 
 const BookMetadataSchema = PatentBookDocumentSchema.omit({ content: true });
+// This schema is only used after each row passes the original TableRowSchema.
+// The inherited table refinements, plus global identity/asset validation, still run.
+const ValidatedRowsTableSchema = TableNodeSchema.safeExtend({
+  rows: z.array(z.custom<TableRow>()).min(1).max(MAX_TABLE_ROWS),
+});
 
 function freezeValidatedBlock(value: unknown): void {
   if (!value || typeof value !== "object" || Object.isFrozen(value)) return;
@@ -237,6 +247,7 @@ function freezeValidatedBlock(value: unknown): void {
  */
 export function createImmutablePatentBookValidator() {
   const blocks = new WeakMap<BlockNode, BlockNode>();
+  const rows = new WeakMap<TableRow, TableRow>();
   return (
     input: PatentBookDocument,
     ids: ReadonlySet<string>,
@@ -251,7 +262,23 @@ export function createImmutablePatentBookValidator() {
     for (const block of content) {
       let cached = blocks.get(block);
       if (!cached) {
-        const result = BlockNodeSchema.safeParse(block);
+        let result: z.ZodSafeParseResult<BlockNode>;
+        if (block.type === "table") {
+          const normalizedRows: TableRow[] = [];
+          for (const row of block.rows) {
+            let normalized = rows.get(row);
+            if (!normalized) {
+              const parsedRow = TableRowSchema.safeParse(row);
+              if (!parsedRow.success)
+                return invalidPatentBookDocument("文档结构无效或包含不支持的内容。");
+              normalized = parsedRow.data;
+              freezeValidatedBlock(normalized);
+              rows.set(row, normalized);
+            }
+            normalizedRows.push(normalized);
+          }
+          result = ValidatedRowsTableSchema.safeParse({ ...block, rows: normalizedRows });
+        } else result = BlockNodeSchema.safeParse(block);
         if (!result.success) return invalidPatentBookDocument("文档结构无效或包含不支持的内容。");
         cached = result.data;
         freezeValidatedBlock(cached);

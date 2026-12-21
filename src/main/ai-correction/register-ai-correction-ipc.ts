@@ -5,6 +5,7 @@ import {
   AiCorrectionProfileRequestSchema,
   AiCorrectionStartRequestSchema,
   AiModelDiscoveryRequestSchema,
+  type AiModelDiscoveryResult,
   AiProviderDocsRequestSchema,
   AiTextHashRequestSchema,
 } from "../../shared/ai-correction/contract.js";
@@ -39,12 +40,14 @@ type Dependencies = {
   readSettings(): Promise<AiCorrectionSettings>;
   updateSettings(settings: AiCorrectionSettings): Promise<AiCorrectionSettings>;
   vault: {
+    readonly credentialRevision?: number;
+    withApiKey?<T>(profileId: string, use: (key: string) => Promise<T>): Promise<T>;
     listProfileIds(): Promise<string[]>;
     hasUnindexedCredentials?(): Promise<boolean>;
     setApiKey(
       profileId: string,
       apiKey: string,
-      options?: { resetUnavailable?: boolean },
+      options?: { resetUnavailable?: boolean; commitSettings?: () => Promise<void> },
     ): Promise<void>;
     clearApiKey(profileId: string): Promise<void>;
   };
@@ -88,7 +91,11 @@ type Dependencies = {
     ): Promise<unknown>;
   };
   testConnection(profileId: string): Promise<void>;
-  discoverModels(input: { baseUrl: string; apiKey: string; timeoutMs: number }): Promise<string[]>;
+  discoverModels(input: {
+    baseUrl: string;
+    apiKey: string;
+    timeoutMs: number;
+  }): Promise<AiModelDiscoveryResult>;
   openExternal(url: string): Promise<void>;
 };
 
@@ -150,6 +157,11 @@ export function registerAiCorrectionIpc(register: Register, dependencies: Depend
     const supported = settings ?? (await readSupportedSettings());
     return {
       settings: supported,
+      ...(dependencies.vault.credentialRevision === undefined
+        ? {}
+        : {
+            credentialRevision: dependencies.vault.credentialRevision,
+          }),
       credentialStatusUnknown: (await dependencies.vault.hasUnindexedCredentials?.()) ?? false,
       credentialProfileIds: (await dependencies.vault.listProfileIds()).filter((id) =>
         supported.profiles.some((profile) => profile.profileId === id),
@@ -190,7 +202,7 @@ export function registerAiCorrectionIpc(register: Register, dependencies: Depend
   register(IPC_CHANNELS.aiCorrectionSetApiKey, async (event, input) => {
     try {
       const request = AiApiKeyRequestSchema.parse(input);
-      const settings = await readSupportedSettings();
+      const settings = request.settings ?? (await readSupportedSettings());
       if (!settings.profiles.some(({ profileId }) => profileId === request.profileId)) {
         throw new AiModelNotFoundError("找不到要保存密钥的 AI 模型。");
       }
@@ -199,6 +211,17 @@ export function registerAiCorrectionIpc(register: Register, dependencies: Depend
           ok: false,
           error: { code: "CANCELLED", message: "已取消密钥重置，原密钥文件未更改。" },
         };
+      }
+      if (request.settings) {
+        let committed: AiCorrectionSettings | undefined;
+        await dependencies.vault.setApiKey(request.profileId, request.apiKey, {
+          ...(request.resetUnavailable ? { resetUnavailable: true } : {}),
+          commitSettings: async () => {
+            committed = await dependencies.updateSettings(settings);
+          },
+        });
+        if (!committed) throw new Error("未完成模型配置保存，请重试。");
+        return { ok: true, value: await state(committed) };
       }
       if (request.resetUnavailable)
         await dependencies.vault.setApiKey(request.profileId, request.apiKey, {
@@ -238,12 +261,27 @@ export function registerAiCorrectionIpc(register: Register, dependencies: Depend
         throw new Error("预置提供商的服务地址不可修改。");
       }
       const settings = await readSupportedSettings();
-      const models = await dependencies.discoverModels({
-        baseUrl: preset?.baseUrl ?? request.baseUrl,
-        apiKey: request.apiKey,
-        timeoutMs: settings.timeoutMs,
-      });
-      return { ok: true, value: { models } };
+      const discover = (apiKey: string) =>
+        dependencies.discoverModels({
+          baseUrl: request.baseUrl,
+          apiKey,
+          timeoutMs: settings.timeoutMs,
+        });
+      if (request.profileId) {
+        const profile = settings.profiles.find((item) => item.profileId === request.profileId);
+        if (
+          !dependencies.vault.withApiKey ||
+          profile?.providerId !== request.providerId ||
+          profile.baseUrl !== request.baseUrl
+        )
+          throw new Error("模型配置已变化，请重新打开设置。");
+        return {
+          ok: true,
+          value: await dependencies.vault.withApiKey(request.profileId, discover),
+        };
+      }
+      if (!request.apiKey) throw new Error("请输入 API Key。");
+      return { ok: true, value: await discover(request.apiKey) };
     } catch (error) {
       return failure(error);
     }
@@ -344,10 +382,11 @@ export function registerAiCorrectionIpc(register: Register, dependencies: Depend
     try {
       if (!dependencies.polish.cancelConversation)
         throw new Error("小栈AI助手连续对话尚未接入。\n");
-      dependencies.polish.cancelConversation(
+      const stopped = dependencies.polish.cancelConversation(
         TextPolishConversationCancelRequestSchema.parse(input),
         event,
       );
+      if (stopped === false) throw new Error("本轮回复已结束。如已有修订，可在正文中审阅或拒绝。");
       return { ok: true, value: undefined };
     } catch (error) {
       return failure(error);

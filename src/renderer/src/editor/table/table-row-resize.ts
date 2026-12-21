@@ -9,6 +9,7 @@ import {
   TABLE_ROW_HEIGHT_MIN_MM,
 } from "../../../../shared/document/model";
 import { isBlankTableCell, setTableRowHeightByIndexes } from "./table-commands";
+import { isTextOnlyTableTransaction, tableCellRects, tableHandlePosition } from "./table-geometry";
 import { inspectTableSelection } from "./table-selection";
 
 const PIXELS_PER_MILLIMETRE = 96 / 25.4;
@@ -43,7 +44,7 @@ function rowResizeDecorations(doc: ProseMirrorNode): DecorationSet {
       const offsets = new Set(map.map.slice(row * map.width, (row + 1) * map.width));
       for (const offset of offsets) {
         // A rowspan has no horizontal edge inside it; expose only its actual bottom edge.
-        if (map.findCell(offset).bottom !== row + 1) continue;
+        if (tableCellRects(map).get(offset)?.bottom !== row + 1) continue;
         const cellPosition = tableStart + offset;
         decorations.push(
           Decoration.widget(
@@ -74,19 +75,14 @@ function beginRowResize(editor: Editor, handle: HTMLElement, event: MouseEvent):
   if (!editor.isEditable) return true;
   if (event.button !== 0) return true;
   const rowIndex = Number(handle.dataset.tableRowResize);
-  const cellPosition = Number(handle.dataset.tableSelectionCell);
-  const tableFrom = Number(handle.dataset.tableFrom);
-  if (
-    !Number.isSafeInteger(rowIndex) ||
-    !Number.isSafeInteger(cellPosition) ||
-    !Number.isSafeInteger(tableFrom)
-  )
-    return false;
+  const position = tableHandlePosition(editor.view, handle);
+  if (!Number.isSafeInteger(rowIndex) || !position) return false;
+  const { tableFrom } = position;
 
   const currentSelection = inspectTableSelection(editor);
   const selectedRows =
     editor.state.selection instanceof CellSelection &&
-    currentSelection.tableFrom === Number(handle.dataset.tableFrom) &&
+    currentSelection.tableFrom === tableFrom &&
     currentSelection.selectedRowIndexes.includes(rowIndex)
       ? currentSelection.selectedRowIndexes
       : [rowIndex];
@@ -207,7 +203,11 @@ export const TableRowResize = Extension.create({
         state: {
           init: (_, state) => rowResizeDecorations(state.doc),
           apply: (transaction, decorations) =>
-            transaction.docChanged ? rowResizeDecorations(transaction.doc) : decorations,
+            !transaction.docChanged
+              ? decorations
+              : isTextOnlyTableTransaction(transaction)
+                ? decorations.map(transaction.mapping, transaction.doc)
+                : rowResizeDecorations(transaction.doc),
         },
         props: {
           decorations(state) {

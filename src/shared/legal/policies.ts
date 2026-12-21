@@ -1,3 +1,4 @@
+import { INSTALLATION_TERMS } from "../usage-statistics/installation.js";
 import { USAGE_TERMS } from "../usage-statistics/model.js";
 import type { AgreementState } from "./model.js";
 
@@ -14,17 +15,21 @@ export function legalSections(document: LegalDocument, state: AgreementState): P
   const contact =
     state.policy.contact || "正式联系方式待发布前填写；您可通过软件帮助菜单中的联系入口反馈问题";
   const disclosure = state.statistics?.disclosure;
+  const installationMode = state.statistics?.protocol === 6;
+  const usageTerms = installationMode ? INSTALLATION_TERMS : USAGE_TERMS;
   const statisticsSections = [
-    section("用途与独立选择", USAGE_TERMS[0]),
-    section("前台时长的统计口径", USAGE_TERMS[1]),
-    section("发送字段、频率与统计限制", USAGE_TERMS[2]),
-    section("不收集的内容与网络连接", USAGE_TERMS[3]),
-    section("关闭、撤回与已汇总数据", USAGE_TERMS[4]),
+    section("用途与独立选择", usageTerms[0]),
+    section("前台时长的统计口径", usageTerms[1]),
+    section("发送字段、频率与统计限制", usageTerms[2]),
+    section("不收集的内容与网络连接", usageTerms[3]),
+    section("关闭、撤回与已汇总数据", usageTerms[4]),
     section(
       "接收方与存储",
       `统计运营主体：${disclosure?.operator || "未配置"}；联系方式：${disclosure?.contact || "未配置"}；接收方：${disclosure?.recipient || "未配置"}；存储地域：${disclosure?.region || "未配置"}。`,
       state.statistics?.available
-        ? `汇总统计保存期限为 ${disclosure?.retentionMonths} 个月，按公布的保留和删除规则处理。`
+        ? installationMode
+          ? "安装明细保存 90 天。"
+          : `汇总统计保存期限为 ${disclosure?.retentionMonths} 个月，按公布的保留和删除规则处理。`
         : "统计服务当前未开放，不计时、不上报。运营主体、接收方、地域、期限及网络日志规则完整公布并完成相应平台验证后，才允许确认参与。",
       `网络安全日志规则：${disclosure?.securityLogNotice || "尚未配置，正式开放前须说明用途、字段、权限、保留期限及删除安排。"}`,
     ),
@@ -34,13 +39,13 @@ export function legalSections(document: LegalDocument, state: AgreementState): P
     return [
       section(
         "提供方与协议适用范围",
-        `这是 ${operator} 发布的知产小栈Work 1.1.8 GPL-3.0 开源版。联系渠道：${contact}。软件许可完整文本见仓库 LICENSE。`,
+        `这是 ${operator} 发布的知产小栈 Work ${state.appVersion} GPL-3.0 开源版。联系渠道：${contact}。软件许可完整文本见仓库 LICENSE。`,
         "本页说明使用方式与数据处理，不对 GPL-3.0 授予的运行、复制、修改和再分发权利附加限制。核心编辑、保存、检查、恢复、导出和打印在本机完成，无需注册软件账户。确认用于确认已阅读相关说明；AI 材料发送和 Agent CLI 授权须另行明确选择。",
       ),
       section(
         "使用许可与费用",
-        "本开源版按 GNU GPL-3.0 发布，个人与企业均可依许可证使用，包括商业用途。对外分发二进制程序或修改版时，须按 GPL-3.0 提供对应源码、保留必要声明并履行适用义务。用户撰写的专利文稿不因此要求公开。第三方组件保留各自许可证。",
-        "官网其他发行版本及服务按各自条款提供，其企业授权条件不适用于本开源版，也不撤回已授予的 GPL-3.0 权利。第三方模型由用户自行配置，相关费用按服务商规则处理。源码按 GPL-3.0 规定在适用法律允许范围内不提供担保，责任与法定权利以许可证及适用法律为准。",
+        "本开源版按 GNU GPL-3.0 发布，个人、企业和其他机构均可免费使用，包括商业用途。对外分发二进制程序或修改版时，须按 GPL-3.0 提供对应源码、保留必要声明并履行适用义务。用户撰写的专利文稿不因此要求公开。第三方组件保留各自许可证。",
+        "第三方模型由用户自行配置，相关费用按服务商规则处理。源码按 GPL-3.0 规定在适用法律允许范围内不提供担保，责任与法定权利以许可证及适用法律为准。",
       ),
       section(
         "功能范围与运行环境",
@@ -72,7 +77,9 @@ export function legalSections(document: LegalDocument, state: AgreementState): P
       section(
         "使用统计",
         USAGE_TERMS[0],
-        "统计发送粗粒度活跃贡献、前台时长区间次数、运行平台、公开完整软件版本和发行渠道，不发送操作系统精确版本、硬件配置或专利文档等私人内容。前台静置可能计入，数据不是精确人数或实际工作时长。具体字段、接收方、日志和期限见隐私政策及使用统计告知。",
+        installationMode
+          ? INSTALLATION_TERMS[2]
+          : "统计发送活跃贡献、每日累计前台时长（整秒）、前台时长区间次数、运行平台、公开完整软件版本和发行渠道，不发送操作系统精确版本、硬件配置或专利文档等私人内容。前台静置可能计入，数据不是精确人数或实际工作时长。具体字段、接收方、日志和期限见隐私政策及使用统计告知。",
         "您可随时在帮助 → 软件使用协议 → 使用统计关闭。协议确认不会自动恢复已关闭的统计。统计处理目的、方式或信息范围变化时，原授权不能自动覆盖变化后的处理。",
       ),
       section(

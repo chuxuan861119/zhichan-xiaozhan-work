@@ -150,6 +150,7 @@ function convertParagraphBlocks(
 ): BlockNode[] {
   const blocks: BlockNode[] = [];
   let inlines: InlineNode[] = [];
+  let previousInlineDisplay = false;
   const flush = () => {
     if (inlines.length === 0 && blocks.length > 0) return;
     const base = paragraphNode({ ...paragraph, inlines: [] }, options.mode, true, formalRole);
@@ -157,7 +158,24 @@ function convertParagraphBlocks(
     inlines = [];
   };
   for (const inline of paragraph.inlines) {
-    if (inline.type === "image") {
+    const previous = previousInlineDisplay;
+    previousInlineDisplay = false;
+    if (
+      inline.type === "formula" &&
+      inline.display &&
+      formalRole !== "title" &&
+      options.bookKind !== "claims"
+    ) {
+      if (inlines.length) flush();
+      blocks.push({
+        id: randomUuid(),
+        type: "block-formula",
+        source: inline.latex,
+        formulaKind: inferFormulaKind(inline.latex),
+        alignment: inline.alignment ?? (paragraph.alignment === "right" ? "right" : "center"),
+        ...formulaStyle(inline),
+      });
+    } else if (inline.type === "image") {
       flush();
       const resolved = options.resolveImage?.(inline.relationshipId, inline.partName) ?? null;
       if (resolved) {
@@ -183,6 +201,10 @@ function convertParagraphBlocks(
         blocks.push({ id: randomUuid(), type: "page-break" });
       }
     } else {
+      if (inline.type === "formula" && inline.display) {
+        if (previous) inlines.push({ type: "hard-break" });
+        previousInlineDisplay = true;
+      }
       inlines.push(...convertInline(inline, options.mode));
     }
   }
@@ -196,7 +218,14 @@ function paragraphNode(
   preserveHeading: boolean,
   formalRole: FormalParagraphRole = "body",
 ): ParagraphNode | Extract<BlockNode, { type: "heading" }> {
-  const content = paragraph.inlines.flatMap((inline) => convertInline(inline, mode));
+  const content: InlineNode[] = [];
+  let previousDisplayFormula = false;
+  for (const inline of paragraph.inlines) {
+    const displayFormula = inline.type === "formula" && inline.display === true;
+    if (displayFormula && previousDisplayFormula) content.push({ type: "hard-break" });
+    content.push(...convertInline(inline, mode));
+    previousDisplayFormula = displayFormula;
+  }
   const heading =
     preserveHeading && formalRole !== "title"
       ? formalRole === "heading"
@@ -409,6 +438,13 @@ function paragraphAttributes(
   };
 }
 
+function formulaStyle(inline: Extract<WordInline, { type: "formula" }>) {
+  return {
+    ...(inline.color ? { color: inline.color } : {}),
+    ...(inline.fontSizePt != null ? { fontSizePt: inline.fontSizePt } : {}),
+  };
+}
+
 function convertInline(
   inline: WordInline,
   mode: DocxConversionMode,
@@ -424,6 +460,7 @@ function convertInline(
         type: "inline-formula",
         source: inline.latex,
         formulaKind: inferFormulaKind(inline.latex),
+        ...formulaStyle(inline),
       },
     ];
   }
@@ -476,29 +513,52 @@ function convertTable(
   const columns = Math.max(
     1,
     table.columnWidthsTwips.length,
-    ...table.rows.map((row) => row.cells.reduce((sum, cell) => sum + cell.colSpan, 0)),
+    ...table.rows.map(
+      (row) =>
+        (row.gridBefore ?? 0) +
+        (row.gridAfter ?? 0) +
+        row.cells.reduce((sum, cell) => sum + cell.colSpan, 0),
+    ),
   );
-  const sourceWidths =
-    table.columnWidthsTwips.length > 0 ? table.columnWidthsTwips : Array(columns).fill(2400);
+  const sourceWidths = Array.from(
+    { length: Math.min(1_000, columns) },
+    (_, i) => table.columnWidthsTwips[i] ?? 2400,
+  );
   const totalWidth = sourceWidths.reduce((sum, width) => sum + width, 0) || columns;
   const scale = table.widthTwips ? table.widthTwips / totalWidth : 1;
   const columnWidthsMm = sourceWidths.map((width) =>
     Math.min(500, Math.max(0.1, (width * scale * 25.4) / 1440)),
   );
-  const activeVerticalMerges = new Map<number, TableCell>();
+  let activeVerticalMerges = new Map<number, TableCell>();
+  const omittedGrid = (colSpan: number): TableCell => ({
+    id: randomUuid(),
+    omittedGrid: true,
+    rowSpan: 1,
+    colSpan,
+    horizontalAlignment: "left",
+    verticalAlignment: "top",
+    borderStyle: "none",
+    paddingMm: { top: 0, right: 0, bottom: 0, left: 0 },
+    content: [placeholderParagraph("", mode)],
+  });
   const rows = table.rows.map((row) => {
-    let column = 0;
+    const before = row.gridBefore ?? 0;
+    const after = row.gridAfter ?? 0;
+    let column = before;
     let coveredColumns = 0;
-    const cells: TableCell[] = [];
+    const cells: TableCell[] = before > 0 ? [omittedGrid(before)] : [];
+    const nextMerges = new Map<number, TableCell>();
     for (const sourceCell of row.cells) {
       if (sourceCell.verticalMerge === "continue") {
         const active = activeVerticalMerges.get(column);
         if (active) {
           active.rowSpan += 1;
           coveredColumns += sourceCell.colSpan;
+          nextMerges.set(column, active);
+          column += sourceCell.colSpan;
+          continue;
         }
-        column += sourceCell.colSpan;
-        continue;
+        // An orphan continuation is still a real source cell. Do not drop its text.
       }
       const cell: TableCell = {
         id: randomUuid(),
@@ -529,10 +589,11 @@ function convertTable(
         }),
       };
       cells.push(cell);
-      if (sourceCell.verticalMerge === "restart") activeVerticalMerges.set(column, cell);
-      else activeVerticalMerges.delete(column);
+      if (sourceCell.verticalMerge === "restart") nextMerges.set(column, cell);
       column += sourceCell.colSpan;
     }
+    if (after > 0) cells.push(omittedGrid(after));
+    activeVerticalMerges = nextMerges;
     if (cells.length === 0 && coveredColumns !== columns) {
       cells.push({
         id: randomUuid(),
@@ -552,12 +613,14 @@ function convertTable(
         : {}),
     };
   });
+  const firstBodyRow = table.rows.findIndex((row) => !row.header);
   return {
     id: randomUuid(),
     type: "table",
     columnWidthsMm,
     layoutMode: table.layoutMode ?? "fit-page",
-    headerRowCount: table.rows[0]?.header ? 1 : 0,
+    ...(table.tableAlignment ? { tableAlignment: table.tableAlignment } : {}),
+    headerRowCount: firstBodyRow < 0 ? table.rows.length : firstBodyRow,
     rows,
   };
 }

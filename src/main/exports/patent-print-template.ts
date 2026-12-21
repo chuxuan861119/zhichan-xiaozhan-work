@@ -135,7 +135,9 @@ export async function createPatentPrintPackage(
         book,
         html: await renderPrintHtml(printableBook(request.patent, book), request.assets, {
           includeDocumentHeader: false,
-          onIssue: (issue) => issues.push(issue),
+          onIssue: (issue) => {
+            if (!issues.includes(issue)) issues.push(issue);
+          },
           figureLabel: (nodeId) => {
             if (book.kind !== "description-drawings" && book.kind !== "abstract-drawing") {
               return null;

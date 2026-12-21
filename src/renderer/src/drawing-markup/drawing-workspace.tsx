@@ -1112,7 +1112,7 @@ export function DrawingWorkspace({
   }
   const persistedProjects = useRef(session.patent.drawingProjects);
   const durableProjects = useRef(session.patent.drawingProjects);
-  const saveQueue = useRef<CadBackgroundSave | null>(null);
+  const saveQueue = useRef<CadBackgroundSave<DrawingProject> | null>(null);
   const checkpointWriter = useRef<CadcraftClient | null>(null);
   async function materializeCheckpoint(checkpoint: CadCommandCheckpoint) {
     checkpointWriter.current = ensureCadcraftClient(checkpointWriter.current);
@@ -1129,7 +1129,8 @@ export function DrawingWorkspace({
         bytes: Uint8Array.from(bytes),
         frame: { mapping: project.cad!.mapping, width: project.width, height: project.height },
       });
-      if (!result.ok) throw new Error(result.error.message);
+      if (!result.ok)
+        throw Object.assign(new Error(result.error.message), { code: result.error.code });
       assertCadPreviewFrame({ ...project, cad: project.cad! }, result.value);
       return {
         cad: result.value.cad,
@@ -1144,6 +1145,7 @@ export function DrawingWorkspace({
       (pending) => {
         setCheckpointSaving(pending);
         if (!pending) {
+          pruneCadDrafts();
           setCheckpointError(false);
           setFailure((message) =>
             message.startsWith("图纸尚未保存，编辑内容已保留。") ? "" : message,
@@ -1156,6 +1158,30 @@ export function DrawingWorkspace({
       },
     );
     return saveQueue.current;
+  }
+  function pruneCadDrafts() {
+    // A batch composition may have staged several valid revisions without
+    // publishing any yet. A concurrent save finishing must not collect them.
+    if (!draftCheckpoints.current || cadTransaction.current) return;
+    const candidates = [
+      state.current.current,
+      annotationSync.current?.latest,
+      replacementSource.current?.project,
+      sizeGesture.current,
+    ].filter((p): p is DrawingProject => !!p);
+    draftCheckpoints.current.retainReferenced(
+      [
+        ...state.current.projects,
+        ...persistedProjects.current,
+        ...histories.retainedProjects(),
+        ...(saveQueue.current?.retainedProjects() ?? []),
+        ...candidates,
+      ],
+      [
+        copiedDetail.current?.cadSource?.assetId,
+        ...(copiedBase.current?.details ?? []).map((d) => d.cadSource?.assetId),
+      ],
+    );
   }
   const paintedNativeLabelIds =
     current && liveScene ? visibleNativeLabelIds(current, liveScene) : new Set<string>();
@@ -1174,7 +1200,8 @@ export function DrawingWorkspace({
     historyLabel?: string,
     preserveReplacementWidths = false,
     naturalSizeFigureIds: readonly string[] = [],
-  ) {
+    onBatchCommitted?: () => void,
+  ): Promise<void> | undefined {
     const pendingAnnotations = annotationSync.current?.latest;
     if (pendingAnnotations) {
       const candidate = next.find((p) => p.projectId === pendingAnnotations.projectId);
@@ -1195,8 +1222,17 @@ export function DrawingWorkspace({
           !drawingEditEqual(before.baseFragments, project.baseFragments))
       );
     });
-    if (dirty.length && !cadTransaction.current) {
-      void synchronizeBatch(
+    const isDraft = (assetId: string | undefined) =>
+      assetId !== undefined && draftCheckpoints.current?.get(assetId) !== undefined;
+    const needsAssetPreparation = next.some(
+      (p) => isDraft(p.cad?.assetId) || p.detailViews?.some((d) => isDraft(d.cadSource?.assetId)),
+    );
+    if (
+      (dirty.length ||
+        (onBatchCommitted && (saveQueue.current?.pending || needsAssetPreparation))) &&
+      !cadTransaction.current
+    ) {
+      const task = synchronizeBatch(
         next,
         dirty,
         assets,
@@ -1204,11 +1240,12 @@ export function DrawingWorkspace({
         historyLabel,
         preserveReplacementWidths,
         naturalSizeFigureIds,
-      ).catch(status);
+        onBatchCommitted,
+      );
+      if (onBatchCommitted) return task;
+      void task.catch(status);
       return;
     }
-    state.current.projects = next;
-    setProjects(next);
     const saved = next.map((project) => {
       const cached = savedProjectCache.get(project);
       if (cached) return cached;
@@ -1220,7 +1257,7 @@ export function DrawingWorkspace({
     const abstractFigureId = state.current.session.patent.abstractDrawingFigureId;
     const publish = (ready: DrawingProject[], readyAssets: typeof assets) => {
       const edits = drawingProjectEdits(durableProjects.current, ready);
-      patents.updatePatentFigures(
+      const accepted = patents.updatePatentFigures(
         session.patentId,
         figures,
         abstractFigureId,
@@ -1231,12 +1268,18 @@ export function DrawingWorkspace({
         preserveReplacementWidths,
         naturalSizeFigureIds,
       );
+      if (onBatchCommitted && accepted === false)
+        throw new Error("当前专利无法保存图纸，本次批量操作未生效。");
       durableProjects.current = ready;
     };
-    if (
-      saveQueue.current?.pending ||
-      saved.some((p) => p.cad && checkpoints().get(p.cad.assetId))
-    ) {
+    const needsQueue = saveQueue.current?.pending || needsAssetPreparation;
+    if (onBatchCommitted) {
+      if (needsQueue) throw new Error("图纸工作稿尚未准备完成，本次批量操作未生效。");
+      publish(saved, assets);
+    }
+    state.current.projects = next;
+    setProjects(next);
+    if (!onBatchCommitted && needsQueue) {
       const queue = backgroundSaves();
       // Figure insertion/replacement is a separate document operation, not an
       // obsolete drawing snapshot. Keep it as a queue barrier.
@@ -1252,10 +1295,12 @@ export function DrawingWorkspace({
         );
       };
       if (historyLabel || preserveReplacementWidths || naturalSizeFigureIds.length)
-        queue.enqueue(save);
-      else queue.enqueueLatest(save, figures);
-    } else publish(saved, assets);
+        queue.enqueue(save, saved);
+      else queue.enqueueLatest(save, figures, saved);
+    } else if (!onBatchCommitted) publish(saved, assets);
     persistedProjects.current = saved;
+    onBatchCommitted?.();
+    pruneCadDrafts();
     setPreview(null);
     setPreviewMode(false);
   }
@@ -1430,11 +1475,14 @@ export function DrawingWorkspace({
     historyLabel?: string,
     preserveReplacementWidths = false,
     naturalSizeFigureIds: readonly string[] = [],
+    onBatchCommitted?: () => void,
   ) {
     cadTransaction.current = true;
     setBusy(true);
     const baseline = state.current.projects;
     try {
+      if (onBatchCommitted && saveQueue.current?.pending && !(await saveQueue.current.flush()))
+        throw new Error("请先解决未保存的图纸工作稿，再重试批量操作。");
       const client = compositionClient();
       const updated = new Map<string, DrawingProject>();
       for (const project of dirty) {
@@ -1454,18 +1502,32 @@ export function DrawingWorkspace({
         );
         updated.set(project.projectId, ready);
       }
+      let ready = next.map((p) => updated.get(p.projectId) ?? p);
+      if (onBatchCommitted) {
+        // For a history transaction, prepare every referenced asset before
+        // publishing any of its projects or moving the history cursor.
+        const resolved = [];
+        for (const project of ready) resolved.push(await checkpoints().resolve(project));
+        ready = resolved.map((r) => r.project);
+        assets = mergeAssets(
+          mergeAssets(state.current.session.patent.assets, assets),
+          resolved.flatMap((r) => r.assets),
+        );
+      }
       if (state.current.projects !== baseline)
         throw new Error("图纸已发生变化，本次批量操作未覆盖新内容。");
       persist(
-        next.map((p) => updated.get(p.projectId) ?? p),
+        ready,
         assets,
         figures,
         historyLabel,
         preserveReplacementWidths,
         naturalSizeFigureIds,
+        onBatchCommitted,
       );
     } finally {
       cadTransaction.current = false;
+      pruneCadDrafts();
       setBusy(false);
     }
   }
@@ -1821,12 +1883,14 @@ export function DrawingWorkspace({
       client = new CadcraftClient();
       exporting = true;
       setBusy(true);
-      const ids = new Set([
-        project.cad!.assetId,
-        ...(project.detailViews ?? []).flatMap((detail) =>
-          detail.cadSource ? [detail.cadSource.assetId] : [],
-        ),
-      ]);
+      const ids = project.cad?.unified
+        ? cadSynchronizationSourceIds(project)
+        : new Set([
+            project.cad!.assetId,
+            ...(project.detailViews ?? []).flatMap((detail) =>
+              detail.cadSource ? [detail.cadSource.assetId] : [],
+            ),
+          ]);
       const sources = await Promise.all(
         [...ids].map(async (id) => [id, await readCadDetail(id)] as const),
       );
@@ -1890,7 +1954,7 @@ export function DrawingWorkspace({
   }
   async function performUndoRedo(direction: "undo" | "redo", activeId: string) {
     if (cadSynchronization.current) await cadSynchronization.current;
-    if (state.current.current?.projectId !== activeId) return;
+    if (cadTransaction.current || state.current.current?.projectId !== activeId) return;
     finishSizeRef.current();
     if (drag.current) cancelGesture();
     if (annotationSync.current && !(await annotationSync.current.flush())) return;
@@ -1955,12 +2019,13 @@ export function DrawingWorkspace({
         setFailure("图纸标号数量已达上限，无法恢复这批标号。");
         return;
       }
-      histories.move(activeId, direction, current);
-      persist(restoredProjects);
-      setFailure("");
-      setSelected("");
-      setHistoryTick((value) => value + 1);
-      svgRef.current?.focus({ preventScroll: true });
+      await persist(restoredProjects, undefined, undefined, undefined, false, [], () => {
+        histories.move(activeId, direction, current);
+        setFailure("");
+        setSelected("");
+        setHistoryTick((value) => value + 1);
+        svgRef.current?.focus({ preventScroll: true });
+      });
       return;
     }
     const restored = restoreDrawingHistory(previous, current);
@@ -1989,7 +2054,8 @@ export function DrawingWorkspace({
       if (annotationSync.current && !(await annotationSync.current.flush())) return false;
       if (cadEditor.current && !(await cadEditor.current.flush(preserveDraft))) return false;
       if (cadSynchronization.current) await cadSynchronization.current;
-      if (state.current.busy || importBatch.current || drag.current) return false;
+      if (state.current.busy || cadTransaction.current || importBatch.current || drag.current)
+        return false;
       finishSizeRef.current();
       inlineInput.current?.flush();
       annotationInput.current?.flush();
@@ -4625,8 +4691,7 @@ export function DrawingWorkspace({
         // Never include labels created after the user selected this batch.
         if (crossSelection.current !== selection || state.current.busy) return;
         if (!(await guard()) || crossSelection.current !== selection) return;
-        histories.recordBatch({ ownerProjectId: activeId, annotationBatch });
-        persist(
+        await persist(
           state.current.projects.map((project) => {
             const ids = new Set(selection.get(project.projectId) ?? []);
             return ids.size
@@ -4637,10 +4702,20 @@ export function DrawingWorkspace({
                 }
               : project;
           }),
+          undefined,
+          undefined,
+          undefined,
+          false,
+          [],
+          () => {
+            histories.recordBatch({ ownerProjectId: activeId, annotationBatch });
+            setSelected("");
+            setHistoryTick((value) => value + 1);
+            svgRef.current?.focus({ preventScroll: true });
+          },
         );
-        setSelected("");
-        setHistoryTick((value) => value + 1);
-        svgRef.current?.focus({ preventScroll: true });
+      } catch (error) {
+        status(error);
       } finally {
         deletingCrossSelection.current = false;
       }

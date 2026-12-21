@@ -56,8 +56,8 @@ import {
   DesignFileSelectionResultSchema,
   DesignImageProcessAppResultSchema,
   DesignImageProcessRequestSchema,
-  DesignPatentExportDestinationResultSchema,
   DesignPatentExportDestinationRequestSchema,
+  DesignPatentExportDestinationResultSchema,
   DesignPatentExportRequestSchema,
   DirectPrintRequestSchema,
   DiscardImportedAssetsRequestSchema,
@@ -204,6 +204,7 @@ import {
   StartupRecoveryReportResultSchema,
   StorageFolderKindSchema,
   StorageOverviewResultSchema,
+  TabletWindowStateResultSchema,
   TextPolishCancelRequestSchema,
   TextPolishConversationCancelRequestSchema,
   type TextPolishConversationEvent,
@@ -224,7 +225,6 @@ import {
   UsageStateResultSchema,
   VoidResultSchema,
   type WindowLayoutState,
-  TabletWindowStateResultSchema,
   WindowLayoutStateResultSchema,
   WindowLayoutStateSchema,
 } from "../shared/ipc/contract.js";
@@ -456,8 +456,13 @@ const api: PatentApi = {
         VoidResultSchema,
         version,
       ),
-    install: (version) =>
-      invokeWithInput(IPC_CHANNELS.updatesInstall, StableVersionSchema, VoidResultSchema, version),
+    showInstaller: (version) =>
+      invokeWithInput(
+        IPC_CHANNELS.updatesShowInstaller,
+        StableVersionSchema,
+        VoidResultSchema,
+        version,
+      ),
     onChanged: (listener) => {
       updateListeners.add(listener);
       return () => {
@@ -882,6 +887,13 @@ const api: PatentApi = {
       invokeWithInput(IPC_CHANNELS.draftsDelete, StableIdSchema, VoidResultSchema, draftId),
   },
   patents: {
+    inspectFormatting: (patentId) =>
+      invokeWithInput(
+        IPC_CHANNELS.patentsInspectFormatting,
+        LibraryPatentIdSchema,
+        PatentFormattingResultSchema,
+        patentId,
+      ),
     list: (scope) =>
       invokeWithInput(IPC_CHANNELS.patentsList, LibraryScopeSchema, PatentListResultSchema, scope),
     getLibraryPreview: (patentId) =>
@@ -1572,6 +1584,11 @@ const api: PatentApi = {
       invokeWithoutInput(IPC_CHANNELS.applicationOpenThirdPartyNotices, VoidResultSchema),
     openThirdPartyLicensesFolder: () =>
       invokeWithoutInput(IPC_CHANNELS.applicationOpenThirdPartyLicensesFolder, VoidResultSchema),
+    getWindowLayoutState: () =>
+      invokeWithoutInput(
+        IPC_CHANNELS.applicationGetWindowLayoutState,
+        WindowLayoutStateResultSchema,
+      ),
     readTabletWindow: () =>
       invokeWithoutInput(IPC_CHANNELS.applicationReadTabletWindow, TabletWindowStateResultSchema),
     setTabletFocusMode: (enabled) =>
@@ -1580,11 +1597,6 @@ const api: PatentApi = {
         z.boolean(),
         TabletWindowStateResultSchema,
         enabled,
-      ),
-    getWindowLayoutState: () =>
-      invokeWithoutInput(
-        IPC_CHANNELS.applicationGetWindowLayoutState,
-        WindowLayoutStateResultSchema,
       ),
     prepareRecovery: (source) =>
       invokeWithInput(

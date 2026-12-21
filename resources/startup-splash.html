@@ -2,45 +2,108 @@
 <html lang="zh-CN">
   <head>
     <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'" />
+    <title>知产小栈Work</title>
     <style>
       * { box-sizing: border-box; }
-      html, body, main { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+      html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
       html { background: transparent; }
-      body { border-radius: 12px; background: #fff; animation: surface-in 400ms ease-in-out; }
-      body[data-motion="exit"] { animation: surface-out 400ms ease-in-out forwards; }
-      @keyframes surface-in { from { opacity: 0; } to { opacity: 1; } }
-      @keyframes surface-out { from { opacity: 1; } to { opacity: 0; } }
-      @media (prefers-reduced-motion: reduce) { body, body[data-motion="exit"] { animation: none; } }
-      main { background: url("./startup-splash-background.png") center / cover no-repeat; }
+      body { display: grid; place-items: center; }
+      main {
+        position: relative;
+        container-type: size;
+        width: min(100%, 573px);
+        height: min(100%, 370px);
+      }
+      img, canvas { display: block; width: 100%; height: 100%; }
+      img { object-fit: contain; }
+      /* The bitmap is already sampled at device resolution. Avoid a second filter. */
+      canvas { image-rendering: pixelated; }
+      /* Align with the baseline of the initial status printed in the artwork. */
+      main:has(.status[hidden])::after {
+        content: "";
+        position: absolute;
+        left: 25.9%;
+        bottom: 25.55%;
+        width: 0.23cqw;
+        aspect-ratio: 1;
+        border-radius: 50%;
+        background: #314860;
+        box-shadow: 0.5cqw 0 #314860, 1cqw 0 #314860;
+      }
       .status {
         position: absolute;
-        left: 10.1%;
-        bottom: 14.5%;
+        left: 13.55%;
+        top: 71.4%;
         width: 42%;
         margin: 0;
-        padding: 2px 10px 2px 0;
-        border: 0;
-        background: linear-gradient(90deg, rgba(255, 255, 255, .98) 0%, rgba(255, 255, 255, .88) 78%, rgba(255, 255, 255, 0) 100%);
+        padding: 1px 4px;
+        background: linear-gradient(90deg, #f3f7fb 55%, #f3f7fb00);
         color: #314860;
-        font: 500 15px / 1.5 "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
-        opacity: 0;
-        transition: opacity 400ms ease-in-out;
+        font: 500 clamp(7px, 1.65cqw, 10px) / 1.4 "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
       }
-      .status.is-visible { opacity: 1; }
     </style>
   </head>
   <body>
-    <main><p id="status" class="status" role="status" aria-live="polite"></p></main>
+    <main>
+      <img src="./startup-splash-background.png" alt="知产小栈Work · 专利工作台 · 正在准备工作台..." />
+      <p id="status" class="status" role="status" aria-live="polite" hidden></p>
+    </main>
     <script>
+      const frame = document.querySelector("main");
+      const source = frame.querySelector("img");
+      const canvas = document.createElement("canvas");
+      canvas.setAttribute("role", "img");
+      canvas.setAttribute("aria-label", source.alt);
+
+      let revision = 0;
+      async function renderCard() {
+        if (!source.naturalWidth) return;
+        const current = ++revision;
+        const ratio = window.devicePixelRatio;
+        const scale = Math.min(
+          1,
+          Math.min(innerWidth, 573) * ratio / source.naturalWidth,
+          Math.min(innerHeight, 370) * ratio / source.naturalHeight,
+        );
+        const width = Math.max(1, Math.round(source.naturalWidth * scale));
+        const height = Math.max(1, Math.round(source.naturalHeight * scale));
+        frame.style.width = width / ratio + "px";
+        frame.style.height = height / ratio + "px";
+        try {
+          const bitmap = await createImageBitmap(source, {
+            resizeWidth: width,
+            resizeHeight: height,
+            resizeQuality: "high",
+          });
+          if (current !== revision) {
+            bitmap.close();
+            return;
+          }
+          canvas.width = width;
+          canvas.height = height;
+          canvas.getContext("bitmaprenderer").transferFromImageBitmap(bitmap);
+          if (source.isConnected) source.replaceWith(canvas);
+        } catch {
+          if (current === revision && canvas.isConnected) canvas.replaceWith(source);
+        }
+      }
+
+      if (source.complete) renderCard();
+      else source.addEventListener("load", renderCard, { once: true });
+      window.addEventListener("resize", renderCard);
+      function watchScale() {
+        matchMedia("(resolution: " + devicePixelRatio + "dppx)").addEventListener("change", () => {
+          watchScale();
+          renderCard();
+        }, { once: true });
+      }
+      watchScale();
+
       window.setStartupStatus = (value) => {
         const status = document.getElementById("status");
-        if (value !== "正在准备工作台") {
-          status.textContent = value;
-          status.classList.add("is-visible");
-        } else {
-          status.textContent = "";
-          status.classList.remove("is-visible");
-        }
+        status.textContent = value;
+        status.hidden = value === "正在准备工作台";
       };
     </script>
   </body>

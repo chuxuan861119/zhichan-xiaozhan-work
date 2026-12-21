@@ -1,4 +1,5 @@
 /// <reference types="electron-vite/node" />
+
 import { randomUUID } from "node:crypto";
 import {
   access,
@@ -140,6 +141,7 @@ import {
 } from "../ai-correction/ai-correction-event-router.js";
 import { AiCredentialVault } from "../ai-correction/ai-credential-vault.js";
 import { AiConnectionGate } from "../ai-correction/connection-gate.js";
+import { createHarnessPreview } from "../ai-correction/harness-preview.js";
 import {
   createHttpsJsonClient,
   createHttpsJsonGetter,
@@ -273,7 +275,11 @@ import { openOfficialWebsite } from "../official-websites.js";
 import { OpenPathAuthorization } from "../open-path-authorization.js";
 import { writeExportFile } from "../platform/atomic-export-write.js";
 import { createHarmonySystem, type HarmonyBridge } from "../platform/harmony-system.js";
-import { drawingRuntimeRoot, usesInstalledResources } from "../platform/resource-layout.js";
+import {
+  drawingRuntimeRoot,
+  harnessRunner,
+  usesInstalledResources,
+} from "../platform/resource-layout.js";
 import { SettingsService } from "../settings/settings-service.js";
 import { createStartupService } from "../settings/startup-service.js";
 import { inspectStorageFolder } from "../settings/storage-overview.js";
@@ -282,7 +288,7 @@ import type { TutorialLauncher } from "../tutorial/launcher.js";
 import type { TutorialSeedService } from "../tutorial/seed.js";
 import { tutorialAllowsChannel } from "../tutorial/session.js";
 import { softwareUpdateConfig, softwareUpdateTestMode } from "../updates/update-config.js";
-import { SoftwareUpdateService, type UpdateInstallRequest } from "../updates/update-service.js";
+import { SoftwareUpdateService } from "../updates/update-service.js";
 import type { UsageStatisticsService } from "../usage-statistics/usage-statistics-service.js";
 import { MUTATING_IPC_CHANNELS } from "./mutating-channels.js";
 import { type OperationContext, OperationCoordinator } from "./operation-coordinator.js";
@@ -424,7 +430,6 @@ export function registerIpcHandlers(
     agreements?: AgreementService;
     openAutomationAuthorization?(): Promise<void>;
     onCloseToTrayChanged(enabled: boolean): void;
-    requestUpdateInstall?(request: UpdateInstallRequest): void;
     recoveryLibrary?: {
       sourceRoot: string;
       activate(root: string): Promise<void>;
@@ -469,6 +474,16 @@ export function registerIpcHandlers(
   let automationStartupError: unknown;
   let automationInitialization: Promise<void> | undefined;
   let assertPolishTransferReady = () => {};
+  const trackedExports = new Map<string, "docx" | "pdf" | "design" | "print" | "cad" | "preview">([
+    [IPC_CHANNELS.exportsDocx, "docx"],
+    [IPC_CHANNELS.exportsPatentDocx, "docx"],
+    [IPC_CHANNELS.exportsPatentPdf, "pdf"],
+    [IPC_CHANNELS.exportsPdf, "pdf"],
+    [IPC_CHANNELS.exportsDesignPatent, "design"],
+    [IPC_CHANNELS.exportsPrint, "print"],
+    [IPC_CHANNELS.cadExport, "cad"],
+    [IPC_CHANNELS.exportsPreview, "preview"],
+  ]);
   const register = (channel: string, originalHandler: (...args: unknown[]) => unknown) => {
     const handler = async (...args: unknown[]) => {
       if (startupOptions?.tutorial && !tutorialAllowsChannel(channel))
@@ -502,7 +517,20 @@ export function registerIpcHandlers(
           ? libraryIpcOptions?.contentSearch?.beginOperation()
           : undefined;
       try {
-        return await originalHandler(...args);
+        const result = await originalHandler(...args);
+        const feature = trackedExports.get(channel);
+        if (feature && result && typeof result === "object" && "ok" in result) {
+          if (result.ok) startupOptions?.usageStatistics?.record?.(feature);
+          else if (
+            "error" in result &&
+            typeof result.error === "object" &&
+            result.error &&
+            "code" in result.error &&
+            !String(result.error.code).includes("CANCEL")
+          )
+            startupOptions?.usageStatistics?.record?.("exportFailure");
+        }
+        return result;
       } finally {
         release?.();
         for (const finish of releaseGui) finish();
@@ -760,6 +788,14 @@ export function registerIpcHandlers(
       }
     });
   }
+  const canDownloadWindowsUpdate =
+    !startupReadOnly &&
+    !startupOptions?.tutorial &&
+    process.platform === "win32" &&
+    ((app.isPackaged && process.env.PATENT_WORKBENCH_TEST !== "1") ||
+      softwareUpdateTestMode(app.isPackaged));
+  let notified = "",
+    phase = "";
   const updates = new SoftwareUpdateService({
     currentVersion: APPLICATION_VERSION,
     platform: (process.platform as string) === "ohos" ? "openharmony" : process.platform,
@@ -779,18 +815,27 @@ export function registerIpcHandlers(
         (app.isPackaged && process.env.PATENT_WORKBENCH_TEST !== "1")),
     readEnabled: async () => (await readSettings()).autoCheckUpdates,
     openExternal: (url) => shell.openExternal(url),
-    ...(startupOptions?.requestUpdateInstall &&
-    !startupReadOnly &&
-    !startupOptions.tutorial &&
-    process.platform === "win32" &&
-    ((app.isPackaged && process.env.PATENT_WORKBENCH_TEST !== "1") ||
-      softwareUpdateTestMode(app.isPackaged))
+    ...(canDownloadWindowsUpdate
       ? {
           installerDirectory: join(userDataPath, "software-update-installers"),
-          requestInstall: startupOptions.requestUpdateInstall,
+          downloadsDirectory: () => app.getPath("downloads"),
+          revealInstaller: async (path) => {
+            shell.showItemInFolder(path);
+          },
         }
       : {}),
     onChanged: (state) => {
+      const target = state.release?.version;
+      if (state.status === "available" && target && notified !== target) {
+        startupOptions?.usageStatistics?.record?.("updateAvailable", target);
+        notified = target;
+      }
+      const next = state.installer?.phase ?? "";
+      if (["downloading", "verifying"].includes(phase) && next === "ready")
+        startupOptions?.usageStatistics?.record?.("verified", target);
+      if (["downloading", "verifying"].includes(phase) && next === "error")
+        startupOptions?.usageStatistics?.record?.("updateFailed", target);
+      phase = next;
       for (const window of BrowserWindow.getAllWindows()) {
         if (!window.isDestroyed() && !window.webContents.isDestroyed()) {
           try {
@@ -810,7 +855,7 @@ export function registerIpcHandlers(
     IPC_CHANNELS.updatesOpenDownload,
     IPC_CHANNELS.updatesDownload,
     IPC_CHANNELS.updatesCancelDownload,
-    IPC_CHANNELS.updatesInstall,
+    IPC_CHANNELS.updatesShowInstaller,
   ]) {
     register(channel, async (event, input) => {
       const sender = event as IpcMainInvokeEvent;
@@ -824,12 +869,8 @@ export function registerIpcHandlers(
         const installerAction =
           channel === IPC_CHANNELS.updatesDownload ||
           channel === IPC_CHANNELS.updatesCancelDownload ||
-          channel === IPC_CHANNELS.updatesInstall;
-        if (
-          installerAction &&
-          (startupReadOnly || startupOptions?.tutorial || !startupOptions?.requestUpdateInstall)
-        )
-          return appFailure("INVALID_INPUT");
+          channel === IPC_CHANNELS.updatesShowInstaller;
+        if (installerAction && !canDownloadWindowsUpdate) return appFailure("INVALID_INPUT");
         if (
           (channel === IPC_CHANNELS.updatesStart ||
             channel === IPC_CHANNELS.updatesCheck ||
@@ -855,9 +896,12 @@ export function registerIpcHandlers(
         }
         if (installerAction) {
           const version = StableVersionSchema.parse(input);
-          if (channel === IPC_CHANNELS.updatesDownload) await updates.download(version);
+          if (channel === IPC_CHANNELS.updatesDownload) {
+            startupOptions?.usageStatistics?.record?.("updateClick", version);
+            await updates.download(version);
+          }
           if (channel === IPC_CHANNELS.updatesCancelDownload) updates.cancelDownload(version);
-          if (channel === IPC_CHANNELS.updatesInstall) await updates.install(version);
+          if (channel === IPC_CHANNELS.updatesShowInstaller) await updates.showInstaller(version);
           return { ok: true, value: undefined };
         }
         return { ok: true, value: await updates.read() };
@@ -917,13 +961,27 @@ export function registerIpcHandlers(
     automationCredentials = aiCredentialVault;
     const postJson = createHttpsJsonClient();
     const postSse = createHttpsSseClient();
+    const guardedPost: ConstructorParameters<typeof OpenAiCompatibleProvider>[0] = (
+      url,
+      { onConsentChange, ...request },
+    ) =>
+      aiConnectionGate.run(request.signal, async (signal) => {
+        await uploadConsent.ensure(
+          url,
+          async (origin) => {
+            signal.throwIfAborted();
+            onConsentChange?.(true);
+            const accepted = await askUpload(origin);
+            if (accepted && !signal.aborted) onConsentChange?.(false);
+            return accepted;
+          },
+          signal,
+        );
+        signal.throwIfAborted();
+        return postJson(url, { ...request, signal });
+      });
     const aiProvider = new OpenAiCompatibleProvider(
-      (url, request) =>
-        aiConnectionGate.run(request.signal, async (signal) => {
-          await uploadConsent.ensure(url, askUpload, signal);
-          signal.throwIfAborted();
-          return postJson(url, { ...request, signal });
-        }),
+      guardedPost,
       (url, request, onData) =>
         aiConnectionGate.run(request.signal, async (signal) => {
           await uploadConsent.ensure(url, askUpload, signal);
@@ -1013,7 +1071,15 @@ export function registerIpcHandlers(
       randomUUID,
     });
     const polishHistory = new TextPolishHistoryStore(join(userDataPath, "text-polish-history"));
+    const runner = harnessRunner(
+      app.isPackaged,
+      process.platform,
+      process.resourcesPath,
+      fileURLToPath(new URL("..", import.meta.url)),
+      typeof __HARNESS_DEV_NODE__ === "undefined" ? null : __HARNESS_DEV_NODE__,
+    );
     const patentPolishService = new PatentPolishService({
+      ...(runner ? { harness: createHarnessPreview(runner, guardedPost) } : {}),
       history: polishHistory,
       readSettings: async () => (await readSettings()).aiCorrection,
       vault: aiCredentialVault,
@@ -1177,13 +1243,15 @@ export function registerIpcHandlers(
         if (profile.providerId === "ollama") await testProvider("ollama");
         else await aiCredentialVault.withApiKey(profile.profileId, testProvider);
       },
-      discoverModels: async ({ baseUrl, apiKey, timeoutMs }) =>
-        await aiModelDiscovery.discover({
+      discoverModels: async ({ baseUrl, apiKey, timeoutMs }) => {
+        const catalog = await aiModelDiscovery.catalog({
           baseUrl,
           apiKey,
           timeoutMs,
           signal: new AbortController().signal,
-        }),
+        });
+        return { models: catalog.map((item) => item.id), catalog };
+      },
       openExternal: async (url) => await shell.openExternal(url),
     });
   }
@@ -2505,7 +2573,7 @@ export function registerIpcHandlers(
         // Validate DXF even when it does not require binary conversion.
         const converted = await runCadCodec(
           cadRuntime(),
-          request.format === "dwg" ? "dxf-to-dwg" : "dxf-to-scene",
+          request.format === "dwg" ? "dxf-to-dwg" : "dxf-validate",
           request.bytes,
           { signal: controller.signal },
         );
@@ -2539,7 +2607,7 @@ export function registerIpcHandlers(
       try {
         const converted = await runCadCodec(
           cadRuntime(),
-          request.format === "dwg" ? "dxf-to-dwg" : "dxf-to-scene",
+          request.format === "dwg" ? "dxf-to-dwg" : "dxf-validate",
           request.bytes,
           { signal: controller.signal },
         );
@@ -3867,12 +3935,12 @@ export function registerIpcHandlers(
           retiredPatentId = patentId;
           openPatentSessions.delete(sessionId);
           designPatentSessions.delete(sessionId);
-          designDestinations.delete(sessionId);
           const owner = patentSessionOwners.get(sessionId);
           patentSessionOwners.delete(sessionId);
           if (owner) ownerPatentSessions.get(owner)?.delete(sessionId);
           await snapshotTimer?.openPatentSessionsChanged();
         }
+        designDestinations.delete(sessionId);
         const documentId = sessions.retire(sessionId);
         if (documentId) {
           closingSessionId = sessionId;
@@ -3941,7 +4009,7 @@ export function registerIpcHandlers(
             if (!compiled) throw new Error("CAD 图纸尚未生成，请重试。");
             const converted = await runCadCodec(
               cadRuntime(),
-              format === "dwg" ? "dxf-to-dwg" : "dxf-to-scene",
+              format === "dwg" ? "dxf-to-dwg" : "dxf-validate",
               compiled.bytes,
             );
             return format === "dwg" ? converted : compiled.bytes;
@@ -4609,23 +4677,40 @@ export function registerIpcHandlers(
   }
 
   return async () => {
-    editorWorkspaceLeases.dispose();
-    await updates.close();
-    disposeAutomationAttention?.();
-    await automationInitialization;
-    await automation?.close();
-    automationCredentials?.clearSessionCache();
-    if (libraryIpcOptions?.contentSearch)
-      ipcMain.removeListener(IPC_CHANNELS.contentSearchActivity, onSearchActivity);
-    await settleShutdownTasks([
-      () => libraryIpcOptions?.contentSearch?.close(),
-      ...[...templateEditorSessions].map(
-        (sessionId) => () => retireTemplateEditorSession(sessionId),
-      ),
-      () => disposeDataTransfer?.(),
-      () => backupService?.shutdown(),
-      () => disposeSnapshotTimer?.(),
-    ]);
+    const failures: unknown[] = [];
+    const finish = async (task: () => void | Promise<void>) => {
+      try {
+        await task();
+      } catch (error) {
+        failures.push(error);
+      }
+    };
+    await finish(() => editorWorkspaceLeases.dispose());
+    await finish(() => updates.close());
+    await finish(() => disposeAutomationAttention?.());
+    // Drain Agent CLI before closing services it may still be using. A cleanup error
+    // must be reported, but must not skip the backup and snapshot shutdown below.
+    await finish(async () => {
+      await automationInitialization;
+      await automation?.close();
+    });
+    await finish(() => automationCredentials?.clearSessionCache());
+    await finish(() => {
+      if (libraryIpcOptions?.contentSearch)
+        ipcMain.removeListener(IPC_CHANNELS.contentSearchActivity, onSearchActivity);
+    });
+    await finish(() =>
+      settleShutdownTasks([
+        () => libraryIpcOptions?.contentSearch?.close(),
+        ...[...templateEditorSessions].map(
+          (sessionId) => () => retireTemplateEditorSession(sessionId),
+        ),
+        () => disposeDataTransfer?.(),
+        () => backupService?.shutdown(),
+        () => disposeSnapshotTimer?.(),
+      ]),
+    );
+    if (failures.length) throw new AggregateError(failures, "应用退出清理未完整完成。");
   };
 }
 
@@ -4845,7 +4930,7 @@ function createBackupService(
             documentId: pat.patentId,
             displayName: pat.name ?? "未命名专利",
             createdAt: pat.createdAt,
-            ...(pat.patentType === "design" ? {} : { patentType: pat.patentType }),
+            patentType: pat.patentType,
             customer: pat.customer,
             modifiedAt: pat.modifiedAt,
             revision: pat.revision,

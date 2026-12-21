@@ -26,7 +26,13 @@ export function mixedEditorDocument(editor: Editor) {
   }
   return value;
 }
-export function inspectMixedSelection(editor: Editor) {
+export function inspectMixedSelection(
+  editor: Editor,
+  ranges = editor.state.selection.ranges.map(({ $from, $to }) => ({
+    from: $from.pos,
+    to: $to.pos,
+  })),
+) {
   const { blocks, positions } = mixedEditorDocument(editor);
   const spans: MixedSpan[] = [];
   for (const block of blocks) {
@@ -35,14 +41,14 @@ export function inspectMixedSelection(editor: Editor) {
     const { node, position } = location;
     const contentStart = position + (block.type === "object" ? 0 : 1);
     const size = block.type === "object" ? node.nodeSize : node.content.size;
-    const intersections = editor.state.selection.ranges.filter(
+    const intersections = ranges.filter(
       (range) =>
-        (range.$from.pos < contentStart + size && range.$to.pos > contentStart) ||
-        (size === 0 && range.$from.pos <= contentStart && range.$to.pos >= contentStart),
+        (range.from < contentStart + size && range.to > contentStart) ||
+        (size === 0 && range.from <= contentStart && range.to >= contentStart),
     );
     if (!intersections.length) continue;
-    const from = Math.max(contentStart, Math.min(...intersections.map((r) => r.$from.pos)));
-    const to = Math.min(contentStart + size, Math.max(...intersections.map((r) => r.$to.pos)));
+    const from = Math.max(contentStart, Math.min(...intersections.map((r) => r.from)));
+    const to = Math.min(contentStart + size, Math.max(...intersections.map((r) => r.to)));
     spans.push({
       blockId: block.id,
       blockType: block.type,

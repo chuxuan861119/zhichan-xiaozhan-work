@@ -112,6 +112,7 @@ export function applyConversationEvent(
             turnId: event.turnId,
             message: event.message,
             retryable: event.retryable,
+            ...(event.readableReply ? { readableReply: event.readableReply } : {}),
           }
         : { status: "cancelled", turnId: event.turnId };
   }

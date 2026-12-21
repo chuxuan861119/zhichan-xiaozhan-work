@@ -1,42 +1,62 @@
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { TableMap } from "@tiptap/pm/tables";
 import { defaultDocumentFontSizePt } from "../../../../shared/document/font-policy";
-
 import type { CellWidthConstraint } from "../../../../shared/document/table-width-solver";
+import { tableCellRects } from "./table-geometry";
 
 export {
   type CellWidthConstraint,
   fitConstrainedWidths,
 } from "../../../../shared/document/table-width-solver";
+
+const cellMinimums = new WeakMap<ProseMirrorNode, number>();
+
+function cellMinimum(cell: ProseMirrorNode): number {
+  const cached = cellMinimums.get(cell);
+  if (cached !== undefined) return cached;
+  const paddingPx =
+    (((cell.attrs.paddingLeftMm ?? 2) + (cell.attrs.paddingRightMm ?? 2)) * 96) / 25.4;
+  let fontPt = cell.firstChild?.attrs.defaultFontSizePt ?? defaultDocumentFontSizePt();
+  let objectPx = 0;
+  cell.descendants((node) => {
+    if (typeof node.attrs.defaultFontSizePt === "number")
+      fontPt = Math.max(fontPt, node.attrs.defaultFontSizePt);
+    for (const mark of node.marks)
+      if (typeof mark.attrs.fontSizePt === "number")
+        fontPt = Math.max(fontPt, mark.attrs.fontSizePt);
+    if (node.type.name === "inlineFigure" && typeof node.attrs.widthMm === "number")
+      objectPx = Math.max(objectPx, (node.attrs.widthMm * 96) / 25.4);
+  });
+  const value = paddingPx + Math.max((fontPt * 96) / 72, objectPx) + 2;
+  cellMinimums.set(cell, value);
+  return value;
+}
+
 export function tableWidthConstraints(table: ProseMirrorNode, minimum = 40): CellWidthConstraint[] {
   const map = TableMap.get(table);
-  return [...new Set(map.map)].flatMap((offset) => {
-    const cell = table.nodeAt(offset);
-    if (!cell) return [];
-    const rect = map.findCell(offset);
-    const paddingPx =
-      (((cell.attrs.paddingLeftMm ?? 2) + (cell.attrs.paddingRightMm ?? 2)) * 96) / 25.4;
-    let fontPt = cell.firstChild?.attrs.defaultFontSizePt ?? defaultDocumentFontSizePt();
-    let objectPx = 0;
-    cell.descendants((node) => {
-      if (typeof node.attrs.defaultFontSizePt === "number")
-        fontPt = Math.max(fontPt, node.attrs.defaultFontSizePt);
-      for (const mark of node.marks) {
-        if (typeof mark.attrs.fontSizePt === "number")
-          fontPt = Math.max(fontPt, mark.attrs.fontSizePt);
-      }
-      if (node.type.name === "inlineFigure" && typeof node.attrs.widthMm === "number")
-        objectPx = Math.max(objectPx, (node.attrs.widthMm * 96) / 25.4);
+  const rects = tableCellRects(map);
+  const constraints: CellWidthConstraint[] = [];
+  table.forEach((row, rowOffset) => {
+    row.forEach((cell, cellOffset) => {
+      const rect = rects.get(rowOffset + 1 + cellOffset);
+      if (rect)
+        constraints.push({
+          left: rect.left,
+          right: rect.right,
+          minimum:
+            cell.attrs.omittedGrid === true &&
+            cell.attrs.borderStyle === "none" &&
+            ["borderTop", "borderRight", "borderBottom", "borderLeft"].every(
+              (key) => cell.attrs[key] == null || cell.attrs[key] === "none",
+            ) &&
+            cell.childCount > 0 &&
+            cell.content.content.every((p) => !p.childCount)
+              ? 0.1
+              : Math.max(minimum, cellMinimum(cell)),
+        });
     });
-    const fontPx = Math.max((fontPt * 96) / 72, objectPx);
-    return [
-      {
-        left: rect.left,
-        right: rect.right,
-        minimum: Math.max(minimum, paddingPx + fontPx + 2),
-      },
-    ];
   });
+  return constraints;
 }
 
 export function resizeConstrainedWidths(

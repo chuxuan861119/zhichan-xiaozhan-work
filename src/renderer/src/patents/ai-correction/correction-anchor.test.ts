@@ -29,6 +29,41 @@ function editorWith(blockId: string) {
   });
 }
 
+test("maps a verified AI correction in the projected draft past a deleted identical excerpt", () => {
+  const id = randomUUID();
+  const editor = new Editor({
+    extensions: createPatentExtensions(),
+    content: {
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          attrs: { nodeId: id },
+          content: [
+            {
+              type: "text",
+              text: "旧错",
+              marks: [{ type: "aiRevision", attrs: { id: randomUUID(), kind: "delete" } }],
+            },
+            { type: "text", text: "错" },
+          ],
+        },
+      ],
+    },
+  });
+  const stop = startCorrectionAnchorTracking(editor);
+  try {
+    expect(locateCorrectionAnchor(editor, issue(id, 0, 1, "错", "正"))).toEqual({
+      status: "ready",
+      from: 3,
+      to: 4,
+    });
+  } finally {
+    stop();
+    editor.destroy();
+  }
+});
+
 function issue(
   blockId: string,
   startOffset: number,
@@ -55,6 +90,27 @@ function issue(
 }
 
 describe("AI correction editor anchors", () => {
+  test("never reports a pending insertion as successfully corrected", () => {
+    const id = randomUUID();
+    const editor = customEditor(id, [
+      {
+        type: "text",
+        text: "错",
+        marks: [{ type: "aiRevision", attrs: { id: randomUUID(), kind: "insert" } }],
+      },
+    ]);
+    const target = issue(id, 0, 1, "错", "正");
+    try {
+      expect(applyCorrectionIssues(editor, [target])).toMatchObject({
+        appliedIssueIds: [],
+        skippedIssueIds: [target.issueId],
+      });
+      expect(editor.getText()).toBe("错");
+    } finally {
+      editor.destroy();
+    }
+  });
+
   test("undo restores the exact occurrence while retaining unrelated document edits", () => {
     const blockId = randomUUID();
     const editor = customEditor(

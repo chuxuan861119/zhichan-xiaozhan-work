@@ -251,7 +251,7 @@ function DesignPatentWorkbenchContent({
       if (importingImagesRef.current) importLockRef.current = false;
       importingImagesRef.current = false;
     };
-  }, [session.sessionId]);
+  }, [session.sessionId, importLockRef]);
   const assigningRef = useRef(false);
   const [exporting, setExporting] = useState(false);
   const exportingRef = exportLockRef;

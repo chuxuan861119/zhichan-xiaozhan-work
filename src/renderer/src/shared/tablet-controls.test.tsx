@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { TabletControls } from "./tablet-controls";
 import type { TabletWindowState } from "../../../shared/ipc/contract";
+import { TabletControls } from "./tablet-controls";
 
 vi.mock("./app-dialog", () => ({ showAppAlert: vi.fn() }));
 const initial = {
@@ -17,10 +17,12 @@ afterEach(() => {
 });
 function setup() {
   vi.stubGlobal("documentFontPlatform", "openharmony");
-  const read = vi.fn(async (): Promise<{ ok: true; value: TabletWindowState }> => ({
-    ok: true,
-    value: initial,
-  }));
+  const read = vi.fn(
+    async (): Promise<{ ok: true; value: TabletWindowState }> => ({
+      ok: true,
+      value: initial,
+    }),
+  );
   const focus = vi.fn(async (enabled: boolean) => ({
     ok: true,
     value: { ...initial, focusMode: enabled, topInsetPx: enabled ? 0 : 105 },
@@ -32,7 +34,9 @@ function setup() {
       setTabletFocusMode: focus,
       onWindowLayoutStateChanged: (listener: () => void) => {
         displayChanged = listener;
-        return () => { displayChanged = undefined; };
+        return () => {
+          displayChanged = undefined;
+        };
       },
     },
   });

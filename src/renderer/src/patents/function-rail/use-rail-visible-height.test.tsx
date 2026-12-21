@@ -29,19 +29,15 @@ test("a retained book's rail remeasures on activation without waiting for a scro
       return originalBounds.call(this);
     });
   function Probe({ active }: { active: boolean }) {
-    return createElement(PatentFunctionRailScope, {
-      scopeKey: "retained-position",
-      initialSpace: "fits",
-      children: createElement(
-        "div",
-        { className: "patent-book-transition-surface", "data-active": active },
-        createElement(PatentGlobalFunctionRail, {
-          title: "说明书",
-          bookKind: "description",
-          children: "书册工具",
-        }),
-      ),
-    });
+    return (
+      <PatentFunctionRailScope scopeKey="retained-position" initialSpace="fits">
+        <div className="patent-book-transition-surface" data-active={active}>
+          <PatentGlobalFunctionRail title="说明书" bookKind="description">
+            书册工具
+          </PatentGlobalFunctionRail>
+        </div>
+      </PatentFunctionRailScope>
+    );
   }
   const view = render(createElement(Probe, { active: true }));
   try {

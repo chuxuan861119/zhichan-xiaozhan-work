@@ -2,6 +2,7 @@ import type { JSONContent } from "@tiptap/core";
 import type { AppResult } from "../ipc/result.js";
 import { defaultDocumentFontSizePt } from "./font-policy.js";
 import {
+  AiRevisionMarkSchema,
   type AssetDescriptor,
   type BlockNode,
   type CanonicalDocument,
@@ -11,6 +12,8 @@ import {
   type PatentBookDocument,
   type SemanticRole,
   SemanticRoleSchema,
+  type TableCell,
+  type TableRow,
   type TextMark,
 } from "./model.js";
 import { normalizeTableColumnWidths } from "./table-column-widths.js";
@@ -62,6 +65,9 @@ function canonicalMarksToTiptap(marks: TextMark[]): JSONContent["marks"] {
         break;
       case "claim-reference-review":
         tiptapMarks.push({ type: "claimReferenceReview" });
+        break;
+      case "ai-revision":
+        tiptapMarks.push({ type: "aiRevision", attrs: { id: mark.id, kind: mark.kind } });
         break;
       case "reference-mark-token":
         tiptapMarks.push({ type: "referenceMarkToken", attrs: { number: mark.number } });
@@ -156,6 +162,7 @@ function paragraphToTiptap(
 function canonicalBlockToTiptap(
   block: BlockNode,
   assetAspectRatios: ReadonlyMap<string, number>,
+  cachedCells?: WeakMap<TableCell, { key: string; node: JSONContent }>,
 ): JSONContent {
   switch (block.type) {
     case "paragraph":
@@ -241,9 +248,12 @@ function canonicalBlockToTiptap(
               for (let index = columnIndex; index < columnIndex + cell.colSpan; index++)
                 occupiedUntilRow[index] = rowIndex + cell.rowSpan;
               columnIndex += cell.colSpan;
-              return {
-                type:
-                  rowIndex === 0 && (block.headerRowCount ?? 0) === 1 ? "tableHeader" : "tableCell",
+              const header = rowIndex < (block.headerRowCount ?? 0);
+              const key = cachedCells ? `${header}:${colwidth.join(",")}` : "";
+              const cached = cachedCells?.get(cell);
+              if (cached?.key === key) return cached.node;
+              const node: JSONContent = {
+                type: header ? "tableHeader" : "tableCell",
                 attrs: {
                   nodeId: cell.id,
                   colspan: cell.colSpan,
@@ -252,6 +262,7 @@ function canonicalBlockToTiptap(
                   horizontalAlignment: cell.horizontalAlignment,
                   verticalAlignment: cell.verticalAlignment,
                   borderStyle: cell.borderStyle,
+                  ...(cell.omittedGrid ? { omittedGrid: true } : {}),
                   paddingTopMm: cell.paddingMm?.top ?? null,
                   paddingRightMm: cell.paddingMm?.right ?? null,
                   paddingBottomMm: cell.paddingMm?.bottom ?? null,
@@ -265,6 +276,8 @@ function canonicalBlockToTiptap(
                   paragraphToTiptap(paragraph, assetAspectRatios),
                 ),
               };
+              cachedCells?.set(cell, { key, node });
+              return node;
             }),
           };
         }),
@@ -439,6 +452,15 @@ function tiptapMarksToCanonical(marks: JSONContent["marks"]): TextMark[] {
         canonical.push({ type: "reference-mark-token", number: Number(attributes.number) });
         break;
       }
+      case "aiRevision": {
+        const parsed = AiRevisionMarkSchema.safeParse({
+          ...objectAttributes(mark),
+          type: "ai-revision",
+        });
+        if (!parsed.success) throw new Error("AI 修订标记无效。");
+        canonical.push(parsed.data);
+        break;
+      }
       default:
         throw new Error(`不支持文字标记 ${mark.type}`);
     }
@@ -530,7 +552,10 @@ function tiptapParagraphToCanonical(node: JSONContent): ParagraphNode {
   };
 }
 
-function tiptapBlockToCanonical(node: JSONContent): BlockNode {
+function tiptapBlockToCanonical(
+  node: JSONContent,
+  cachedRows?: WeakMap<JSONContent, TableRow>,
+): BlockNode {
   const attributes = objectAttributes(node);
   const semanticRole = optionalSemanticRole(attributes);
   const identity = {
@@ -601,6 +626,8 @@ function tiptapBlockToCanonical(node: JSONContent): BlockNode {
     }
     case "table": {
       const rows = (node.content ?? []).map((row) => {
+        const cached = cachedRows?.get(row);
+        if (cached) return cached;
         if (row.type !== "tableRow") throw new Error("表格包含无效行");
         const rowAttributes = objectAttributes(row);
         const rowHeightMm = rowAttributes.rowHeightMm;
@@ -613,7 +640,7 @@ function tiptapBlockToCanonical(node: JSONContent): BlockNode {
           rowHeightMm >= 3 &&
           rowHeightMm <= 300 &&
           normalizedRowHeightRule !== undefined;
-        return {
+        const converted: TableRow = {
           id: requiredString(rowAttributes, "nodeId"),
           ...(hasValidRowHeight
             ? {
@@ -668,6 +695,7 @@ function tiptapBlockToCanonical(node: JSONContent): BlockNode {
               horizontalAlignment: horizontalAlignment as "left" | "center" | "right",
               verticalAlignment: verticalAlignment as "top" | "middle" | "bottom",
               borderStyle: normalizedBorderStyle,
+              ...(cellAttributes.omittedGrid === true ? { omittedGrid: true as const } : {}),
               ...(["paddingTopMm", "paddingRightMm", "paddingBottomMm", "paddingLeftMm"].some(
                 (key) => cellAttributes[key] != null,
               )
@@ -709,6 +737,8 @@ function tiptapBlockToCanonical(node: JSONContent): BlockNode {
             };
           }),
         };
+        cachedRows?.set(row, converted);
+        return converted;
       });
       const layoutMode = attributes.layoutMode === "fixed" ? "fixed" : "fit-page";
       const preciseColumnWidths = attributes.columnWidthsMm;
@@ -734,17 +764,22 @@ function tiptapBlockToCanonical(node: JSONContent): BlockNode {
           : layoutMode === "fit-page" && !Array.isArray(preciseColumnWidths)
             ? fitTableWidthsToPage(derivedColumnWidthsMm)
             : derivedColumnWidthsMm;
-      const headerRowCount =
-        (node.content?.[0]?.content ?? []).length > 0 &&
-        (node.content?.[0]?.content ?? []).every((cell) => cell.type === "tableHeader")
-          ? 1
-          : 0;
+      let headerRowCount = 0;
+      for (const row of node.content ?? []) {
+        const cells = row.content ?? [];
+        if (
+          (!cells.length && headerRowCount >= Number(attributes.headerRowCount ?? 0)) ||
+          cells.some((cell) => cell.type !== "tableHeader")
+        )
+          break;
+        headerRowCount++;
+      }
       return {
         ...identity,
         type: "table",
         columnWidthsMm,
         rows,
-        ...(headerRowCount === 1 ? { headerRowCount } : {}),
+        ...(headerRowCount > 0 ? { headerRowCount } : {}),
         ...(layoutMode === "fixed" ? { layoutMode } : {}),
         ...(attributes.tableAlignment === "center" || attributes.tableAlignment === "right"
           ? { tableAlignment: attributes.tableAlignment }
@@ -799,7 +834,7 @@ function parseBlocks(content: JSONContent): AppResult<BlockNode[]> {
     if (content.type !== "doc" || !Array.isArray(content.content)) {
       return invalidAdapterResult<BlockNode[]>("编辑器内容不是有效文档。");
     }
-    return { ok: true, value: content.content.map(tiptapBlockToCanonical) };
+    return { ok: true, value: content.content.map((node) => tiptapBlockToCanonical(node)) };
   } catch (error) {
     return invalidAdapterResult<BlockNode[]>(
       error instanceof Error ? error.message : "编辑器内容无法转换。",
@@ -849,6 +884,8 @@ export function createIncrementalPatentBookAdapter(
   availableIds: () => ReadonlySet<string>,
 ) {
   const blocks = new WeakMap<JSONContent, BlockNode>();
+  const cachedRows = new WeakMap<JSONContent, TableRow>();
+  let cachedCells = new WeakMap<TableCell, { key: string; node: JSONContent }>();
   const validate = createImmutablePatentBookValidator();
   let normalized = new WeakMap<JSONContent, JSONContent>();
   const documents = new WeakMap<PatentBookDocument, JSONContent>();
@@ -866,13 +903,14 @@ export function createIncrementalPatentBookAdapter(
       const nextKey = JSON.stringify(assets);
       if (nextKey !== assetKey) {
         normalized = new WeakMap();
+        cachedCells = new WeakMap();
         assetKey = nextKey;
       }
       try {
         const parsed = content.content.map((node) => {
           let block = blocks.get(node);
           if (!block) {
-            block = tiptapBlockToCanonical(node);
+            block = tiptapBlockToCanonical(node, cachedRows);
             blocks.set(node, block);
           }
           return block;
@@ -892,7 +930,7 @@ export function createIncrementalPatentBookAdapter(
             const source = content.content![index]!;
             let node = normalized.get(source);
             if (!node) {
-              node = canonicalBlockToTiptap(block, ratios);
+              node = canonicalBlockToTiptap(block, ratios, cachedCells);
               normalized.set(source, node);
             }
             return node;

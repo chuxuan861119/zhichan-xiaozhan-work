@@ -276,6 +276,8 @@ function convertRun(element: Element): string {
   if (styleValue === "p" && !scriptCommand) content = `\\mathrm${wrapLatex(content)}`;
   if (scriptCommand !== undefined) content = `${scriptCommand}${wrapLatex(content)}`;
   if (styleCommand !== undefined) content = `${styleCommand}${wrapLatex(content)}`;
+  const color = element.getAttribute("data-imported-math-color");
+  if (color && /^[0-9a-f]{6}$/iu.test(color)) content = `\\textcolor{#${color}}{${content}}`;
   return content;
 }
 
@@ -615,9 +617,31 @@ export function ommlToLatex(input: string): string | null {
 }
 
 /** Node/main-process entry point for a standalone OMML XML element. */
-export function ommlXmlToLatex(input: string): string | null {
+export function ommlXmlToLatex(
+  input: string,
+  options: { preserveRunColors?: boolean } = {},
+): string | null {
   try {
     const document = new XmlDomParser().parseFromString(input, "text/xml");
+    if (options.preserveRunColors) {
+      const mathNs = "http://schemas.openxmlformats.org/officeDocument/2006/math";
+      const wordNs = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+      for (const run of Array.from(document.getElementsByTagNameNS(mathNs, "r"))) {
+        const properties = Array.from(run.childNodes).find(
+          (node) =>
+            node.nodeType === 1 &&
+            "namespaceURI" in node &&
+            node.namespaceURI === wordNs &&
+            "localName" in node &&
+            node.localName === "rPr",
+        ) as typeof run | undefined;
+        const color = properties
+          ?.getElementsByTagNameNS(wordNs, "color")[0]
+          ?.getAttributeNS(wordNs, "val");
+        if (color && /^[0-9a-f]{6}$/iu.test(color))
+          run.setAttribute("data-imported-math-color", color.toUpperCase());
+      }
+    }
     const converted = convertElement(document.documentElement as unknown as Element);
     const latex = converted.replace(/\s+/gu, " ").trim();
     return latex || null;
@@ -631,12 +655,65 @@ export function convertOmmlElement(element: Element): string {
   return convertElement(element);
 }
 
+/** A Word display group contains independent equations, not adjacent runs of one equation. */
+export function splitOmmlFormulaGroup<
+  T extends {
+    nodeType: number;
+    nodeName: string;
+    namespaceURI: string | null;
+    childNodes: ArrayLike<{ nodeType: number; nodeName: string }>;
+  },
+>(element: T): T[] {
+  const isMath = (node: { nodeName: string; namespaceURI?: string | null }, local: string) =>
+    node.nodeName.toLowerCase() === `m:${local}` ||
+    (node.namespaceURI === "http://schemas.openxmlformats.org/officeDocument/2006/math" &&
+      node.nodeName.split(":").at(-1)?.toLowerCase() === local);
+  if (!isMath(element, "omathpara")) return [element];
+  const equations = Array.from(element.childNodes).filter(
+    (child): child is T => child.nodeType === 1 && isMath(child, "omath"),
+  );
+  return equations.length ? equations : [element];
+}
+
+function ignoreLocalMathColors(latex: string): string {
+  if (!latex.includes("\\textcolor")) return latex;
+  const opener = /\\textcolor\s*\{\s*#[\da-f]{6}\s*\}\s*\{/iy;
+  const wrappers: number[] = [];
+  const output: string[] = [];
+  let depth = 0;
+  for (let i = 0; i < latex.length; i++) {
+    const character = latex.charAt(i);
+    if (character === "\\") {
+      opener.lastIndex = i;
+      if (opener.test(latex)) {
+        wrappers.push(++depth);
+        i = opener.lastIndex - 1;
+        continue;
+      }
+      output.push(latex.slice(i, i + 2));
+      i++;
+      continue;
+    }
+    if (character === "{") depth++;
+    if (character === "}") {
+      if (wrappers.at(-1) === depth) {
+        wrappers.pop();
+        depth--;
+        continue;
+      }
+      depth--;
+    }
+    output.push(character);
+  }
+  return wrappers.length || depth !== 0 ? latex : output.join("");
+}
+
 /**
  * 轻量启发式：判定 LaTeX 是否为"纯化学式"（仅元素符号与下标数字）。
  * 命中则作为 formulaKind="chemistry" 的公式节点插入，否则按数学公式。
  */
 export function inferFormulaKind(latex: string): "math" | "chemistry" {
-  const compact = latex.replace(/\s+/gu, "");
+  const compact = ignoreLocalMathColors(latex).replace(/\s+/gu, "");
   if (compact === "") return "math";
   if (
     /\\frac|\\sqrt|\\int|\\sum|\\prod|\\left|\\right|\\begin|\\operatorname|\\lim|\\over/gu.test(

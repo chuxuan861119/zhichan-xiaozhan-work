@@ -1,5 +1,7 @@
 import { describe, expect, test } from "vitest";
+import { createBlankDocument } from "../document/defaults.js";
 import { createBlankPatent } from "../patent/defaults.js";
+import { visibleBlockText } from "../patent/text.js";
 import { runPatentInspection } from "./engine.js";
 import { HEURISTIC_RULE, PRODUCT_POLICY } from "./rule-provenance.js";
 import type { InspectionIssueDraft, PatentInspectionRule } from "./types.js";
@@ -40,6 +42,38 @@ function createPatent() {
 }
 
 describe("runPatentInspection", () => {
+  test("checks the proposed draft without changing the user's pending revisions", () => {
+    const patent = createPatent();
+    const book = patent.books.find((entry) => entry.kind === "claims")!;
+    const paragraph = createBlankDocument("测试").content[0]!;
+    if (paragraph.type !== "paragraph") throw new Error("缺少段落");
+    const id = crypto.randomUUID();
+    paragraph.content = [
+      { type: "text", text: "旧版本", marks: [{ type: "ai-revision", id, kind: "delete" }] },
+      { type: "text", text: "新版本", marks: [{ type: "ai-revision", id, kind: "insert" }] },
+    ];
+    book.document.content = [paragraph];
+    const report = runPatentInspection(patent, [
+      {
+        ...issueRule,
+        inspect: ({ patent: draft }, facts) => {
+          const draftBook = draft.books.find((entry) => entry.kind === "claims")!;
+          return [
+            {
+              ...issueDraft,
+              summary:
+                JSON.stringify(draftBook.document.content[0]) +
+                facts.books.get("claims")!.visibleText,
+            },
+          ];
+        },
+      },
+    ]);
+    expect(report.issues[0]?.summary).not.toMatch(/旧版本|ai-revision/u);
+    expect(report.issues[0]?.summary).toContain("新版本");
+    expect(visibleBlockText(paragraph)).toBe("新版本");
+    expect(paragraph.content).toHaveLength(2);
+  });
   test("reserves space for a late claim-reference finding after repeated punctuation", () => {
     const report = runPatentInspection(createPatent(), [
       {

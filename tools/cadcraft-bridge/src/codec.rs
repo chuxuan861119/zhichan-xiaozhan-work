@@ -87,8 +87,14 @@ pub fn convert(mode: &str, bytes: &[u8], args: &[String]) -> Result<Vec<u8>, Str
                 session.load_dxf(bytes)?;
                 session.scene()?.into_bytes()
             }
+            "dxf-to-frame" | "dxf-validate" => {
+                let mut session = CadcraftSession::new();
+                session.load_dxf(bytes)?;
+                if mode == "dxf-to-frame" { session.frame_metadata()?.into_bytes() }
+                else { b"ok".to_vec() }
+            }
             _ => return Err(
-                "Unknown operation; expected dwg-to-dxf, dxf-to-dwg, dxf-to-svg or dxf-to-scene"
+                "Unknown CAD codec operation"
                     .into(),
             ),
         };

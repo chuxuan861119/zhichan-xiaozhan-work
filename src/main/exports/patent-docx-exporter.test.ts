@@ -21,8 +21,44 @@ import { convertParsedWordDocument } from "../docx-import/docx-canonical-convert
 import { readDocxPackageBuffer } from "../docx-import/docx-package-reader.js";
 import { parseWordprocessingDocument } from "../docx-import/wordprocessingml-parser.js";
 import { createPatentDocxPackage, savePatentDocxToPath } from "./patent-docx-exporter.js";
-import { renderPatentPrintHtml } from "./patent-print-template.js";
+import { createPatentPrintPackage, renderPatentPrintHtml } from "./patent-print-template.js";
 import { renderPrintHtml } from "./print-template.js";
+
+test("DOCX and printable PDF source include the draft and report unresolved revisions", async () => {
+  const aggregate = patent();
+  const book = aggregate.books.find((entry) => entry.kind === "claims")!;
+  const id = crypto.randomUUID();
+  const line = paragraph("淘汰措辞", [{ type: "ai-revision", id, kind: "delete" }]);
+  line.content.push(
+    ...paragraph("保留措辞", [{ type: "bold" }, { type: "ai-revision", id, kind: "insert" }])
+      .content,
+  );
+  book.document.content = [
+    {
+      type: "bullet-list",
+      id: crypto.randomUUID(),
+      items: [{ id: crypto.randomUUID(), content: [line] }],
+    },
+  ];
+  const request = { patent: aggregate, mode: "single", bookKind: "claims" } as const;
+  const docx = await createPatentDocxPackage(request);
+  const xml = xmlText(await readZipEntries(docx.buffer), "word/document.xml");
+  expect(xml).not.toContain("淘汰措辞");
+  expect(xml).toContain("保留措辞");
+  expect(docx.issues).toContainEqual(expect.objectContaining({ code: "PENDING_AI_REVISIONS" }));
+  const print = await createPatentPrintPackage({ ...request, assets: [] });
+  expect(print.html).not.toContain("淘汰措辞");
+  expect(print.html).toContain("<strong>保留措辞</strong>");
+  expect(print.issues).toContainEqual(expect.objectContaining({ code: "PENDING_AI_REVISIONS" }));
+  expect(line.content).toHaveLength(2);
+  const description = aggregate.books.find((entry) => entry.kind === "description");
+  if (!description) throw new Error("fixture");
+  description.document.content = [
+    paragraph("新增描述", [{ type: "ai-revision", id, kind: "insert" }]),
+  ];
+  const both = await createPatentPrintPackage({ patent: aggregate, mode: "combined", assets: [] });
+  expect(both.issues.filter((issue) => issue.code === "PENDING_AI_REVISIONS")).toHaveLength(1);
+});
 
 test.each(["single", "combined"] as const)(
   "%s patent DOCX uses black heading styles",

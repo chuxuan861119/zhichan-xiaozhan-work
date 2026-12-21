@@ -25,6 +25,11 @@ files:
   - "!node_modules/ketcher-standalone/**"
   - "!node_modules/indigo-ketcher/**"
 extraResources:
+  - from: out/harness
+    to: harness
+    filter:
+      - worker.mjs
+      - THIRD_PARTY_NOTICES.txt
   - from: resources
     to: resources
     filter:

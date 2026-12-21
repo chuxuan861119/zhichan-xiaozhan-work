@@ -1,9 +1,9 @@
-import { ActiveEditorSessionContext, EditorSessionScope } from "../shared/editor-session-scope";
 import { readFileSync } from "node:fs";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StrictMode, useEffect, useState } from "react";
 import type { KetcherAdapter } from "../chemistry/ketcher-adapter";
+import { ActiveEditorSessionContext, EditorSessionScope } from "../shared/editor-session-scope";
 import type { ChemicalMathField } from "./chemical-mathfield-adapter";
 import {
   ChemistryDialog as ChemistryDialogPanel,
@@ -1545,6 +1545,7 @@ describe("ChemistryDialog", () => {
     fireEvent.click(submit);
     await waitFor(() => expect(rasterizePreview).toHaveBeenCalledOnce());
     expect((submit as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText("模拟绘制结构").closest("[inert]")).not.toBeNull();
     expect((screen.getByRole("button", { name: "关闭" }) as HTMLButtonElement).disabled).toBe(
       false,
     );

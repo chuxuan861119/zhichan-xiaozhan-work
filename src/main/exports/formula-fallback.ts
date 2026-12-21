@@ -1,6 +1,9 @@
 import { DOMParser, type Element, XMLSerializer } from "@xmldom/xmldom";
+import katex from "katex";
+import "katex/contrib/mhchem";
 import { liteAdaptor } from "mathjax-full/js/adaptors/liteAdaptor.js";
 import { RegisterHTMLHandler } from "mathjax-full/js/handlers/html.js";
+import { MathML } from "mathjax-full/js/input/mathml.js";
 import { AllPackages } from "mathjax-full/js/input/tex/AllPackages.js";
 import "mathjax-full/js/input/tex/mhchem/MhchemConfiguration.js";
 import { TeX } from "mathjax-full/js/input/tex.js";
@@ -36,6 +39,10 @@ const tex = new TeX({
 });
 const svg = new SVG({ fontCache: "none" });
 const mathDocument = mathjax.document("", { InputJax: tex, OutputJax: svg });
+const mathMlDocument = mathjax.document("", {
+  InputJax: new MathML(),
+  OutputJax: new SVG({ fontCache: "none" }),
+});
 
 export type FormulaFallbackImage = {
   png: Uint8Array;
@@ -174,8 +181,48 @@ export async function renderFormulaFallback(
   outputWidthMm?: number,
   color?: string,
 ): Promise<FormulaFallbackImage> {
+  try {
+    return await rasterizeFormula(source, mathDocument, source, outputWidthMm, color);
+  } catch (error) {
+    if (!(error instanceof FormulaSyntaxError)) throw error;
+    // Keep the original source. KaTeX and MathJax do not accept identical TeX commands.
+    let markup: string;
+    try {
+      markup = katex.renderToString(source, {
+        output: "mathml",
+        displayMode: true,
+        throwOnError: true,
+        strict: "error",
+        trust: false,
+        maxSize: 20,
+        maxExpand: 1000,
+      });
+      if (markup.includes('class="katex-error"') || markup.includes("<merror")) throw error;
+    } catch {
+      throw error;
+    }
+    const parsed = new DOMParser().parseFromString(markup, "application/xml");
+    const math = parsed.getElementsByTagNameNS("http://www.w3.org/1998/Math/MathML", "math")[0];
+    if (!math) throw error;
+    return rasterizeFormula(
+      source,
+      mathMlDocument,
+      new XMLSerializer().serializeToString(math),
+      outputWidthMm,
+      color,
+    );
+  }
+}
+
+async function rasterizeFormula(
+  source: string,
+  document: typeof mathDocument,
+  input: string,
+  outputWidthMm?: number,
+  color?: string,
+): Promise<FormulaFallbackImage> {
   if (color !== undefined && !/^#[0-9A-F]{6}$/u.test(color)) throw new Error("公式颜色无效。");
-  const container = mathDocument.convert(source, {
+  const container = document.convert(input, {
     display: true,
     em: 16,
     ex: 8,

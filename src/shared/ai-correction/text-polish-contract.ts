@@ -1,7 +1,15 @@
 import { z } from "zod";
 import { SessionIdSchema } from "../ipc/primitives.js";
 import { LibraryPatentIdSchema, LibraryRevisionSchema } from "../library/model.js";
+import {
+  AssistantDocumentEditsSchema,
+  AssistantDocumentTargetSchema,
+  assistantPromptText,
+} from "./assistant-document.js";
 import { AiCorrectionBookKindSchema, AiCorrectionPhaseSchema, Sha256Schema } from "./contract.js";
+import { ReasoningEffortSchema } from "./model.js";
+
+export const UPLOAD_CONSENT_ACTIVITY = "等待您确认是否允许发送 AI 请求";
 
 export const TextPolishBlockSpanSchema = z
   .object({
@@ -138,6 +146,12 @@ export type TextPolishEvent = z.infer<typeof TextPolishEventSchema>;
 export const TEXT_POLISH_MAX_TURN_COUNT = 100;
 export const TEXT_POLISH_MAX_CONVERSATION_TEXT_BYTES = 2 * 1024 * 1024;
 export const TEXT_POLISH_MAX_USER_MESSAGE_CHARACTERS = 2_000;
+const userInstruction = z
+  .string()
+  .trim()
+  .max(TEXT_POLISH_MAX_USER_MESSAGE_CHARACTERS + 14)
+  .refine((value) => assistantPromptText(value).length <= TEXT_POLISH_MAX_USER_MESSAGE_CHARACTERS);
+const requiredInstruction = userInstruction.refine((value) => value.length > 0);
 export const TEXT_POLISH_MAX_ASSISTANT_MESSAGE_CHARACTERS = 20_000;
 export const TEXT_POLISH_MAX_SUMMARY_ITEM_CHARACTERS = 500;
 export const TEXT_POLISH_MAX_SUMMARY_CHARACTERS = 8_000;
@@ -154,6 +168,9 @@ export type TextPolishConversationIdentity = z.infer<typeof TextPolishConversati
 
 export const TextPolishConversationModelSchema = z
   .object({
+    credentialRevision: z.number().int().nonnegative().optional(),
+    pinned: z.boolean().optional(),
+    reasoningEffort: ReasoningEffortSchema.optional(),
     profileId: z.uuid(),
     providerId: z.string().trim().min(1).max(40),
     displayName: z.string().trim().min(1).max(120),
@@ -168,7 +185,7 @@ export const TextPolishConversationSourceSchema = z.discriminatedUnion("kind", [
   z
     .object({
       kind: z.literal("generation"),
-      requirement: z.string().trim().min(1).max(TEXT_POLISH_MAX_USER_MESSAGE_CHARACTERS),
+      requirement: requiredInstruction,
       bookKind: AiCorrectionBookKindSchema.optional(),
     })
     .strict(),
@@ -179,9 +196,40 @@ export const TextPolishRevisionReplySchema = z
   .object({
     kind: z.literal("revision"),
     message: z.string().trim().min(1).max(TEXT_POLISH_MAX_ASSISTANT_MESSAGE_CHARACTERS),
-    revisedText: z.string().trim().min(1).max(20_000),
+    revisedText: z.string().trim().max(20_000),
+    editorEdit: z
+      .object({
+        action: z.enum(["replace", "delete"]),
+        originalText: z.string().min(1).max(20_000),
+      })
+      .strict()
+      .optional(),
+    editorEdits: z
+      .array(
+        z
+          .object({
+            originalText: z.string().min(1).max(20_000),
+            replacement: z.string().max(20_000),
+            all: z.literal(true).optional(),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(100)
+      .refine(
+        (edits) =>
+          edits.reduce((n, e) => n + e.originalText.length + e.replacement.length, 0) <= 40_000,
+      )
+      .optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    (reply) =>
+      !(reply.editorEdit && reply.editorEdits) &&
+      (reply.revisedText.length > 0 ||
+        reply.editorEdit?.action === "delete" ||
+        reply.editorEdits?.every((edit) => edit.replacement === "") === true),
+  );
 export const TextPolishClarificationReplySchema = z
   .object({
     kind: z.literal("clarification"),
@@ -191,6 +239,14 @@ export const TextPolishClarificationReplySchema = z
 export const TextPolishAnswerReplySchema = z
   .object({
     kind: z.literal("answer"),
+    harnessUsage: z
+      .object({
+        requests: z.number().int().positive(),
+        totalTokens: z.number().int().nonnegative().optional(),
+      })
+      .strict()
+      .optional(),
+    documentEdits: AssistantDocumentEditsSchema.optional(),
     message: z.string().trim().min(1).max(TEXT_POLISH_MAX_ASSISTANT_MESSAGE_CHARACTERS),
   })
   .strict();
@@ -245,12 +301,17 @@ export const TextPolishConversationSummarySchema = z
   });
 export type TextPolishConversationSummary = z.infer<typeof TextPolishConversationSummarySchema>;
 
+const replyModeSchema = z.enum(["chat", "draft", "edit", "insert"]);
+export type AssistantReplyMode = z.infer<typeof replyModeSchema>;
 const TextPolishConversationUserMessageSchema = z
   .object({
     role: z.literal("user"),
+    patentNotes: z.string().max(2_000).optional(),
+    document: AssistantDocumentTargetSchema.optional(),
+    replyMode: replyModeSchema.optional(),
     messageId: z.uuid(),
     turnId: z.uuid(),
-    text: z.string().trim().min(1).max(TEXT_POLISH_MAX_USER_MESSAGE_CHARACTERS),
+    text: requiredInstruction,
     referenceText: z.string().max(20_000).optional(),
   })
   .strict();
@@ -285,7 +346,7 @@ export const TextPolishConversationActiveTurnSchema = z
   .object({
     turnId: z.uuid(),
     clientRequestId: z.uuid(),
-    instruction: z.string().trim().min(1).max(TEXT_POLISH_MAX_USER_MESSAGE_CHARACTERS),
+    instruction: requiredInstruction,
     status: z.enum(["preparing", "summarizing", "running"]),
     summaryBatch: z.number().int().positive().optional(),
   })
@@ -299,6 +360,7 @@ export const TextPolishConversationTurnOutcomeSchema = z.discriminatedUnion("sta
   z
     .object({
       status: z.literal("failed"),
+      readableReply: z.string().max(20_000).optional(),
       turnId: z.uuid(),
       message: z.string().trim().min(1).max(500),
       retryable: z.boolean(),
@@ -338,7 +400,8 @@ export function conversationTextBytes(snapshot: {
 }) {
   const text = snapshot.messages
     .flatMap((message) => {
-      if (message.role === "user") return [message.text, message.referenceText ?? ""];
+      if (message.role === "user")
+        return [message.text, message.referenceText ?? "", message.patentNotes ?? ""];
       if (message.role === "system") return [message.text];
       return [
         message.reply.message,
@@ -364,12 +427,17 @@ export type TextPolishConversationSnapshot = z.infer<typeof TextPolishConversati
 
 export const TextPolishConversationStartRequestSchema = z
   .object({
+    patentNotes: z.string().max(2_000).optional(),
+    referenceText: z.string().max(20_000).optional(),
+    authorizedModel: TextPolishConversationModelSchema.optional(),
+    document: AssistantDocumentTargetSchema.optional(),
+    replyMode: replyModeSchema.optional(),
     clientRequestId: z.uuid(),
     patentId: LibraryPatentIdSchema,
     sessionId: SessionIdSchema,
     expectedPatentRevision: LibraryRevisionSchema,
     scope: TextPolishScopeSchema,
-    instruction: z.string().trim().max(TEXT_POLISH_MAX_USER_MESSAGE_CHARACTERS),
+    instruction: userInstruction,
     uploadConfirmed: z.literal(true),
   })
   .strict()
@@ -387,6 +455,7 @@ export type TextPolishConversationStartRequest = z.infer<
 >;
 
 const TextPolishConversationSendBaseSchema = z.object({
+  authorizedModel: TextPolishConversationModelSchema.optional(),
   identity: TextPolishConversationIdentitySchema,
   expectedConversationRevision: z.number().int().nonnegative(),
   clientRequestId: z.uuid(),
@@ -395,7 +464,10 @@ const TextPolishConversationSendBaseSchema = z.object({
 export const TextPolishConversationSendRequestSchema = z.discriminatedUnion("kind", [
   TextPolishConversationSendBaseSchema.extend({
     kind: z.literal("new"),
-    instruction: z.string().trim().min(1).max(TEXT_POLISH_MAX_USER_MESSAGE_CHARACTERS),
+    patentNotes: z.string().max(2_000).optional(),
+    document: AssistantDocumentTargetSchema.optional(),
+    replyMode: replyModeSchema.optional(),
+    instruction: requiredInstruction,
     referenceText: z.string().max(20_000).optional(),
   }).strict(),
   TextPolishConversationSendBaseSchema.extend({
@@ -470,19 +542,33 @@ export const TextPolishWorkspaceRequestSchema = z
     patentId: LibraryPatentIdSchema,
     sessionId: SessionIdSchema,
     action: z.enum([
+      "preferences",
+      "extract-docx",
+      "search",
       "load",
       "open",
       "draft",
       "recover",
       "change-model",
       "rename",
-      "delete",
+      "archive",
+      "restore",
+      "purge",
+      "trash",
       "stop",
       "continue-new",
     ]),
     conversationId: z.uuid().nullable(),
     draft: TextPolishInputDraftSchema.optional(),
     includeHistory: z.boolean().optional(),
+    query: z.string().max(200).optional(),
+    searchFolder: z.enum(["active", "archive", "trash"]).optional(),
+    docx: z
+      .instanceof(Uint8Array)
+      .refine((data) => data.byteLength <= 12 * 1024 * 1024)
+      .optional(),
+    patentNotes: z.string().max(2_000).optional(),
+    pinned: z.boolean().optional(),
     targetModel: TextPolishConversationModelSchema.optional(),
     expectedConversationRevision: z.number().int().nonnegative().optional(),
     title: z.string().trim().min(1).max(80).optional(),
@@ -492,6 +578,7 @@ export const TextPolishWorkspaceRequestSchema = z
 export type TextPolishWorkspaceRequest = z.infer<typeof TextPolishWorkspaceRequestSchema>;
 export const TextPolishWorkspaceSchema = z
   .object({
+    patentNotes: z.string().max(2_000).optional(),
     snapshot: TextPolishConversationSnapshotSchema.nullable(),
     draft: TextPolishInputDraftSchema,
     history: z.array(
@@ -499,6 +586,9 @@ export const TextPolishWorkspaceSchema = z
         .object({
           conversationId: z.uuid(),
           title: z.string(),
+          folder: z.enum(["archive", "trash"]).optional(),
+          snippet: z.string().optional(),
+          pinned: z.boolean().optional(),
           updatedAt: z.string(),
           error: z.string().optional(),
           status: z.enum(["running", "completed", "failed", "cancelled", "idle"]).optional(),
@@ -534,6 +624,7 @@ export const TextPolishConversationEventSchema = z.discriminatedUnion("type", [
       conversationRevision: z.number().int().nonnegative(),
       turnId: z.uuid(),
       phase: AiCorrectionPhaseSchema,
+      activity: z.string().min(1).max(96).optional(),
       summaryBatch: z.number().int().positive().optional(),
     })
     .strict(),
@@ -549,6 +640,7 @@ export const TextPolishConversationEventSchema = z.discriminatedUnion("type", [
   z
     .object({
       type: z.literal("turn-failed"),
+      readableReply: z.string().max(20_000).optional(),
       conversationId: z.uuid(),
       conversationRevision: z.number().int().nonnegative(),
       turnId: z.uuid(),

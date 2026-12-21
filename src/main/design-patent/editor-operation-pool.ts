@@ -31,11 +31,13 @@ export class EditorOperationPool {
   private reserved = 0;
   constructor(
     private readonly memory = systemEditorMemory,
-    private readonly policy = { limitBytes: 4 * 1024 ** 3, spareBytes: 512 * 1024 ** 2 },
+    private readonly policy: { limitBytes?: number; spareBytes: number } = {
+      spareBytes: 512 * 1024 ** 2,
+    },
   ) {
     if (
-      !Number.isSafeInteger(policy.limitBytes) ||
-      policy.limitBytes <= 0 ||
+      (policy.limitBytes !== undefined &&
+        (!Number.isSafeInteger(policy.limitBytes) || policy.limitBytes <= 0)) ||
       !Number.isSafeInteger(policy.spareBytes) ||
       policy.spareBytes < 0
     )
@@ -55,10 +57,9 @@ export class EditorOperationPool {
       memory.freeBytes > memory.totalBytes
     )
       throw new EditorResourceAdmissionError();
-    const limit = Math.min(this.policy.limitBytes, Math.floor(memory.totalBytes / 2));
     const available =
       memory.freeBytes - Math.min(this.policy.spareBytes, Math.floor(memory.totalBytes / 8));
-    return Math.max(0, Math.floor(Math.min(limit, available) - this.reserved));
+    return Math.max(0, Math.min(this.policy.limitBytes ?? available, available) - this.reserved);
   }
   reserve(estimatedBytes: number): () => void {
     if (

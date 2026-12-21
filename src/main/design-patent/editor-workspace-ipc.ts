@@ -3,7 +3,10 @@ import {
   DesignEditorWorkspaceRequestSchema,
   IPC_CHANNELS,
 } from "../../shared/ipc/contract.js";
-import type { EditorWorkspaceLeases } from "./editor-workspace-leases.js";
+import {
+  EditorWorkspaceConflictError,
+  type EditorWorkspaceLeases,
+} from "./editor-workspace-leases.js";
 
 /** Shared by the application and hidden native integration probes; sender/session policy stays at the host boundary. */
 export function registerEditorWorkspaceResources(
@@ -43,6 +46,15 @@ export function registerEditorWorkspaceResources(
   register(IPC_CHANNELS.assetsAcquireDesignEditorWorkspace, (_event, input) => {
     try {
       const request = DesignEditorWorkspaceRequestSchema.parse(input);
+      if (request.leaseId) {
+        const sender = (_event as { sender?: Sender } | undefined)?.sender;
+        if (!sender || owners.get(sender)?.get(request.sessionId) !== request.leaseId)
+          throw new EditorWorkspaceConflictError();
+        return {
+          ok: true,
+          value: options.leases.refresh(request.sessionId, request.frameId, request.leaseId),
+        };
+      }
       options.requireActive(request.sessionId);
       const value = options.leases.acquire(
         request.sessionId,

@@ -9,6 +9,7 @@ import { buildRetouchRuntime } from "./build-retouch-runtime.mjs";
 
 const require = createRequire(import.meta.url);
 const { prunePackagedSharpMaterials } = require("../build/sharp-package-materials.cjs");
+const { copyRetouchPdfAssets } = require("../build/retouch-pdf-assets.cjs");
 const root = fileURLToPath(new URL("../", import.meta.url));
 process.chdir(root);
 if (process.platform !== "win32" || process.arch !== "x64")
@@ -50,13 +51,18 @@ const [runtime, rendererBuild] = await Promise.all([
     metafile: true,
     legalComments: "eof",
     platform: "browser",
+    format: "esm",
+    splitting: true,
     target: "chrome130",
     jsx: "automatic",
     define: { "process.env.NODE_ENV": '"production"' },
     minify: true,
     entryPoints: ["src/renderer/src/standalone-retouch/main.tsx"],
-    outfile: join(renderer, "retouch.js"),
+    outdir: renderer,
+    entryNames: "retouch",
+    chunkNames: "assets/[name]-[hash]",
   }),
+  copyRetouchPdfAssets(renderer),
 ]);
 const builds = [...runtime, rendererBuild];
 await copyFile("src/renderer/standalone-retouch.html", join(renderer, "index.html"));

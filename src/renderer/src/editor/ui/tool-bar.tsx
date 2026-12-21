@@ -42,7 +42,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { isNetworkAiAvailable } from "../../../../shared/platform";
 import {
   defaultDocumentFontSizePt,
   displayDocumentFont,
@@ -50,6 +49,7 @@ import {
 } from "../../../../shared/document/font-policy";
 import type { FlowchartEditorMode } from "../../../../shared/flowcharts/bridge";
 import type { PatentWorkspaceTool } from "../../../../shared/patent/document-target";
+import { isNetworkAiAvailable } from "../../../../shared/platform";
 import { fixedShortcutsFor, shortcutTooltip } from "../../../../shared/settings/shortcuts";
 import type { EditorFormatState } from "../../app/command-bus";
 import type { WorkspaceTabDragBindings } from "../../patents/patent-workspace-tab-drag";
@@ -267,6 +267,7 @@ type ToolBarProps = {
   onReplace?(): void;
   onCheckProblems?(): void;
   onAiCorrection?(): void;
+  textPolishAvailable?: boolean;
   onTextPolish?(): void;
   formatState: EditorFormatState;
   capabilities?: RichTextEditorCapabilities;
@@ -317,6 +318,7 @@ export function ToolBar({
   onReplace = () => undefined,
   onCheckProblems = () => undefined,
   onAiCorrection = () => undefined,
+  textPolishAvailable,
   onTextPolish = () => undefined,
   formatState,
   capabilities = FULL_CAPABILITIES,
@@ -428,8 +430,16 @@ export function ToolBar({
    * `textTool` 是纯文字排版动作（附图类文档里置灰）；其他动作按自身能力置灰。
    * 「插入图片」按书册分发（说明书附图里是导入附图），不能跟随文字工具置灰。
    */
-  const overflowItemUnavailable = (item: { disabled?: boolean; textTool?: boolean }) =>
-    item.textTool === true ? textToolsLocked : Boolean(item.disabled);
+  const overflowItemUnavailable = (item: {
+    label?: string;
+    disabled?: boolean;
+    textTool?: boolean;
+  }) =>
+    item.label === "小栈AI助手" && textPolishAvailable !== undefined
+      ? !textPolishAvailable
+      : item.textTool === true
+        ? textToolsLocked
+        : Boolean(item.disabled);
 
   useEffect(() => {
     if (!moreToolsOpen) return;
@@ -870,8 +880,8 @@ export function ToolBar({
         <ToolButton
           label="小栈AI助手"
           pressed={activeAssistantPanel === "小栈AI助手"}
-          disabled={textToolsLocked}
-          disabledReason={NO_TEXT_EDITOR_MESSAGE}
+          disabled={textPolishAvailable === undefined ? textToolsLocked : !textPolishAvailable}
+          disabledReason="请先打开一件专利的文档。"
           onClick={onTextPolish}
         >
           <span aria-hidden="true" className="xiaozhan-ai-tool-icon">

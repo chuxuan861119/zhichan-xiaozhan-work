@@ -63,14 +63,13 @@ import { SettingsService } from "./settings/settings-service.js";
 import { STARTUP_TRAY_ARGUMENT } from "./settings/startup-service.js";
 import { findFirstPatdocArgument, sendPatdocOpenCommand } from "./single-instance.js";
 import { reportStartupFailure } from "./startup.js";
+import { createStartupSplash, type StartupSplash } from "./startup-splash.js";
 import { installSystemTray } from "./system-tray.js";
 import { HarmonyTutorialLauncher } from "./tutorial/harmony-launcher.js";
 import { TutorialLauncher } from "./tutorial/launcher.js";
 import { TutorialSeedService } from "./tutorial/seed.js";
 import { readTutorialSession } from "./tutorial/session.js";
 import { markTutorialReady, watchTutorialCommands } from "./tutorial/transport.js";
-import { launchWindowsUpdate } from "./updates/launch-windows-update.js";
-import type { UpdateInstallRequest } from "./updates/update-service.js";
 import { usageRuntimeAllowed } from "./usage-statistics/usage-runtime-policy.js";
 import { usageStatisticsConfig } from "./usage-statistics/usage-statistics-config.js";
 import { UsageStatisticsService } from "./usage-statistics/usage-statistics-service.js";
@@ -320,6 +319,12 @@ if (!tutorialSession && !allowMultipleTestInstances && !app.requestSingleInstanc
   let usageStatistics: UsageStatisticsService | undefined;
   let usageActivity: UsageActivity | undefined;
   let windowCreation: Promise<BrowserWindow> | undefined;
+  let startupSplash: StartupSplash | undefined;
+  const closeStartupSplash = () => {
+    const card = startupSplash;
+    startupSplash = undefined;
+    card?.close();
+  };
   let windowServicesReady = false;
   const deferredQuit = installDeferredQuit(
     app,
@@ -362,7 +367,6 @@ if (!tutorialSession && !allowMultipleTestInstances && !app.requestSingleInstanc
   let disposeTutorialCommands: (() => void) | undefined;
   let restartForLibraryMove = false;
   let relocationCloseApproved = false;
-  let pendingSoftwareInstall: UpdateInstallRequest | undefined;
   let cancelRelocation = Promise.resolve();
   installLibraryServiceShutdown(
     app,
@@ -401,11 +405,6 @@ if (!tutorialSession && !allowMultipleTestInstances && !app.requestSingleInstanc
             { relaunch: (options) => app.relaunch(options) },
           );
         } else if (restartForLibraryMove) await libraryLocation?.cancel();
-        else if (pendingSoftwareInstall && exitSaveConfirmed && !forcedCloseOccurred) {
-          const installer = await pendingSoftwareInstall.verify();
-          if (app.isPackaged && process.env.PATENT_WORKBENCH_TEST !== "1")
-            await launchWindowsUpdate(installer);
-        }
       } catch (error) {
         if (restartForLibraryMove) {
           await libraryLocation?.cancel().catch(() => undefined);
@@ -419,12 +418,7 @@ if (!tutorialSession && !allowMultipleTestInstances && !app.requestSingleInstanc
     },
     async () => {
       await logger.log("error", { event: "app.error", errorCode: "INTERNAL" });
-      if (pendingSoftwareInstall)
-        dialog.showErrorBox(
-          "更新未开始",
-          "退出处理或安装准备未完成。请重新打开软件，从软件更新继续。",
-        );
-      else if (!restartForLibraryMove)
+      if (!restartForLibraryMove)
         dialog.showErrorBox(
           "退出收尾未完成",
           "部分后台任务未能正常结束，已保留恢复标记。请重新启动软件，查看恢复检查结果。",
@@ -448,6 +442,7 @@ if (!tutorialSession && !allowMultipleTestInstances && !app.requestSingleInstanc
     if (windowCreation) return windowCreation;
     exitSaveConfirmed = false;
     windowCreation = createMainWindow(logger, {
+      beforeShow: closeStartupSplash,
       tutorial: Boolean(tutorialSession),
       hidden:
         (Boolean(tutorialSession) &&
@@ -456,8 +451,6 @@ if (!tutorialSession && !allowMultipleTestInstances && !app.requestSingleInstanc
         (openedAtLogin() && !findFirstPatdocArgument(process.argv) && !startupReadOnly),
       tryHide: () => trayController?.tryHide() ?? false,
       onCancelled: () => {
-        pendingSoftwareInstall?.cancel();
-        pendingSoftwareInstall = undefined;
         deferredQuit.cancel();
         trayController?.cancelQuit();
         if (restartForLibraryMove) {
@@ -476,14 +469,20 @@ if (!tutorialSession && !allowMultipleTestInstances && !app.requestSingleInstanc
         relocationCloseApproved = restartForLibraryMove;
       },
       onForcedClose: () => {
-        pendingSoftwareInstall?.cancel();
-        pendingSoftwareInstall = undefined;
         forcedCloseOccurred = true;
         exitSaveConfirmed = false;
       },
     }).then(async (createdWindow) => {
       mainWindow = createdWindow;
       if (tutorialSession) createdWindow.setTitle(`${APPLICATION_NAME} · 快速工具教程`);
+      createdWindow.webContents.on("before-input-event", () => usageStatistics?.input());
+      createdWindow.webContents.on("before-mouse-event", (_event, input) => {
+        if (input.type === "mouseDown" || input.type === "mouseWheel") usageStatistics?.input();
+      });
+      createdWindow.webContents.on("render-process-gone", (_event, details) => {
+        if (["crashed", "oom", "abnormal-exit"].includes(details.reason))
+          usageStatistics?.record("rendererCrash");
+      });
       usageActivity?.bind(createdWindow);
       usageActivity?.refresh();
       if (!startupReadOnly && !tutorialSession)
@@ -588,6 +587,16 @@ if (!tutorialSession && !allowMultipleTestInstances && !app.requestSingleInstanc
     .whenReady()
     .then(async () => {
       if (!tutorialSession && (await installMacFromDownloadDisk())) return;
+      if (
+        process.platform === "win32" &&
+        !tutorialSession &&
+        (!openedAtLogin() || findFirstPatdocArgument(process.argv)) &&
+        process.env.PATENT_WORKBENCH_TEST !== "1" &&
+        process.env.PATENT_WORKBENCH_E2E_BACKGROUND !== "1"
+      ) {
+        startupSplash = createStartupSplash();
+        void startupSplash.show();
+      }
       if (tutorialSession)
         await settings.update({
           welcomeCompleted: true,
@@ -694,20 +703,6 @@ if (!tutorialSession && !allowMultipleTestInstances && !app.requestSingleInstanc
             app.focus();
           },
           onCloseToTrayChanged: (enabled) => trayController?.setEnabled(enabled),
-          requestUpdateInstall: (request) => {
-            if (
-              !mainWindow ||
-              mainWindow.isDestroyed() ||
-              restartForLibraryMove ||
-              forcedCloseOccurred ||
-              pendingSoftwareInstall
-            )
-              throw new Error("Application is not ready to install an update");
-            pendingSoftwareInstall = request;
-            setImmediate(() => {
-              if (pendingSoftwareInstall === request) app.quit();
-            });
-          },
           ...(recoverySourceRoot
             ? {
                 recoveryLibrary: {
@@ -749,6 +744,7 @@ if (!tutorialSession && !allowMultipleTestInstances && !app.requestSingleInstanc
       );
       windowServicesReady = true;
       await ensureMainWindow();
+      closeStartupSplash();
       if (tutorialSession) {
         disposeTutorialCommands = watchTutorialCommands(tutorialSession, (command) => {
           if (command === "focus") void openFromArguments([]);
@@ -756,6 +752,7 @@ if (!tutorialSession && !allowMultipleTestInstances && !app.requestSingleInstanc
         });
       }
       usageStatistics?.start();
+      usageStatistics?.readyAfter(process.uptime() * 1000);
       if (libraryLocationNotice)
         dialog.showMessageBox(mainWindow as BrowserWindow, {
           type: "info",
@@ -769,6 +766,7 @@ if (!tutorialSession && !allowMultipleTestInstances && !app.requestSingleInstanc
       startupFileOpenGuard.finish();
     })
     .catch((error: unknown) => {
+      closeStartupSplash();
       return reportStartupFailure(
         logger,
         () => app.quit(),

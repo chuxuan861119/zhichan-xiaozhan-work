@@ -105,6 +105,50 @@ test.each(["patdoc", "docx", "pdf"] as const)(
       expect(dialogs.confirm).toHaveBeenCalled();
       load.mockRestore();
     }
+    const draft = structuredClone(a.patent);
+    const paragraph = draft.books
+      .find((book) => book.kind === "description")
+      ?.document.content.find((block) => block.type === "paragraph");
+    if (paragraph?.type !== "paragraph") throw new Error("description fixture");
+    paragraph.content = [
+      {
+        type: "text",
+        text: "待审拟稿。",
+        marks: [{ type: "ai-revision", id: crypto.randomUUID(), kind: "insert" }],
+      },
+    ];
+    const loadDraft = vi.spyOn(patents, "loadForExport").mockResolvedValue(draft);
+    dialogs.confirm.mockClear().mockResolvedValue({ response: 0 });
+    dialogs.save.mockClear().mockResolvedValue({ canceled: true });
+    expect(await exportHandler(event, { format, patents: entries.slice(0, 1) })).toEqual({
+      ok: true,
+      value: null,
+    });
+    if (format === "patdoc") {
+      expect(dialogs.confirm).not.toHaveBeenCalled();
+      expect(dialogs.save).toHaveBeenCalledOnce();
+    } else {
+      expect(dialogs.confirm).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          buttons: ["返回审阅", "保留AI编辑的文字并继续"],
+          defaultId: 0,
+          cancelId: 0,
+        }),
+      );
+      expect(dialogs.save).not.toHaveBeenCalled();
+      dialogs.confirm.mockResolvedValue({ response: 1 });
+      const draftPath = join(root, `draft.${format}`);
+      dialogs.save.mockResolvedValue({ canceled: false, filePath: draftPath });
+      expect(await exportHandler(event, { format, patents: entries.slice(0, 1) })).toMatchObject({
+        ok: true,
+        value: { path: draftPath },
+      });
+      expect((await readFile(draftPath)).length).toBeGreaterThan(0);
+      expect(paragraph.content[0]).toMatchObject({ marks: [{ type: "ai-revision" }] });
+    }
+    loadDraft.mockRestore();
+    dialogs.confirm.mockResolvedValue({ response: 1 });
     dialogs.save.mockClear();
     expect(
       await exportHandler(event, { format, patents: [{ ...entries[0], expectedRevision: 999 }] }),

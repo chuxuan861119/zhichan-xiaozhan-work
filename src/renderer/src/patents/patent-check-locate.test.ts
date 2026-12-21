@@ -48,6 +48,39 @@ function location(overrides: Partial<PatentLocation> = {}): PatentLocation {
 }
 
 describe("patent check locate", () => {
+  test("targets a repeated excerpt in proposed text rather than the deleted run", () => {
+    const editor = new Editor({
+      extensions: createPatentExtensions(),
+      content: {
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            attrs: { nodeId: "block-1" },
+            content: [
+              {
+                type: "text",
+                text: "问题",
+                marks: [{ type: "aiRevision", attrs: { id: "old", kind: "delete" } }],
+              },
+              { type: "text", text: "问题" },
+            ],
+          },
+        ],
+      },
+    });
+    try {
+      expect(
+        resolvePatentIssueRange(editor, location({ startOffset: 0, endOffset: 2 }), "问题"),
+      ).toEqual({
+        status: "exact",
+        from: 3,
+        to: 5,
+      });
+    } finally {
+      editor.destroy();
+    }
+  });
   test("maps offsets past an inline picture and hard break without selecting the other occurrence", () => {
     const editor = new Editor({
       extensions: createPatentExtensions(),

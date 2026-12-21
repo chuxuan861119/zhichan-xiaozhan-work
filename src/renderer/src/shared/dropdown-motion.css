@@ -65,12 +65,13 @@
     rotate: 0deg;
   }
 
-  :where(select:not([multiple]):not([size]))::picker(select) {
+  :where(select:not([multiple]):not([size]):not(.tool-bar select))::picker(select) {
     inset: auto;
-    top: anchor(bottom);
-    left: anchor(left);
+    position-area: block-end span-inline-end;
+    position-try-order: most-block-size;
+    position-try-fallbacks: block-start span-inline-end;
     min-width: anchor-size(width);
-    max-height: min(320px, 60vh);
+    max-height: min(320px, 60vh, calc(100% - 8px));
     overflow-y: auto;
     margin-block: 4px;
     padding: 4px;

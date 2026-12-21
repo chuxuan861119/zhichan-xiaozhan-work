@@ -1,6 +1,13 @@
 !ifndef BUILD_UNINSTALLER
 !include nsDialogs.nsh
 
+!macro customHeader
+  # Resolve the local extraction include first while keeping the stock installer and uninstaller.
+  !define WorkNsisTemplates "${PROJECT_DIR}\node_modules\app-builder-lib\templates\nsis"
+  !addincludedir "${WorkNsisTemplates}"
+  !cd "${BUILD_RESOURCES_DIR}\nsis"
+!macroend
+
 !define MUI_PAGE_HEADER_TEXT "选择安装位置"
 !define MUI_PAGE_HEADER_SUBTEXT "选择知产小栈Work的安装文件夹"
 !define MUI_DIRECTORYPAGE_TEXT_TOP "应用将安装到以下文件夹。"

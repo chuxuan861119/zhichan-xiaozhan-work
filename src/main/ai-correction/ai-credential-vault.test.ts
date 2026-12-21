@@ -28,6 +28,53 @@ describe("AI credential vault", () => {
   const firstProfileId = "a878463b-d7d4-4e59-8471-e04a03ef5367";
   const secondProfileId = "9c2bcfd4-8032-4e3e-8521-05ae647f85fa";
 
+  test("failed rollback disables reads until the affected credential is explicitly saved again", async () => {
+    const root = await createRoot();
+    const vault = new AiCredentialVault(root, safeStorage(), async (filename, data) => {
+      if (failWrite) throw Error("disk");
+      await writeFile(filename, data);
+    });
+    let failWrite = false;
+    await vault.setApiKey(firstProfileId, "old");
+    await expect(
+      vault.setApiKey(firstProfileId, "new", {
+        commitSettings: async () => {
+          failWrite = true;
+          throw Error("settings");
+        },
+      }),
+    ).rejects.toThrow("密钥未能恢复");
+    expect(await vault.hasApiKey(firstProfileId)).toBe(false);
+    await expect(vault.withApiKey(firstProfileId, async () => null)).rejects.toThrow("密钥");
+    const reopened = new AiCredentialVault(root, safeStorage());
+    expect(await reopened.hasApiKey(firstProfileId)).toBe(false);
+    expect(await reopened.listProfileIds()).not.toContain(firstProfileId);
+    failWrite = false;
+    await vault.setApiKey(firstProfileId, "fixed");
+    expect(await vault.hasApiKey(firstProfileId)).toBe(true);
+  });
+
+  test("rolls back the encrypted file before any reader sees a key with unsaved settings", async () => {
+    const root = await createRoot();
+    const vault = new AiCredentialVault(root, safeStorage());
+    await vault.setApiKey(firstProfileId, "old");
+    const saved = await readFile(join(root, "ai-credentials.json"));
+    const failed = vault.setApiKey(firstProfileId, "new", {
+      commitSettings: async () => {
+        throw Error("disk");
+      },
+    });
+    const read = vault.withApiKey(firstProfileId, async (key) => key);
+    await expect(failed).rejects.toThrow("disk");
+    expect(await read).toBe("old");
+    expect(await readFile(join(root, "ai-credentials.json"))).toEqual(saved);
+    const revision = vault.credentialRevision;
+    await vault.setApiKey(firstProfileId, "new");
+    expect(vault.credentialRevision).toBeGreaterThan(revision);
+    await vault.clearApiKey(firstProfileId);
+    expect(vault.credentialRevision).toBeGreaterThan(revision + 1);
+  });
+
   test("listing saved keys never unlocks system storage and actual uses share one unlock", async () => {
     const root = await createRoot();
     await new AiCredentialVault(root, safeStorage()).setApiKey(firstProfileId, "test-key");

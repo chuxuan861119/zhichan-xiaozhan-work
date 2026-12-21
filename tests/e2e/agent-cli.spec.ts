@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { _electron, expect, test } from "@playwright/test";
+import sharp from "sharp";
 import type { PatentPatdocPayload } from "../../src/main/documents/patdoc-format.js";
 import { readPatdoc } from "../../src/main/documents/patdoc-reader.js";
 import type { PatentApi } from "../../src/shared/ipc/contract.js";
@@ -67,7 +68,7 @@ test("hidden Electron + real standalone CLI: one authorization, multi-book commi
     clipboard.readText = () => copiedText;
   });
   let lastExitCode = 0;
-  const cli = async (...args: string[]) => {
+  const invokeCli = async (args: string[], input?: Buffer) => {
     const commandArgs = [resolve(outputRoot, "cli/index.cjs"), ...args, "--home", home, "--json"];
     // Use the bundled console runtime, without relying on the caller's Node installation.
     const runtime = resolve(
@@ -77,8 +78,13 @@ test("hidden Electron + real standalone CLI: one authorization, multi-book commi
     let stdout: string;
     lastExitCode = 0;
     try {
-      stdout = (await executeFile(runtime, commandArgs, { env, timeout: 20000, windowsHide: true }))
-        .stdout;
+      const execution = executeFile(runtime, commandArgs, {
+        env,
+        timeout: 20000,
+        windowsHide: true,
+      });
+      if (input) execution.child.stdin?.end(input);
+      stdout = (await execution).stdout;
     } catch (error) {
       lastExitCode = Number((error as { code?: number }).code ?? 1);
       stdout = (error as { stdout: string }).stdout;
@@ -91,6 +97,7 @@ test("hidden Electron + real standalone CLI: one authorization, multi-book commi
     }
     return JSON.parse(stdout);
   };
+  const cli = (...args: string[]) => invokeCli(args);
   try {
     const page = await Promise.race([
       waitForMainWindow(application),
@@ -974,26 +981,42 @@ test("hidden Electron + real standalone CLI: one authorization, multi-book commi
       "--document-id",
       independentId,
     );
+    const independentText = "CLI 独立文档正文";
     independent.value.document.content[0].content = [
-      { type: "text", text: "CLI 独立文档正文", marks: [] },
+      { type: "text", text: independentText, marks: [] },
     ];
-    const independentInput = join(root, "independent.json");
-    await writeFile(
-      independentInput,
-      JSON.stringify({
-        documentId: independentId,
-        expectedRevision: 0,
-        document: independent.value.document,
-      }),
+    const stdinUpdate = ["global", "documents", "update", "--input", "-"];
+    const stdinJson = JSON.stringify({
+      documentId: independentId,
+      expectedRevision: 0,
+      document: independent.value.document,
+    });
+    const corruptInput = Buffer.from(stdinJson, "utf8");
+    const textStart = corruptInput.indexOf(independentText);
+    expect(textStart).toBeGreaterThanOrEqual(0);
+    corruptInput[textStart] = 0xff;
+    const rejectedInput = await invokeCli(stdinUpdate, corruptInput);
+    expect(lastExitCode).toBe(2);
+    expect(rejectedInput).toMatchObject({ ok: false, error: { code: "INVALID_INPUT" } });
+    const independentSaved = await invokeCli(
+      stdinUpdate,
+      Buffer.from(`\uFEFF${stdinJson}`, "utf8"),
     );
-    const independentSaved = await cli(
+    expect(lastExitCode, JSON.stringify(independentSaved)).toBe(0);
+    expect(independentSaved.value.status, JSON.stringify(independentSaved)).toBe("committed");
+    const independentReadBack = await cli(
       "global",
       "documents",
-      "update",
-      "--input",
-      independentInput,
+      "read",
+      "--action",
+      "get",
+      "--document-id",
+      independentId,
+      "--persisted",
     );
-    expect(independentSaved.value.status, JSON.stringify(independentSaved)).toBe("committed");
+    expect(independentReadBack.value.revision).toBe(1);
+    expect(independentReadBack.value.document.content[0].content[0].text).toBe(independentText);
+    const independentInput = join(root, "independent.json");
     for (const format of ["patdoc", "docx", "pdf"]) {
       await writeFile(
         independentInput,
@@ -1012,13 +1035,21 @@ test("hidden Electron + real standalone CLI: one authorization, multi-book commi
         independentInput,
       );
       expect(exportedDocument.ok, JSON.stringify(exportedDocument)).toBe(true);
+      let exportReceipt = exportedDocument.value;
       await expect
-        .poll(
-          async () =>
-            (await cli("operation", "status", "--id", exportedDocument.value.operationId)).value
-              .status,
-        )
-        .toBe("committed");
+        .poll(async () => {
+          const status = await cli(
+            "operation",
+            "status",
+            "--id",
+            exportedDocument.value.operationId,
+          );
+          expect(status.ok, JSON.stringify(status)).toBe(true);
+          exportReceipt = status.value;
+          return exportReceipt.status;
+        })
+        .not.toMatch(/^(?:accepted|running)$/u);
+      expect(exportReceipt.status, `${format}: ${JSON.stringify(exportReceipt)}`).toBe("committed");
     }
     const independentPatdoc = join(
       connected.value.scope.workspace.importDirectory,
@@ -1129,6 +1160,87 @@ test("hidden Electron + real standalone CLI: one authorization, multi-book commi
         )
       ).value.status,
     ).toBe("committed");
+    if (process.platform === "win32" || process.platform === "darwin") {
+      const dwgPath = join(connected.value.scope.workspace.importDirectory, "验收 图纸.dwg");
+      await copyFile(resolve("tests/fixtures/cad/sample_AC1032.dwg"), dwgPath);
+      await writeFile(drawingInput, JSON.stringify({ patentId, path: dwgPath }));
+      const dwg = await cli("drawing", "import", "--input", drawingInput);
+      expect(dwg.value?.status, JSON.stringify(dwg)).toBe("committed");
+      const { assets, project } = dwg.value.result;
+      expect(project.sourceKind).toBe("dwg");
+      expect(project.width).toBeGreaterThan(0);
+      expect(project.height).toBeGreaterThan(0);
+      const dwgRegion = {
+        id: "dwg-all",
+        name: "整张图纸",
+        kind: "rectangle",
+        points: [
+          { x: 0, y: 0 },
+          { x: project.width, y: 0 },
+          { x: project.width, y: project.height },
+          { x: 0, y: project.height },
+        ],
+      };
+      const beforeDwg = await cli("patent", "read", "--patent-id", patentId);
+      await writeFile(
+        drawingInput,
+        JSON.stringify({
+          patentId,
+          expectedRevision: beforeDwg.value.patent.revision,
+          operations: [
+            ...assets.map(({ assetId }: { assetId: string }) => ({ type: "useAsset", assetId })),
+            { type: "createDrawingProject", project: { ...project, regions: [dwgRegion] } },
+          ],
+        }),
+      );
+      const dwgPlan = await cli("change", "prepare", "--input", drawingInput);
+      expect(dwgPlan.ok, JSON.stringify(dwgPlan)).toBe(true);
+      const savedDwg = await cli(
+        "change",
+        "apply",
+        "--patent-id",
+        patentId,
+        "--change-id",
+        dwgPlan.value.changeId,
+      );
+      expect(savedDwg.value?.status, JSON.stringify(savedDwg)).toBe("committed");
+      const dwgState = (await cli("patent", "read", "--patent-id", patentId)).value.patent;
+      const dwgProject = dwgState.drawingProjects.find(
+        (entry: { sourceAssetId: string }) => entry.sourceAssetId === project.sourceAssetId,
+      );
+      expect(dwgProject).toBeDefined();
+      await writeFile(
+        drawingInput,
+        JSON.stringify({
+          patentId,
+          expectedRevision: dwgState.revision,
+          projectId: dwgProject.projectId,
+          expectedProjectRevision: dwgProject.revision,
+          regionId: dwgRegion.id,
+        }),
+      );
+      const dwgRender = await cli("drawing", "render", "--input", drawingInput);
+      expect(dwgRender.value?.status, JSON.stringify(dwgRender)).toBe("committed");
+      expect(dwgRender.value.result.descriptor.mediaType).toBe("image/jpeg");
+      const dwgPreview = await cli(
+        "asset",
+        "preview",
+        "--asset-handle",
+        dwgRender.value.result.assetHandle,
+      );
+      expect(dwgPreview.ok).toBe(true);
+      const imageBytes = Buffer.from(dwgPreview.value.data, "base64");
+      const renderedPixels = await sharp(imageBytes).greyscale().stats();
+      expect(renderedPixels.channels[0]?.min).toBeLessThan(180);
+      expect(renderedPixels.channels[0]?.max).toBeGreaterThan(240);
+      const discarded = await cli(
+        "asset",
+        "discard",
+        "--asset-handle",
+        dwgRender.value.result.assetHandle,
+      );
+      expect(discarded).toMatchObject({ ok: true, value: { discarded: true } });
+    }
     const beforeFlow = await cli("patent", "read", "--patent-id", patentId);
     await writeFile(
       drawingInput,

@@ -82,6 +82,7 @@ import {
   AutomationAuthorizationRequestSchema,
   AutomationError,
   type AutomationEvent,
+  AutomationOperationLocatorSchema,
   type AutomationRequest,
   type AutomationScope,
   AutomationScopeSchema,
@@ -124,6 +125,7 @@ import {
 } from "../../shared/patent-inspection/resource-health.js";
 import type { AppSettings, AppSettingsPatch } from "../../shared/settings/model.js";
 import type { AiCredentialVault } from "../ai-correction/ai-credential-vault.js";
+import { settleShutdownTasks } from "../application-lifecycle.js";
 import type { StoredAsset } from "../assets/asset-store.js";
 import { importDrawing } from "../assets/drawing-importer.js";
 import { openDrawingTileReader } from "../assets/drawing-tiles.js";
@@ -231,6 +233,13 @@ type Live = {
   controller: AbortController;
   task: Promise<void>;
 };
+type Handoff = {
+  grant: Grant;
+  phase: "awaiting-receipt" | "running" | "cancelling";
+  run(): Promise<void>;
+  cancel(): Promise<void>;
+  cancellation?: Promise<void>;
+};
 export type AutomationHubOptions = {
   runtime: LibraryRuntime;
   home: string;
@@ -304,6 +313,8 @@ export type AutomationHubOptions = {
   gate?: DataTransferOperationGate;
 };
 const uuid = z.string().uuid();
+const ACTIVE_PATENT_QUERY =
+  "SELECT patent_id FROM patents WHERE patent_id = ? AND deleted_at IS NULL";
 const readSchema = z
   .object({
     patentId: uuid,
@@ -315,6 +326,11 @@ const readSchema = z
     blockIds: z.array(uuid).max(5000).optional(),
   })
   .strict();
+const patentListSchema = z.object({
+  scope: z.enum(["active", "trash"]).default("active"),
+  offset: z.number().int().min(0).default(0),
+  limit: z.number().int().min(1).max(100).default(50),
+});
 const inspectionSchema = readSchema.extend({
   mode: z.enum(["instant", "full"]).default("full"),
   ruleIds: z.array(z.string().min(1).max(120)).max(200).optional(),
@@ -341,10 +357,8 @@ export class AutomationHub {
   #policyConsent: { policyAcceptedVersion: string; policyAcceptedAt: string } | undefined;
   #disposed = false;
   #databaseDetached = false;
-  #handoffs = new Map<
-    string,
-    { grant: Grant; run: () => Promise<void>; cancel?: () => Promise<void> }
-  >();
+  #handoffs = new Map<string, Handoff>();
+  #activeHandoffs = new Set<Promise<void>>();
   readonly transferImports: AutomationTransferImports | undefined;
   #closing = false;
   #enableTransition: Promise<void> = Promise.resolve();
@@ -411,6 +425,8 @@ export class AutomationHub {
       },
       (request, value) => {
         if (
+          this.#closing ||
+          !this.#enabled ||
           !value ||
           typeof value !== "object" ||
           !("operationId" in value) ||
@@ -420,11 +436,29 @@ export class AutomationHub {
           return;
         const id = String(value.operationId);
         const handoff = this.#handoffs.get(id);
-        if (!handoff || handoff.grant !== this.#responseGrants.get(request)) return;
-        this.#handoffs.delete(id);
-        void handoff.run().catch((error) => {
-          this.#lastCleanupError = error;
-        });
+        if (
+          handoff?.phase !== "awaiting-receipt" ||
+          handoff.grant !== this.#responseGrants.get(request)
+        )
+          return;
+        handoff.phase = "running";
+        const task = Promise.resolve()
+          .then(handoff.run)
+          .then(() => {
+            this.#handoffs.delete(id);
+          })
+          .catch(async (error) => {
+            try {
+              await this.#cancelHandoff(id, handoff);
+              this.#lastCleanupError = error;
+            } catch (cancellationError) {
+              this.#lastCleanupError = cancellationError;
+            }
+          })
+          .finally(() => this.#activeHandoffs.delete(task));
+        // This is outside the ordinary request worker so the caller receives its
+        // scheduling receipt before a handoff can close the old connection.
+        this.#activeHandoffs.add(task);
       },
     );
     this.#cleanupTimer = setInterval(() => {
@@ -653,20 +687,21 @@ export class AutomationHub {
   async #setEnabled(enabled: boolean): Promise<void> {
     if (this.#closing || this.#disposed)
       throw new AutomationError("AUTOMATION_DISABLED", "实例正在关闭。");
-    const persist = (consent = this.#policyConsent) =>
-      this.#gate.runMutation(IPC_CHANNELS.patentsFlush, async () => {
-        await privateDirectory(this.options.home);
-        await writeFileAtomic(
-          join(this.options.home, "preferences.json"),
-          JSON.stringify({ enabled, ...consent }),
-          { mode: 0o600 },
-        );
-      });
+    const persist = async (consent = this.#policyConsent) => {
+      await privateDirectory(this.options.home);
+      await writeFileAtomic(
+        join(this.options.home, "preferences.json"),
+        JSON.stringify({ enabled, ...consent }),
+        { mode: 0o600 },
+      );
+    };
     if (!enabled) {
       this.#enabled = false;
       this.#pairs.clear();
       for (const g of this.#grants.values()) this.#revoke(g);
       try {
+        // The stop preference is outside the library and must survive a backup or swap.
+        // Resource cleanup below still uses the library mutation gate.
         await persist();
       } finally {
         try {
@@ -684,7 +719,7 @@ export class AutomationHub {
         policyAcceptedAt: new Date().toISOString(),
       };
       try {
-        await persist(consent);
+        await this.#gate.runMutation(IPC_CHANNELS.patentsFlush, () => persist(consent));
       } catch (error) {
         if (!wasEnabled) await this.transport.close();
         throw error;
@@ -728,18 +763,24 @@ export class AutomationHub {
   #owned(grant: Grant): string[] {
     return [...this.#created(grant), ...this.ledger.restoredForTask(grant.taskId, grant.clientId)];
   }
-  #scope(grant: Grant, includeInactive = false): ResolvedAutomationScope {
+  #scope(grant: Grant): ResolvedAutomationScope {
     const patents = { ...grant.scope.patents };
     for (const id of this.#owned(grant)) if (!grant.createdOverrides.has(id)) patents[id] = "full";
-    if (!includeInactive) {
-      this.options.runtime.database.read((database) => {
-        const active = database.prepare(
-          "SELECT patent_id FROM patents WHERE patent_id = ? AND deleted_at IS NULL",
-        );
-        for (const id of Object.keys(patents)) if (!active.get(id)) delete patents[id];
-      });
-    }
+    this.options.runtime.database.read((database) => {
+      const active = database.prepare(ACTIVE_PATENT_QUERY);
+      for (const id of Object.keys(patents)) if (!active.get(id)) delete patents[id];
+    });
     return { ...grant.scope, patents };
+  }
+  #patentAccess(grant: Grant, patentId: string, receiptOnly = false): "read" | "full" | undefined {
+    const taskOwned = this.#owned(grant).includes(patentId);
+    const access =
+      taskOwned && !grant.createdOverrides.has(patentId) ? "full" : grant.scope.patents[patentId];
+    if (!access || receiptOnly) return access;
+    // Always consult live state: a previously granted patent may have moved to the trash.
+    return this.options.runtime.database.read((database) =>
+      database.prepare(ACTIVE_PATENT_QUERY).get(patentId) ? access : undefined,
+    );
   }
   #pairReceipt(grant: Grant, request: AutomationRequest): unknown {
     this.#responseGrants.set(request, grant);
@@ -775,13 +816,11 @@ export class AutomationHub {
       this.#grants.get(grant.token) !== grant
     )
       throw new AutomationError("AUTH_REVOKED", "授权已失效，请重新配对。");
-    if (
-      patentId &&
-      !(write
-        ? this.#scope(grant, receiptOnly).patents[patentId] === "full"
-        : this.#scope(grant, receiptOnly).patents[patentId])
-    )
-      throw new AutomationError("SCOPE_DENIED", "专利不在授权范围内。");
+    if (patentId) {
+      const access = this.#patentAccess(grant, patentId, receiptOnly);
+      if (!access || (write && access !== "full"))
+        throw new AutomationError("SCOPE_DENIED", "专利不在授权范围内。");
+    }
   }
   #grant(request: AutomationRequest): Grant {
     const grant = request.token ? this.#grants.get(request.token) : undefined;
@@ -793,10 +832,12 @@ export class AutomationHub {
   }
   async execute(request: AutomationRequest): Promise<unknown> {
     this.#responseGrants.delete(request);
-    if (!this.#enabled) throw new AutomationError("AUTOMATION_DISABLED", "自动化入口已关闭。");
+    if (this.#closing || !this.#enabled)
+      throw new AutomationError("AUTOMATION_DISABLED", "自动化入口已关闭。");
     if (request.command === "version")
       return { version: this.options.version, protocolVersion: AUTOMATION_PROTOCOL_VERSION };
-    if (request.command === "capabilities")
+    if (request.command === "capabilities") {
+      const toInputSchema = (schema: z.ZodType) => z.toJSONSchema(schema, { io: "input" });
       return {
         commands: AUTOMATION_COMMANDS.filter(
           (command) => command !== "patent.restore" && command !== "patent.delete",
@@ -810,60 +851,61 @@ export class AutomationHub {
         platformSupport: {
           transferImportCommit: this.options.transferImport?.supportsCommit !== false,
         },
-        operationSchema: z.toJSONSchema(AutomationOperationsSchema),
+        operationSchema: toInputSchema(AutomationOperationsSchema),
         inspectionRules: DEFAULT_PATENT_INSPECTION_RULES.map(
           ({ inspect: _inspect, appliesTo: _appliesTo, ...metadata }) => metadata,
         ),
         inputSchema: {
-          authorizationRequest: z.toJSONSchema(AutomationAuthorizationRequestSchema),
-          workspaceSelection: z.toJSONSchema(AutomationWorkspaceSelectionSchema),
-          inspection: z.toJSONSchema(inspectionSchema),
-          drawingImport: z.toJSONSchema(AutomationDrawingImportSchema),
-          drawingRender: z.toJSONSchema(AutomationDrawingRenderSchema),
-          patentImport: z.toJSONSchema(AutomationPatentImportSchema),
-          bundleExport: z.toJSONSchema(AutomationBundleExportSchema),
-          patentPrint: z.toJSONSchema(AutomationPrintSchema),
-          backupConfigure: z.toJSONSchema(AutomationBackupConfigureSchema),
-          backupRead: z.toJSONSchema(AutomationBackupReadSchema),
-          backupRun: z.toJSONSchema(AutomationBackupRunSchema),
-          backupDelete: z.toJSONSchema(AutomationBackupDeleteSchema),
-          backupRestore: z.toJSONSchema(AutomationBackupDeleteSchema),
+          authorizationRequest: toInputSchema(AutomationAuthorizationRequestSchema),
+          workspaceSelection: toInputSchema(AutomationWorkspaceSelectionSchema),
+          patentList: toInputSchema(patentListSchema),
+          inspection: toInputSchema(inspectionSchema),
+          drawingImport: toInputSchema(AutomationDrawingImportSchema),
+          drawingRender: toInputSchema(AutomationDrawingRenderSchema),
+          patentImport: toInputSchema(AutomationPatentImportSchema),
+          bundleExport: toInputSchema(AutomationBundleExportSchema),
+          patentPrint: toInputSchema(AutomationPrintSchema),
+          backupConfigure: toInputSchema(AutomationBackupConfigureSchema),
+          backupRead: toInputSchema(AutomationBackupReadSchema),
+          backupRun: toInputSchema(AutomationBackupRunSchema),
+          backupDelete: toInputSchema(AutomationBackupDeleteSchema),
+          backupRestore: toInputSchema(AutomationBackupDeleteSchema),
           documents: Object.fromEntries(
-            Object.entries(documentSchemas).map(([name, schema]) => [name, z.toJSONSchema(schema)]),
+            Object.entries(documentSchemas).map(([name, schema]) => [name, toInputSchema(schema)]),
           ),
-          snapshotConfigure: z.toJSONSchema(AutomationSnapshotConfigureSchema),
-          docxPrepare: z.toJSONSchema(AutomationDocxPrepareSchema),
-          docxCommit: z.toJSONSchema(AutomationDocxCommitSchema),
-          docxSession: z.toJSONSchema(AutomationDocxSessionSchema),
-          docxAsset: z.toJSONSchema(AutomationDocxAssetSchema),
-          snapshotCreate: z.toJSONSchema(AutomationSnapshotCreateSchema),
-          snapshotDelete: z.toJSONSchema(AutomationSnapshotDeleteSchema),
-          patentTrash: z.toJSONSchema(AutomationTrashSchema),
-          patentTrashItem: z.toJSONSchema(AutomationTrashItemSchema),
-          formulaRender: z.toJSONSchema(AutomationFormulaSchema),
-          chemicalRender: z.toJSONSchema(AutomationChemicalSchema),
-          assetExport: z.toJSONSchema(AutomationAssetExportSchema),
-          legacyDraftRead: z.toJSONSchema(documentSchemas.AutomationLegacyReadSchema),
-          legacyDraftImport: z.toJSONSchema(documentSchemas.AutomationLegacyImportSchema),
-          transferRelocate: z.toJSONSchema(AutomationRelocateSchema),
-          modelProbe: z.toJSONSchema(AutomationModelProbeSchema),
-          transferRead: z.toJSONSchema(AutomationTransferReadSchema),
-          transferExport: z.toJSONSchema(AutomationTransferExportSchema),
-          transferImportPrepare: z.toJSONSchema(AutomationTransferPrepareSchema),
-          transferImport: z.toJSONSchema(AutomationTransferImportSchema),
-          transferImportCommit: z.toJSONSchema(AutomationTransferCommitSchema),
-          conversationRead: z.toJSONSchema(AutomationConversationReadSchema),
-          conversationRun: z.toJSONSchema(AutomationConversationRunSchema),
-          flowchartRender: z.toJSONSchema(AutomationFlowchartRenderSchema),
-          flowchartExport: z.toJSONSchema(AutomationFlowchartExportSchema),
-          aiCorrection: z.toJSONSchema(AutomationCorrectionSchema),
-          aiPolish: z.toJSONSchema(AutomationPolishSchema),
-          modelSettingsPatch: z.toJSONSchema(AutomationModelsPatchSchema, { io: "output" }),
-          search: z.toJSONSchema(AutomationSearchSchema),
-          flowchartWrite: z.toJSONSchema(AutomationFlowchartWriteSchema),
-          scope: z.toJSONSchema(AutomationScopeSchema),
-          generalSettingsPatch: z.toJSONSchema(AutomationGeneralSettingsPatchSchema),
-          templateUpdate: z.toJSONSchema(
+          snapshotConfigure: toInputSchema(AutomationSnapshotConfigureSchema),
+          docxPrepare: toInputSchema(AutomationDocxPrepareSchema),
+          docxCommit: toInputSchema(AutomationDocxCommitSchema),
+          docxSession: toInputSchema(AutomationDocxSessionSchema),
+          docxAsset: toInputSchema(AutomationDocxAssetSchema),
+          snapshotCreate: toInputSchema(AutomationSnapshotCreateSchema),
+          snapshotDelete: toInputSchema(AutomationSnapshotDeleteSchema),
+          patentTrash: toInputSchema(AutomationTrashSchema),
+          patentTrashItem: toInputSchema(AutomationTrashItemSchema),
+          formulaRender: toInputSchema(AutomationFormulaSchema),
+          chemicalRender: toInputSchema(AutomationChemicalSchema),
+          assetExport: toInputSchema(AutomationAssetExportSchema),
+          legacyDraftRead: toInputSchema(documentSchemas.AutomationLegacyReadSchema),
+          legacyDraftImport: toInputSchema(documentSchemas.AutomationLegacyImportSchema),
+          transferRelocate: toInputSchema(AutomationRelocateSchema),
+          modelProbe: toInputSchema(AutomationModelProbeSchema),
+          transferRead: toInputSchema(AutomationTransferReadSchema),
+          transferExport: toInputSchema(AutomationTransferExportSchema),
+          transferImportPrepare: toInputSchema(AutomationTransferPrepareSchema),
+          transferImport: toInputSchema(AutomationTransferImportSchema),
+          transferImportCommit: toInputSchema(AutomationTransferCommitSchema),
+          conversationRead: toInputSchema(AutomationConversationReadSchema),
+          conversationRun: toInputSchema(AutomationConversationRunSchema),
+          flowchartRender: toInputSchema(AutomationFlowchartRenderSchema),
+          flowchartExport: toInputSchema(AutomationFlowchartExportSchema),
+          aiCorrection: toInputSchema(AutomationCorrectionSchema),
+          aiPolish: toInputSchema(AutomationPolishSchema),
+          modelSettingsPatch: toInputSchema(AutomationModelsPatchSchema),
+          search: toInputSchema(AutomationSearchSchema),
+          flowchartWrite: toInputSchema(AutomationFlowchartWriteSchema),
+          scope: toInputSchema(AutomationScopeSchema),
+          generalSettingsPatch: toInputSchema(AutomationGeneralSettingsPatchSchema),
+          templateUpdate: toInputSchema(
             PatentTemplateEditorSaveRequestSchema.omit({ sessionId: true }),
           ),
         },
@@ -875,6 +917,7 @@ export class AutomationHub {
         ],
         leaseMs: AUTOMATION_LEASE_MS,
       };
+    }
     if (request.command === "doctor") {
       let grant: Grant | undefined;
       try {
@@ -1171,18 +1214,7 @@ export class AutomationHub {
       });
     }
     if (request.command === "patent.list") {
-      const scope = z.enum(["active", "trash"]).parse(p.scope ?? "active");
-      const offset = z
-        .number()
-        .int()
-        .min(0)
-        .parse(p.offset ?? 0);
-      const limit = z
-        .number()
-        .int()
-        .min(1)
-        .max(100)
-        .parse(p.limit ?? 50);
+      const { scope, offset, limit } = patentListSchema.parse(p);
       const readable = this.#scope(grant).patents;
       const all = (await this.#mutateRead(() => this.options.runtime.patents.list(scope))).filter(
         (patent) => readable[patent.patentId],
@@ -1191,14 +1223,7 @@ export class AutomationHub {
       return { items: all.slice(offset, offset + limit), total: all.length, offset, limit };
     }
     if (request.command === "operation.status" || request.command === "operation.cancel") {
-      const locator = z
-        .union([
-          z.object({ id: uuid }).strict(),
-          z
-            .object({ requestId: z.string().min(1).max(128), command: z.string().min(1).max(80) })
-            .strict(),
-        ])
-        .parse(p);
+      const locator = AutomationOperationLocatorSchema.parse(p);
       const record =
         "id" in locator
           ? this.ledger.byId(grant.clientId, locator.id)
@@ -1227,7 +1252,7 @@ export class AutomationHub {
         record.status === "recovery_required" &&
         !this.options.runtime.readOnly &&
         (!publicationDomain || grant.scope.global?.[publicationDomain] === "full") &&
-        record.target.patentIds.every((id) => this.#scope(grant).patents[id] === "full")
+        record.target.patentIds.every((id) => this.#patentAccess(grant, id) === "full")
       ) {
         await this.#mutate(() =>
           recoverPublication(this.ledger, record, [grant.scope.workspace.exportDirectory], () =>
@@ -1595,7 +1620,7 @@ export class AutomationHub {
           const lock = await this.barrier.acquire(patentId);
           try {
             let committed: CanonicalPatent | undefined;
-            await this.#mutate(async () => {
+            return await this.#mutate(async () => {
               this.#assertGrant(grant, patentId, true);
               this.#assertNotCancelled(signal);
               lock.assertValid();
@@ -1676,16 +1701,14 @@ export class AutomationHub {
                   context,
                 );
               else await service.delete({ ...target, projectId: input.projectId }, context);
+              if (!committed) throw new AutomationError("INTERNAL", "流程图提交回执缺失。");
+              lock.markCommitted();
+              return this.#finalizeGuiReceipt(record, lock, committed, {
+                patentId,
+                revision: committed.revision,
+                projects: committed.flowchartProjects,
+              });
             });
-            if (!committed) throw new AutomationError("INTERNAL", "流程图提交回执缺失。");
-            lock.markCommitted();
-            const synced = await lock.adopt(committed);
-            return {
-              patentId,
-              revision: committed.revision,
-              projects: committed.flowchartProjects,
-              uiSync: synced ? "confirmed" : "failed",
-            };
           } finally {
             lock.release();
           }
@@ -1973,14 +1996,12 @@ export class AutomationHub {
           if (!patent.assets.some((asset) => asset.assetId === assetId))
             throw new AutomationError("SCOPE_DENIED", "底图不属于此专利。");
           const frozenIds = [
-            ...new Set(
-              [
-                ...(project.cad?.overlayAssetId ? [project.cad.overlayAssetId] : []),
-                ...(project.detailViews ?? []).flatMap((detail) =>
-                  detail.cadSource ? [detail.cadSource.baseAssetId] : [],
-                ),
-              ],
-            ),
+            ...new Set([
+              ...(project.cad?.overlayAssetId ? [project.cad.overlayAssetId] : []),
+              ...(project.detailViews ?? []).flatMap((detail) =>
+                detail.cadSource ? [detail.cadSource.baseAssetId] : [],
+              ),
+            ]),
           ];
           if (frozenIds.some((id) => !patent.assets.some((asset) => asset.assetId === id)))
             throw new AutomationError("SCOPE_DENIED", "局部放大图不属于此专利。");
@@ -2326,6 +2347,17 @@ export class AutomationHub {
             patentId,
             z.number().int().nonnegative().parse(p.revision),
           );
+        const preparedAt = Date.now();
+        // Validation awaits disk reads. A discard can run before we link the plan to its assets.
+        if (
+          handles.some(
+            (stage) => stage.expiresAt <= preparedAt || this.#stages.get(stage.handle) !== stage,
+          )
+        )
+          throw new AutomationError(
+            "ASSET_HANDLE_EXPIRED",
+            "生成方案期间暂存素材已过期或被释放，请重新导入。",
+          );
         const change: Prepared = {
           changeId: randomUUID(),
           patentId,
@@ -2333,7 +2365,7 @@ export class AutomationHub {
           expectedRevision,
           prepared,
           operations,
-          expiresAt: Date.now() + AUTOMATION_LEASE_MS,
+          expiresAt: preparedAt + AUTOMATION_LEASE_MS,
           restoreSnapshot: request.command === "change.restore-prepare",
           assetHandles: handles.map((s) => s.handle),
           applied: false,
@@ -2356,8 +2388,8 @@ export class AutomationHub {
             throw new AutomationError("INVALID_INPUT", "方案目标不一致。");
           const lock = await this.barrier.acquire(patentId);
           try {
-            // This gate is acquired by #operate only for the commit portion; renderer draining does not hold it.
-            const committed = await this.#mutate(async () => {
+            // Renderer draining finishes before admission; keep it until the final receipt is saved.
+            return await this.#mutate(async () => {
               this.#assertGrant(grant, patentId, true);
               this.#assertNotCancelled(signal);
               lock.assertValid();
@@ -2368,7 +2400,7 @@ export class AutomationHub {
                   "GUI 保存已推进修订，请重新生成方案。",
                 );
               await this.options.runtime.snapshots.create(patentId, "manual-create");
-              return this.options.runtime.patents.applyAutomationChange({
+              const committed = await this.options.runtime.patents.applyAutomationChange({
                 patentId,
                 expectedRevision: change.expectedRevision,
                 patent: change.prepared.patent,
@@ -2403,20 +2435,19 @@ export class AutomationHub {
                   });
                 },
               });
+              lock.markCommitted();
+              change.applied = true;
+              // A resource-cleanup failure must not prevent adoption of an already committed revision.
+              await this.cleanup().catch((error) => {
+                this.#lastCleanupError = error;
+              });
+              const result = await this.#finalizeGuiReceipt(record, lock, committed, {
+                patentId,
+                revision: committed.revision,
+              });
+              this.changed();
+              return result;
             });
-            lock.markCommitted();
-            change.applied = true;
-            // A resource-cleanup failure must not prevent adoption of an already committed revision.
-            await this.cleanup().catch((error) => {
-              this.#lastCleanupError = error;
-            });
-            const synced = await lock.adopt(committed);
-            this.changed();
-            return {
-              patentId,
-              revision: committed.revision,
-              uiSync: synced ? "confirmed" : "failed",
-            };
           } finally {
             lock.release();
           }
@@ -2531,7 +2562,7 @@ export class AutomationHub {
     if (request.command === "patent.read" || request.command === "patent.inspect") {
       const input =
         request.command === "patent.inspect" ? inspectionSchema.parse(p) : readSchema.parse(p);
-      if (this.#scope(grant).patents[patentId] === "read") {
+      if (this.#patentAccess(grant, patentId) === "read") {
         if (input.sync) throw new AutomationError("SCOPE_DENIED", "只读权限不能触发保存。");
         input.persisted = true;
       }
@@ -2683,32 +2714,23 @@ export class AutomationHub {
                   parent: input.parent,
                 });
                 const target = await relocation.schedule(input.parent);
-                try {
-                  assertReady();
-                  this.#assertNotCancelled(signal);
-                } catch (error) {
-                  await relocation.cancel();
-                  throw error;
-                }
                 this.#handoffs.set(record.operationId, {
                   grant,
+                  phase: "awaiting-receipt",
                   cancel: () => relocation.cancel(),
                   run: async () => {
-                    try {
+                    assertReady();
+                    if (this.#live.size)
+                      throw new AutomationError("OPERATION_IN_PROGRESS", "其他操作尚未结束。");
+                    await this.beforeExclusive();
+                    await this.#gate.runExclusive("library-swap", async () => {
                       assertReady();
-                      if (this.#live.size)
-                        throw new AutomationError("OPERATION_IN_PROGRESS", "其他操作尚未结束。");
-                      await this.beforeExclusive();
-                      await this.#gate.runExclusive("library-swap", async () => {
-                        assertReady();
-                        relocation.restart();
-                      });
-                    } catch (error) {
-                      await relocation.cancel();
-                      throw error;
-                    }
+                      relocation.restart();
+                    });
                   },
                 });
+                assertReady();
+                this.#assertNotCancelled(signal);
                 return { phase: "scheduled", target, restartPending: true };
               },
               signal,
@@ -2758,28 +2780,26 @@ export class AutomationHub {
           const receipt = await imports.schedule(input.importId, owner);
           this.#handoffs.set(record.operationId, {
             grant,
-            cancel: () => imports.fail(input.importId),
+            phase: "awaiting-receipt",
+            cancel: async () => {
+              if (!this.#databaseDetached) await imports.fail(input.importId);
+            },
             run: async () => {
-              try {
+              owner.assertAuthorized();
+              // This continuation runs only after the scheduling receipt has left the socket.
+              if (this.#live.size)
+                throw new AutomationError("OPERATION_IN_PROGRESS", "其他操作尚未结束。");
+              await this.beforeExclusive();
+              await this.#gate.runExclusive("full-data-import", async () => {
                 owner.assertAuthorized();
-                // This continuation runs only after the scheduling receipt has left the socket.
-                if (this.#live.size)
-                  throw new AutomationError("OPERATION_IN_PROGRESS", "其他操作尚未结束。");
-                await this.beforeExclusive();
-                await this.#gate.runExclusive("full-data-import", async () => {
+                await imports.commit(input.importId, owner, async () => {
                   owner.assertAuthorized();
-                  await imports.commit(input.importId, owner, async () => {
-                    owner.assertAuthorized();
-                    this.#databaseDetached = true;
-                    this.#enabled = false;
-                    clearInterval(this.#cleanupTimer);
-                    await this.transport.close();
-                  });
+                  this.#databaseDetached = true;
+                  this.#enabled = false;
+                  clearInterval(this.#cleanupTimer);
+                  await this.transport.close();
                 });
-              } catch (error) {
-                if (!this.#databaseDetached) await imports.fail(input.importId);
-                throw error;
-              }
+              });
             },
           });
           return receipt;
@@ -3279,12 +3299,26 @@ export class AutomationHub {
       assertOutputReceiptScope(result.path, [grant.scope.workspace.exportDirectory]);
   }
   #receipt(record: OperationRecord): unknown {
+    let result = record.result;
+    if (
+      (record.status === "failed" || record.status === "recovery_required") &&
+      result &&
+      typeof result === "object" &&
+      "code" in result &&
+      (result.code === "INTERRUPTED" || result.code === "RECOVERY_REQUIRED") &&
+      "message" in result &&
+      typeof result.message === "string" &&
+      !("error" in result)
+    ) {
+      // Keep the original flat fields for existing clients without rewriting the ledger.
+      result = { ...result, ...errorResponse(new AutomationError(result.code, result.message)) };
+    }
     return {
       operationId: record.operationId,
       requestId: record.requestId,
       command: record.command,
       status: record.status,
-      result: record.result,
+      result,
     };
   }
   #changeReceipt(c: Prepared): unknown {
@@ -3309,6 +3343,19 @@ export class AutomationHub {
     )
       throw new AutomationError("CHANGE_EXPIRED", "方案已失效，请重新生成。");
     return c;
+  }
+  async #finalizeGuiReceipt<T extends object>(
+    record: OperationRecord,
+    lock: Awaited<ReturnType<AutomationBarrier["acquire"]>>,
+    patent: CanonicalPatent,
+    receipt: T,
+  ) {
+    // The document is already durable. Record the bounded GUI handoff before an exclusive
+    // library operation can bar the receipt update; an unconfirmed view cannot undo the write.
+    const uiSync = (await lock.adopt(patent)) ? "confirmed" : "failed";
+    const result = { ...receipt, uiSync };
+    this.ledger.update(record, "committed", result);
+    return result;
   }
   async #operate(
     request: AutomationRequest,
@@ -3393,8 +3440,9 @@ export class AutomationHub {
         await this.#mutate(() => this.ledger.update(record, "running"));
         // GUI draining cannot retain a global mutation admission.
         const finalResult = await execute(record, controller.signal);
-        // UI adoption is separate from the durable commit. Failure cannot undo it.
-        await this.#mutate(() => this.ledger.update(record, "committed", finalResult));
+        // Some executors already saved and returned their final receipt inside their own admission.
+        if (record.status !== "committed" || record.result !== finalResult)
+          await this.#mutate(() => this.ledger.update(record, "committed", finalResult));
       }
     } catch (error) {
       const stored = this.ledger.byId(grant.clientId, record.operationId);
@@ -3409,17 +3457,22 @@ export class AutomationHub {
         }
       }
     } finally {
-      this.#live.delete(record.operationId);
-      const handoff = this.#handoffs.get(record.operationId);
-      if (handoff && this.ledger.byId(grant.clientId, record.operationId)?.status !== "committed") {
-        // Registering a restart plan is not a durable success receipt. A failed
-        // receipt must release the plan before any response can trigger it.
-        this.#handoffs.delete(record.operationId);
-        try {
-          await handoff.cancel?.();
-        } catch (error) {
-          this.#lastCleanupError = error;
+      try {
+        const handoff = this.#handoffs.get(record.operationId);
+        if (
+          handoff &&
+          this.ledger.byId(grant.clientId, record.operationId)?.status !== "committed"
+        ) {
+          // No durable success receipt: prevent dispatch, but keep the worker
+          // tracked until cancellation finishes so shutdown cannot race it.
+          try {
+            await this.#cancelHandoff(record.operationId, handoff);
+          } catch (error) {
+            this.#lastCleanupError = error;
+          }
         }
+      } finally {
+        this.#live.delete(record.operationId);
       }
       const committed = this.ledger.byId(grant.clientId, record.operationId);
       if (committed?.status === "committed") {
@@ -3442,17 +3495,37 @@ export class AutomationHub {
     // Count reads holding the old runtime without writing a record. Safe reads remain available in recovery.
     return this.#gate.runMutation(IPC_CHANNELS.patentsFlush, task);
   }
+  #cancelHandoff(id: string, handoff: Handoff): Promise<void> {
+    if (handoff.cancellation) return handoff.cancellation;
+    handoff.phase = "cancelling";
+    const cancellation = Promise.resolve()
+      .then(handoff.cancel)
+      .then(() => {
+        this.#handoffs.delete(id);
+      })
+      .finally(() => {
+        delete handoff.cancellation;
+      });
+    // A rejected write leaves the cancelled handoff non-dispatchable, so a later
+    // cleanup can retry instead of leaving an orphaned restart plan on disk.
+    handoff.cancellation = cancellation;
+    return cancellation;
+  }
   async cleanup(): Promise<void> {
     if (this.#disposed || this.#databaseDetached || this.options.runtime.readOnly) return;
     try {
       await this.#mutate(async () => {
         for (const [id, handoff] of this.#handoffs) {
-          try {
-            this.#assertGrant(handoff.grant);
-          } catch {
-            await handoff.cancel?.();
-            this.#handoffs.delete(id);
+          if (handoff.phase === "running") continue;
+          if (handoff.phase === "awaiting-receipt" || handoff.cancellation) {
+            try {
+              this.#assertGrant(handoff.grant);
+              continue;
+            } catch {
+              // Revocation must cancel an unstarted handoff, or join its cancellation.
+            }
           }
+          await this.#cancelHandoff(id, handoff);
         }
         for (const [id, c] of this.#changes)
           if (c.applied || !c.grant.active || c.expiresAt <= Date.now()) {
@@ -3503,17 +3576,24 @@ export class AutomationHub {
     for (const r of this.ledger.unfinished()) {
       if (this.#live.has(r.operationId)) continue;
       if (r.evidence) {
-        this.ledger.update(r, "recovery_required", {
-          code: "RECOVERY_REQUIRED",
-          message: publicationCommands.has(r.command)
-            ? "重新授权输出目录后，按原请求查询发布结果。"
-            : "上次操作中断，请核对目标状态后再决定是否重新执行。",
-        });
+        this.ledger.update(
+          r,
+          "recovery_required",
+          errorResponse(
+            new AutomationError(
+              "RECOVERY_REQUIRED",
+              publicationCommands.has(r.command)
+                ? "重新授权输出目录后，按原请求查询发布结果。"
+                : "上次操作中断，请核对目标状态后再决定是否重新执行。",
+            ),
+          ),
+        );
       } else
-        this.ledger.update(r, "failed", {
-          code: "INTERRUPTED",
-          message: "旧任务未提交，请重新生成方案。",
-        });
+        this.ledger.update(
+          r,
+          "failed",
+          errorResponse(new AutomationError("INTERRUPTED", "旧任务未提交，请重新生成方案。")),
+        );
     }
   }
   async close(): Promise<void> {
@@ -3522,11 +3602,23 @@ export class AutomationHub {
     for (const grant of this.#grants.values()) this.#revoke(grant);
     this.#enabled = false;
     for (const live of this.#live.values()) live.controller.abort();
-    await Promise.allSettled([...this.#live.values()].map((l) => l.task));
-    await this.cleanup();
-    this.#disposed = true;
+    // Closing admission above prevents any later socket response from starting a handoff.
+    // Let already-started handoffs record cancellation, or finish safely after detaching.
+    await Promise.allSettled([
+      ...[...this.#live.values()].map((l) => l.task),
+      ...this.#activeHandoffs,
+    ]);
     clearInterval(this.#cleanupTimer);
-    await this.transport.close();
+    await settleShutdownTasks([
+      async () => {
+        try {
+          await this.cleanup();
+        } finally {
+          this.#disposed = true;
+        }
+      },
+      () => this.transport.close(),
+    ]);
   }
 
   /** Called under the migration exclusive gate before the old database closes. */

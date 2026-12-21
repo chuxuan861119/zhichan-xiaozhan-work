@@ -18,6 +18,24 @@ function formulaKindFor(value: unknown): FormulaKind {
   return value === "chemistry" ? "chemistry" : "math";
 }
 
+let inlineFormulaWidths: ResizeObserver | undefined;
+
+function observeInlineFormulaWidth(element: HTMLElement): () => void {
+  if (typeof ResizeObserver === "undefined") return () => undefined;
+  inlineFormulaWidths ??= new ResizeObserver((entries) => {
+    // Read all sizes before changing any scroll containers.
+    const widths = entries.map(({ target }) => ({
+      target,
+      overflow: target.scrollWidth > target.clientWidth + 1,
+    }));
+    for (const { target, overflow } of widths) {
+      target.toggleAttribute("data-formula-overflow", overflow);
+    }
+  });
+  inlineFormulaWidths.observe(element);
+  return () => inlineFormulaWidths?.unobserve(element);
+}
+
 function formulaInteractionPlugin(onEdit?: (request: FormulaEditRequest) => void) {
   return new Plugin({
     view(view) {
@@ -148,7 +166,14 @@ export function createMathematicsExtension(onEdit?: (request: FormulaEditRequest
             dom.style.fontSize = `${props.node.attrs.fontSizePt}pt`;
           const content = dom.querySelector<HTMLElement>(".katex");
           if (content) content.style.fontSize = "1em";
-          return nodeView;
+          const releaseWidth = observeInlineFormulaWidth(dom);
+          return {
+            ...nodeView,
+            destroy: () => {
+              releaseWidth();
+              nodeView.destroy?.();
+            },
+          };
         };
       },
       addAttributes() {

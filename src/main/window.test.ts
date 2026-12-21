@@ -198,8 +198,28 @@ test("allows only initial local diagram iframe navigation and denies external na
   };
   listeners.get("will-frame-navigate")?.(nested);
   expect(nested.preventDefault).not.toHaveBeenCalled();
+  const design = {
+    preventDefault: vi.fn(),
+    url:
+      "patent-app://editor/index.html?session=00000000-0000-4000-8000-000000000001&platform=windows&budget=536870912#" +
+      "a".repeat(64),
+    isMainFrame: false,
+  };
+  listeners.get("will-frame-navigate")?.(design);
+  expect(design.preventDefault).not.toHaveBeenCalled();
+  const memoryOnLargePc = {
+    ...design,
+    preventDefault: vi.fn(),
+    url: design.url.replace("536870912", String(32 * 1024 ** 3)),
+  };
+  listeners.get("will-frame-navigate")?.(memoryOnLargePc);
+  expect(memoryOnLargePc.preventDefault).not.toHaveBeenCalled();
   for (const details of [
     { url: "https://evil.test", isMainFrame: false },
+    { url: design.url.replace("/index.html", "/editor.js"), isMainFrame: false },
+    { url: design.url.replace("536870912", "9007199254740992"), isMainFrame: false },
+    { url: design.url.replace("536870912", "1e12"), isMainFrame: false },
+    { url: design.url, isMainFrame: true },
     { url: "patent-diagram://evil/index.html", isMainFrame: false },
     { url: "patent-diagram://editor/index.html", isMainFrame: true },
   ]) {

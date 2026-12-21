@@ -26,7 +26,8 @@ type Entry = {
   owner: Owner;
   expiresAt: number;
   preview: Awaited<ReturnType<FullDataImportService["prepareImport"]>>;
-  phase: "prepared" | "scheduling" | "scheduled" | "executing" | "discarding";
+  phase: "prepared" | "scheduling" | "scheduled" | "executing" | "cancel-pending" | "discarding";
+  cancellation?: Promise<void>;
 };
 
 export class AutomationTransferImports {
@@ -94,11 +95,7 @@ export class AutomationTransferImports {
       owner.assertAuthorized();
       entry.phase = "scheduled";
     } catch (error) {
-      try {
-        await this.services.fail(importId);
-      } finally {
-        entry.phase = "prepared";
-      }
+      await this.fail(importId);
       throw error;
     }
     return { importId, phase: "scheduled", restartPending: true };
@@ -119,11 +116,22 @@ export class AutomationTransferImports {
     this.#entries.delete(importId);
   }
   async fail(importId: string) {
-    await this.services.fail(importId);
     const entry = this.#entries.get(importId);
-    if (entry) {
-      entry.phase = "prepared";
-    }
+    if (!entry || entry.phase === "prepared" || entry.phase === "discarding") return;
+    if (entry.cancellation) return entry.cancellation;
+    // Reserve before writing, and keep an uncertain receipt unavailable for
+    // re-scheduling until a later cleanup can durably cancel it.
+    entry.phase = "cancel-pending";
+    const cancellation = Promise.resolve()
+      .then(() => this.services.fail(importId))
+      .then(() => {
+        entry.phase = "prepared";
+      })
+      .finally(() => {
+        delete entry.cancellation;
+      });
+    entry.cancellation = cancellation;
+    return cancellation;
   }
   async cleanup() {
     for (const [id, entry] of this.#entries) {
@@ -134,15 +142,21 @@ export class AutomationTransferImports {
       } catch {
         valid = false;
       }
-      if (!valid) {
-        if (entry.phase === "scheduled") await this.services.fail(id);
-        entry.phase = "discarding";
-        try {
-          await this.services.discard(id);
-          this.#entries.delete(id);
-        } finally {
-          entry.phase = "prepared";
-        }
+      if (entry.phase === "cancel-pending") {
+        // With a valid grant, unrelated library operations need not wait for a
+        // cancellation that is already writing outside the library.
+        if (valid && entry.cancellation) continue;
+        await this.fail(id);
+      } else if (!valid && entry.phase === "scheduled") await this.fail(id);
+      // A concurrent cleanup may have taken ownership while we awaited the
+      // same cancellation. Only one caller can retire this entry.
+      if (valid || this.#entries.get(id) !== entry || entry.phase !== "prepared") continue;
+      entry.phase = "discarding";
+      try {
+        await this.services.discard(id);
+        this.#entries.delete(id);
+      } finally {
+        entry.phase = "prepared";
       }
     }
   }

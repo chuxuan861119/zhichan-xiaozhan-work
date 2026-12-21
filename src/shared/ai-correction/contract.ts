@@ -1,11 +1,17 @@
 import { z } from "zod";
 import { SessionIdSchema } from "../ipc/primitives.js";
 import { LibraryPatentIdSchema, LibraryRevisionSchema } from "../library/model.js";
-import { AiCorrectionSettingsSchema, AiServiceBaseUrlSchema } from "./model.js";
+import {
+  AiCorrectionSettingsRequestSchema,
+  AiCorrectionSettingsSchema,
+  AiServiceBaseUrlSchema,
+  ModelCatalogSchema,
+} from "./model.js";
 
 export const AiCorrectionSettingsStateSchema = z
   .object({
     settings: AiCorrectionSettingsSchema,
+    credentialRevision: z.number().int().nonnegative().optional(),
     credentialProfileIds: z.array(z.uuid()).max(20),
     credentialStatusUnknown: z.boolean().optional(),
   })
@@ -27,6 +33,7 @@ export const AiApiKeyRequestSchema = z
   .object({
     profileId: z.uuid(),
     apiKey: z.string().trim().min(1).max(4_000),
+    settings: AiCorrectionSettingsRequestSchema.optional(),
     resetUnavailable: z.boolean().optional(),
   })
   .strict();
@@ -39,18 +46,22 @@ export const AiModelDiscoveryRequestSchema = z
       (value) => value === "https://api.deepseek.com",
       "仅支持 DeepSeek 官方接口。",
     ),
-    apiKey: z.string().trim().max(4_000),
+    apiKey: z.string().trim().max(4_000).optional(),
+    profileId: z.uuid().optional(),
   })
   .strict()
   .superRefine((request, context) => {
-    if (request.apiKey.length === 0) {
+    if (Boolean(request.apiKey) === Boolean(request.profileId)) {
       context.addIssue({ code: "custom", message: "请输入 API Key。", path: ["apiKey"] });
     }
   });
 export type AiModelDiscoveryRequest = z.infer<typeof AiModelDiscoveryRequestSchema>;
 
 export const AiModelDiscoveryResultSchema = z
-  .object({ models: z.array(z.string().trim().min(1).max(200)).max(200) })
+  .object({
+    models: z.array(z.string().trim().min(1).max(200)).max(200),
+    catalog: ModelCatalogSchema.optional(),
+  })
   .strict();
 export type AiModelDiscoveryResult = z.infer<typeof AiModelDiscoveryResultSchema>;
 

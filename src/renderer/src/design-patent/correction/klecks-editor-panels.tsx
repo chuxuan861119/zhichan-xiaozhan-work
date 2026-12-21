@@ -62,6 +62,7 @@ import {
 import { MotionPresence } from "../../app/motion-presence";
 import { KlecksAutoTrimButton, KlecksAutoTrimSettings } from "./klecks-auto-trim-controls";
 import { KlecksDocumentTabs } from "./klecks-document-tabs";
+import { FILL_BLEND_OPTIONS, KlecksFillDialog } from "./klecks-fill-dialog";
 import { KlecksFloatingPanel } from "./klecks-floating-panel";
 import {
   KlecksLayerMaskControls,
@@ -70,7 +71,6 @@ import {
 } from "./klecks-layer-mask-controls";
 import { KlecksSizeDialog } from "./klecks-size-dialog";
 import { KlecksToneDialog } from "./klecks-tone-dialog";
-import { FILL_BLEND_OPTIONS, KlecksFillDialog } from "./klecks-fill-dialog";
 import { KlecksWhitespaceDialog } from "./klecks-whitespace-dialog";
 
 type Props = {

@@ -20,9 +20,9 @@ test("open-source terms preserve GPL commercial rights without enterprise restri
     .flatMap((s) => s.paragraphs)
     .join("\n");
   expect(text).toContain("GPL-3.0");
-  expect(text).toContain("个人与企业");
+  expect(text).toContain("个人、企业和其他机构均可免费使用");
   expect(text).toContain("对应源码");
-  expect(text).not.toContain("员工代表单位使用，需另行取得授权");
+  expect(text).not.toContain("另行取得授权");
   expect(text).not.toContain("代表您接受软件使用协议");
   expect(text).toContain("发布测试主体");
 });

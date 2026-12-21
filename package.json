@@ -1,6 +1,6 @@
 {
   "name": "zhichan-xiaozhan-work",
-  "version": "2.2.1",
+  "version": "2.3.0",
   "private": true,
   "description": "面向中国专利撰写的专业编辑器",
   "main": "./out/main/index.js",
@@ -9,7 +9,7 @@
     "check:dependencies": "node scripts/check-installed-dependencies.cjs",
     "predev": "npm run check:dependencies && npm run build:design-editor",
     "dev": "electron-vite dev",
-    "postinstall": "electron-builder install-app-deps",
+    "postinstall": "npm ci --prefix tools/harness-p0 --ignore-scripts --no-audit --no-fund && electron-builder install-app-deps",
     "typecheck": "tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.web.json --noEmit",
     "check": "biome check .",
     "check:app": "biome check --config-path biome.app.json .",

@@ -1,3 +1,4 @@
+import { projectAiRevisionBlocks } from "../document/ai-revisions.js";
 import type { CanonicalPatent } from "../patent/model.js";
 import { buildPatentFactIndex, type PatentFactIndex } from "./facts.js";
 import {
@@ -24,10 +25,19 @@ const severityOrder = {
 } as const;
 
 export function runPatentInspection(
-  patent: CanonicalPatent,
+  input: CanonicalPatent,
   rules: readonly PatentInspectionRule[],
   options: RunPatentInspectionOptions = {},
 ): PatentInspectionReport {
+  const books = input.books.map((book) => {
+    const content = projectAiRevisionBlocks(book.document.content);
+    return content === book.document.content
+      ? book
+      : { ...book, document: { ...book.document, content } };
+  });
+  const patent = books.every((book, index) => book === input.books[index])
+    ? input
+    : { ...input, books };
   const mode = options.mode ?? "full";
   const context = { patent, mode } as const;
   const buckets = Array.from({ length: 6 }, () => new Map<string, InspectionIssue>());

@@ -267,6 +267,14 @@ describe("ommlToLatex", () => {
   });
 });
 
+test("recognizes chemistry through local color without classifying colored algebra as chemistry", () => {
+  expect(inferFormulaKind(String.raw`H_{2}\textcolor{#AA0000}{O}`)).toBe("chemistry");
+  expect(inferFormulaKind(String.raw`\textcolor{#AA0000}{H_{\textcolor{#0000FF}{2}}}O`)).toBe(
+    "chemistry",
+  );
+  expect(inferFormulaKind(String.raw`x_{2}\textcolor{#AA0000}{y}`)).toBe("math");
+});
+
 describe("replaceOmmlWithTokens", () => {
   test("replaces each oMath with a token and records latex", () => {
     const html =

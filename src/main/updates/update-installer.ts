@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import { createReadStream } from "node:fs";
-import { lstat, mkdir, open, readFile, rename, rm } from "node:fs/promises";
+import { constants, createReadStream } from "node:fs";
+import { copyFile, lstat, mkdir, open, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import writeFileAtomic from "write-file-atomic";
 import { z } from "zod";
@@ -9,9 +9,19 @@ import { type UpdateRelease, UpdateReleaseSchema } from "../../shared/updates/mo
 const ReceiptSchema = z.object({
   release: UpdateReleaseSchema,
   digest: z.string().regex(/^[a-f0-9]{64}$/),
+  downloadCopy: z.number().int().min(0).max(99).optional(),
 });
+type Receipt = z.infer<typeof ReceiptSchema>;
 const MAX_BYTES = 2 * 1024 ** 3;
 const IDLE_MS = 30_000;
+
+export class InstallerPlacementError extends Error {}
+
+async function markInternetDownload(path: string) {
+  if (process.platform === "win32") {
+    await writeFile(`${path}:Zone.Identifier`, "[ZoneTransfer]\r\nZoneId=3\r\n");
+  }
+}
 
 export function installerUrl(release: UpdateRelease): URL | null {
   if (
@@ -59,6 +69,7 @@ async function verify(path: string, digest: string) {
 export class UpdateInstaller {
   constructor(
     private readonly directory: string,
+    private readonly downloadsDirectory: () => string,
     private readonly fetcher: typeof fetch = fetch,
   ) {}
 
@@ -75,11 +86,23 @@ export class UpdateInstaller {
     return ReceiptSchema.parse(JSON.parse(await readFile(this.receipt, "utf8")));
   }
 
+  private downloadPath(directory: string, release: UpdateRelease, copy: number) {
+    if (!installerUrl(release)) throw new Error("Unsupported installer");
+    const suffix = copy === 0 ? "" : ` (${copy})`;
+    return join(directory, `zhichan-xiaozhan-work-${release.version}-Windows-x64${suffix}.exe`);
+  }
+
+  private receiptPath(receipt: Receipt) {
+    return receipt.downloadCopy === undefined
+      ? this.path(receipt.release)
+      : this.downloadPath(this.downloadsDirectory(), receipt.release, receipt.downloadCopy);
+  }
+
   async restore(): Promise<UpdateRelease | null> {
     try {
-      const { release, digest } = await this.readReceipt();
-      await verify(this.path(release), digest);
-      return release;
+      const ready = await this.readReceipt();
+      await verify(this.receiptPath(ready), ready.digest);
+      return ready.release;
     } catch {
       return null;
     }
@@ -92,17 +115,58 @@ export class UpdateInstaller {
       ready.release.downloadUrl !== release.downloadUrl
     )
       throw new Error("This installer is no longer the selected version");
-    const path = this.path(release);
+    const path = this.receiptPath(ready);
     await verify(path, ready.digest);
-    return path;
+    if (ready.downloadCopy !== undefined) return path;
+    try {
+      return await this.placeInDownloads(path, ready);
+    } catch (error) {
+      throw new InstallerPlacementError("Could not save installer in Downloads", { cause: error });
+    }
+  }
+
+  private async placeInDownloads(source: string, ready: Receipt) {
+    const directory = this.downloadsDirectory();
+    await mkdir(directory, { recursive: true });
+    await markInternetDownload(source);
+    for (let copy = 0; copy <= 99; copy++) {
+      const destination = this.downloadPath(directory, ready.release, copy);
+      let created = false;
+      try {
+        // Exclusive creation keeps user downloads intact even if another process races us.
+        await copyFile(source, destination, constants.COPYFILE_EXCL);
+        created = true;
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+        const identical = await verify(destination, ready.digest).then(
+          () => true,
+          () => false,
+        );
+        if (!identical) continue;
+      }
+      try {
+        await markInternetDownload(destination);
+      } catch (error) {
+        if (created) await rm(destination, { force: true }).catch(() => {});
+        throw error;
+      }
+      await writeFileAtomic(this.receipt, JSON.stringify({ ...ready, downloadCopy: copy }), {
+        mode: 0o600,
+      });
+      await rm(source, { force: true }).catch(() => {});
+      return destination;
+    }
+    throw new Error("No free installer filename in Downloads");
   }
 
   partialBytes(release: UpdateRelease) {
     return fileBytes(this.path(release, true));
   }
 
-  cachedBytes(release: UpdateRelease) {
-    return fileBytes(this.path(release));
+  async cachedBytes(release: UpdateRelease) {
+    const ready = await this.readReceipt();
+    if (ready.release.downloadUrl !== release.downloadUrl) return 0;
+    return fileBytes(this.receiptPath(ready));
   }
 
   private async checksum(url: URL, signal: AbortSignal) {
@@ -154,6 +218,7 @@ export class UpdateInstaller {
     const stalled = new AbortController();
     let timer = setTimeout(() => stalled.abort(), IDLE_MS);
     const combined = AbortSignal.any([signal, stalled.signal]);
+    url.searchParams.set("download_source", "update");
     const request = (start: number) =>
       this.fetcher(url.href, {
         credentials: "omit",

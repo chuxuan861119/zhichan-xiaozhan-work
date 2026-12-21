@@ -302,6 +302,46 @@ fn local_external_dwg_hatch_copy_preview_edit_undo_and_roundtrip() {
 }
 
 #[test]
+fn switching_preview_back_to_imported_pattern_matches_direct_edit() {
+    let source = external_hatch(3);
+    let mut s = CadcraftSession::new();
+    let mut direct = CadcraftSession::new();
+    for session in [&mut s, &mut direct] {
+        session.load_dxf(&source).unwrap();
+    }
+    let before = s.export_dxf().unwrap();
+    let params = json!({"handles":["A0"],"pattern":"ANSI31","angle":15,"scale":2});
+    run(&mut direct, "hatchedit", params.clone());
+    let expected = hatch(&direct);
+    assert_eq!(expected.pattern_lines, hatch(&s).pattern_lines);
+    let mut previews = Vec::new();
+    for pattern in ["ANSI31", "ANSI32", "ANSI31"] {
+        let mut p = params.clone();
+        p["pattern"] = json!(pattern);
+        previews.push(
+            run(
+                &mut s,
+                "bridge.preview_modify",
+                json!({"command":"hatchedit","params":p,"compact":true}),
+            )["primitives"]
+                .clone(),
+        );
+    }
+    assert_ne!(previews[0], previews[1]);
+    assert_eq!(previews[0], previews[2]);
+    assert_eq!(s.export_dxf().unwrap(), before);
+    run(&mut s, "hatchedit", params);
+    assert_eq!(hatch(&s), expected);
+    let saved = s.export_dxf().unwrap();
+    run(&mut s, "undo", json!({}));
+    assert_eq!(s.export_dxf().unwrap(), before);
+    run(&mut s, "redo", json!({}));
+    assert_eq!(hatch(&s), expected);
+    s.load_dxf(&saved).unwrap();
+    assert_eq!(hatch(&s), expected);
+}
+
+#[test]
 fn submitting_the_current_named_pattern_keeps_its_imported_definition() {
     let mut s = CadcraftSession::new();
     s.load_dxf(&external_hatch(3)).unwrap();

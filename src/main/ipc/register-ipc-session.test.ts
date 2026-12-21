@@ -1,3 +1,4 @@
+// @vitest-environment node
 vi.mock("../../shared/document/fonts/SourceHanSerifCN-Regular.otf?asset", () => ({
   default: "src/shared/document/fonts/SourceHanSerifCN-Regular.otf",
 }));
@@ -25,8 +26,11 @@ import {
   DEFAULT_PATENT_TEMPLATE_SETTINGS,
 } from "../../shared/settings/model.js";
 import { type AssetOwner, AssetStore, type StoredAsset } from "../assets/asset-store.js";
+import { AutomationHub } from "../automation/hub.js";
+import { BackupService } from "../backup/backup-service.js";
 import { FileService } from "../documents/file-service.js";
 import { writePatdoc } from "../documents/patdoc-writer.js";
+import { createLibraryRuntime } from "../library/library-runtime.js";
 import { OpenPathAuthorization } from "../open-path-authorization.js";
 import { SettingsService } from "../settings/settings-service.js";
 import { SoftwareUpdateService } from "../updates/update-service.js";
@@ -60,7 +64,12 @@ const electron = vi.hoisted(() => {
 const testDataDirectory = join(tmpdir(), "patent-workbench-session-lifecycle-test");
 
 vi.mock("electron", () => ({
-  app: { getPath: () => testDataDirectory },
+  app: {
+    getPath: () => testDataDirectory,
+    getName: () => "Shutdown test",
+    on: vi.fn(),
+    removeListener: vi.fn(),
+  },
   safeStorage: { isEncryptionAvailable: () => false },
   BrowserWindow: class {
     static fromWebContents = electron.fromWebContents;
@@ -222,6 +231,65 @@ beforeEach(() => {
   electron.writeShortcutLink.mockReset().mockReturnValue(true);
 });
 
+test("an Agent CLI cleanup failure does not skip scheduled backup shutdown", async () => {
+  const root = await mkdtemp(join(tmpdir(), "zxw-ipc-stop-"));
+  vi.stubEnv("ZXW_HOME", join(root, "cli"));
+  const runtime = await createLibraryRuntime({
+    libraryRoot: join(root, "library"),
+    readOnly: false,
+    runRecovery: false,
+    startBackgroundSchedulers: false,
+  });
+  const initializedBackups = vi.spyOn(BackupService.prototype, "initialize");
+  const cleanup = vi.spyOn(AutomationHub.prototype, "cleanup");
+  try {
+    const dispose = registerIpcHandlers(
+      undefined,
+      new OpenPathAuthorization(),
+      {
+        library: runtime.library,
+        patents: runtime.patents,
+        assetStore: runtime.assetStore,
+        fileService: new FileService(),
+        automationRuntime: runtime,
+      },
+      undefined,
+      false,
+      undefined,
+      {
+        settings: new SettingsService(join(root, "settings.json")),
+        userDataPath: root,
+        onCloseToTrayChanged: () => {},
+      },
+    );
+    const backupFolder = join(root, "backup");
+    await mkdir(backupFolder);
+    await expect(
+      invoke("backup:configure", { enabled: true, folder: backupFolder, intervalMinutes: 5 }),
+    ).resolves.toMatchObject({ ok: true });
+    await expect(invoke("backup:status")).resolves.toMatchObject({
+      ok: true,
+      value: { nextBackupAt: expect.any(String) },
+    });
+    const failure = new Error("Injected CLI cleanup I/O failure");
+    cleanup.mockRejectedValueOnce(failure);
+    const error = await dispose().catch((reason: unknown) => reason);
+    await expect(invoke("backup:status")).resolves.toMatchObject({
+      ok: true,
+      value: { nextBackupAt: null },
+    });
+    expect(error).toMatchObject({ errors: [expect.objectContaining({ errors: [failure] })] });
+  } finally {
+    cleanup.mockRestore();
+    const backup = initializedBackups.mock.contexts[0];
+    initializedBackups.mockRestore();
+    if (backup instanceof BackupService) await backup.shutdown();
+    await runtime.close();
+    vi.unstubAllEnvs();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("copies formatted draft through native clipboard without accepting arbitrary HTML", async () => {
   registerIpcHandlers();
   const handler = electron.handlers.get("clipboard:write-text");
@@ -312,6 +380,53 @@ test("discards staged image imports for an active document session", async () =>
     "00000000-0000-4000-8000-000000000943",
   );
   discardPersistentStages.mockRestore();
+});
+
+test("does not expose a layered design project through generic image or drawing routes", async () => {
+  registerIpcHandlers();
+  const sessionId = "00000000-0000-4000-8000-000000000944";
+  const targetSessionId = "00000000-0000-4000-8000-000000000945";
+  const assetId = "00000000-0000-4000-8000-000000000946";
+  await invoke("documents:activate", {
+    sessionId,
+    documentId: createBlankDocument("其他案件").documentId,
+  });
+  await invoke("documents:activate", {
+    sessionId: targetSessionId,
+    documentId: createBlankDocument("另一个案件").documentId,
+  });
+  const asset = {
+    descriptor: { kind: "design-editor-project", assetId },
+    original: Uint8Array.of(1),
+    preview: Uint8Array.of(2),
+  } as StoredAsset;
+  const descriptor = vi
+    .spyOn(AssetStore.prototype, "descriptorOrLoad")
+    .mockResolvedValue(asset.descriptor);
+  const read = vi.spyOn(AssetStore.prototype, "getOrLoad").mockResolvedValue(asset);
+  const preview = vi.spyOn(AssetStore.prototype, "previewOrLoad").mockResolvedValue(asset.preview);
+  try {
+    await expect(invoke("drawings:read-source", { sessionId, assetId })).resolves.toMatchObject({
+      ok: false,
+    });
+    await expect(invoke("assets:get-preview", { sessionId, assetId })).resolves.toMatchObject({
+      ok: false,
+    });
+    await expect(
+      invoke("assets:stage-references", {
+        sourceSessionId: sessionId,
+        targetSessionId,
+        assetIds: [assetId],
+        operationId: "00000000-0000-4000-8000-000000000947",
+      }),
+    ).resolves.toMatchObject({ ok: false });
+    expect(read).not.toHaveBeenCalled();
+    expect(preview).not.toHaveBeenCalled();
+  } finally {
+    descriptor.mockRestore();
+    read.mockRestore();
+    preview.mockRestore();
+  }
 });
 
 test("stages existing image references into a different active document session", async () => {
@@ -916,7 +1031,10 @@ test("opens authorized current patent paths and imports duplicate paths separate
   const patents = {
     list: vi.fn(async () => []),
     create: vi.fn(
-      async (request: { patentType: "invention" | "utility-model" | "design"; name: string | null }) => {
+      async (request: {
+        patentType: "invention" | "utility-model" | "design";
+        name: string | null;
+      }) => {
         const created = createBlankPatent({
           ...request,
           templates: DEFAULT_PATENT_TEMPLATE_SETTINGS,

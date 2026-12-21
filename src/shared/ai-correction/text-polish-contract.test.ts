@@ -116,6 +116,18 @@ describe("text polish contract", () => {
     };
 
     expect(TextPolishConversationStartRequestSchema.parse(request)).toEqual(request);
+    for (const prefix of ["/harness-auto ", "/harness-edit ", "/harness ", ""]) {
+      const instruction = prefix + "文".repeat(2000);
+      expect(
+        TextPolishConversationStartRequestSchema.safeParse({ ...request, instruction }).success,
+      ).toBe(true);
+      expect(
+        TextPolishConversationStartRequestSchema.safeParse({
+          ...request,
+          instruction: instruction + "字",
+        }).success,
+      ).toBe(false);
+    }
     expect(TextPolishConversationSnapshotSchema.parse(snapshot)).toEqual(snapshot);
     expect(
       TextPolishConversationEventSchema.parse({

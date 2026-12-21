@@ -8,6 +8,7 @@ import { getNextLayerId } from '../app/script/klecks/history/get-next-layer-id';
 
 // Development-only integration assertions; never imported by production entry points.
 export async function verifyPixelTransformDocuments(): Promise<void> {
+    verifyLargeLayerScale();
     const source = document.createElement('canvas'); source.width = 20; source.height = 16;
     const context = source.getContext('2d')!;
     context.fillStyle = 'red'; context.fillRect(2, 3, 4, 2); context.fillStyle = 'blue'; context.fillRect(10, 4, 2, 3);
@@ -49,7 +50,7 @@ export async function verifyPixelTransformDocuments(): Promise<void> {
             runtime.sync(['runtime-transform']);
             await runtime.openProject('runtime-transform', () => image.exportProject());
             const history = runtime.captureActive()!.history.totalActions;
-            if (runtime.state.tool !== 'hand') throw new Error('Default tool must be the hand');
+            if (runtime.state.tool !== 'move') throw new Error('Default tool must be Move');
             // Match the toolbar: choose the tool before changing its remembered parameters.
             runtime.setTool('brush');
             runtime.setStroke({ tool: 'brush', size: 8, hardness: 1, opacity: 0.6, flow: 0.4, color: { r: 0, g: 0, b: 0 } });
@@ -139,4 +140,59 @@ export async function verifyPixelTransformDocuments(): Promise<void> {
             } finally{reopened.destroy();mask.width=actual.width=expected.width=0;}
         } finally{selected.destroy();}
     } finally { image.destroy(); source.width = 0; source.height = 0; }
+}
+
+function verifyLargeLayerScale(): void {
+    const width = 2480, height = 3505;
+    const layers = [
+        { name: 'Paper', color: '#fff', rect: [0, 0, width, height] },
+        { name: 'Artwork', color: '#0059ff', rect: [1000, 400, 1480, 2100] },
+        { name: 'Mark', color: '#cc3429', rect: [100, 3000, 84, 84] },
+    ].map(({name, color, rect}) => {
+        const image = document.createElement('canvas');
+        image.width = width; image.height = height;
+        const ctx = image.getContext('2d')!;
+        ctx.fillStyle = color;
+        ctx.fillRect(rect[0], rect[1], rect[2], rect[3]);
+        if (name === 'Artwork') {
+            ctx.fillStyle = '#00aaff';
+            for (let x = rect[0]; x + 32 < rect[0] + rect[2]; x += 64) ctx.fillRect(x, rect[1], 32, rect[3]);
+        }
+        return {name, image, opacity: 1, isVisible: true, hasClipping: false, mixModeStr: 'source-over' as const};
+    });
+    const doc = new HostDocument({projectId:'large-layer-scale', width, height, layers});
+    for (const layer of layers) layer.image.width = layer.image.height = 0;
+    try {
+        const marked = doc.canvas.getLayer(2), artwork = doc.canvas.getLayer(1);
+        const sample = (index: number, x: number, y: number) =>
+            doc.canvas.getLayer(index).context.getImageData(x,y,1,1).data;
+        const scale = {a:1.62, b:0, c:0, d:1.62, e:-1003.8, f:-899};
+        for (const group of [false, true]) {
+            if (group) doc.setSelectedLayers([artwork.id, marked.id], artwork.id);
+            else doc.setActiveLayer(artwork.id);
+            const preview = doc.previewPixelTransform(scale);
+            try {
+                if (preview.getContext('2d')!.getImageData(900,600,1,1).data[0] !== 0 ||
+                    doc.canUndo() || sample(1,900,600)[3] !== 0) {
+                    throw new Error('Large layer preview does not match the intended scale or changed the source');
+                }
+                doc.transformPixels(scale);
+                const bounds = doc.transformBounds();
+                if (!doc.canUndo() || sample(1,900,600)[2] !== 255 || sample(0,900,600)[0] !== 255 ||
+                    bounds.top >= 0 || bounds.left + bounds.width <= width) {
+                    throw new Error('Large layer scale lost its preview, outside pixels or undo');
+                }
+                if (sample(2,120,3020)[3] !== (group ? 0 : 255)) {
+                    throw new Error('Layer scale changed the wrong layers');
+                }
+                doc.undo();
+                if (doc.canUndo() || sample(1,900,600)[3] !== 0 || sample(2,120,3020)[3] !== 255) {
+                    throw new Error('Large layer scale did not undo in one step');
+                }
+                doc.redo();
+                if (sample(1,900,600)[2] !== 255) throw new Error('Large layer scale did not redo');
+                doc.undo();
+            } finally { preview.width = preview.height = 0; }
+        }
+    } finally { doc.destroy(); }
 }

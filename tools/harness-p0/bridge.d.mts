@@ -1,0 +1,20 @@
+import type { AssistantDocument } from "../../src/shared/ai-correction/assistant-document.js";
+export const MAX_WORKSPACE_CALLS: number;
+export type HarnessCheckpoint = { header: unknown; events: unknown[]; size: number };
+export function runHarnessTurn(input: {
+  model?: string;
+  checkpoint?: HarnessCheckpoint;
+  onCheckpoint?(value: HarnessCheckpoint): void;
+  node: string;
+  dir: string;
+  signal: AbortSignal;
+  timeoutMs: number;
+  limit: number;
+  snapshot: AssistantDocument;
+  question: string;
+  history: { role: "user" | "assistant"; content: string }[];
+  request(body: Record<string, unknown>): Promise<unknown>;
+  onReasoning(delta: string): void;
+  onActivity?(label: string): void;
+  propose?(args: unknown, readBlocks: ReadonlySet<number>): void | number[];
+}): Promise<string>;

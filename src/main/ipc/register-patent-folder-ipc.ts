@@ -1,3 +1,4 @@
+import { projectAiRevisionBlocks } from "../../shared/document/ai-revisions.js";
 import { IPC_CHANNELS } from "../../shared/ipc/contract.js";
 import type { AppResult } from "../../shared/ipc/result.js";
 import {
@@ -11,6 +12,7 @@ import type { CanonicalPatent } from "../../shared/patent/model.js";
 import { createFolderExport, folderFileNames } from "../exports/patent-folder-export.js";
 import type { RegisterLibraryIpcOptions } from "../library/register-library-ipc.js";
 import { writeExportFile } from "../platform/atomic-export-write.js";
+import { confirmDraftExport } from "./confirm-draft-export.js";
 import { type OwnedDialogEvent, showOwnedSaveDialog } from "./owned-native-dialog.js";
 
 export function registerPatentFolderIpc(
@@ -50,6 +52,24 @@ export function registerPatentFolderIpc(
       );
       if (selected.some((i, n) => i.format !== request.items[n]!.format))
         throw new Error("批量导出格式无效。");
+      const pendingDrafts = selected.flatMap(({ key, format }) => {
+        if (format !== "docx" && format !== "pdf") return [];
+        const entry = entries.find((candidate) => candidate.key === key);
+        if (!entry) return [];
+        const document =
+          entry.kind === "book"
+            ? patent.books.find((book) => book.kind === entry.id)?.document
+            : entry.kind === "auxiliary"
+              ? patent.auxiliaryDocuments.find((aux) => aux.auxiliaryDocumentId === entry.id)
+                  ?.document
+              : undefined;
+        return document && projectAiRevisionBlocks(document.content) !== document.content
+          ? [entry.name]
+          : [];
+      });
+      if (!(await confirmDraftExport(event as OwnedDialogEvent, pendingDrafts))) {
+        return { ok: true, value: null };
+      }
       const item = entries.find((e) => e.key === selected[0]!.key)!;
       const extension = request.items.length > 1 ? "zip" : selected[0]!.format;
       const name = folderFileNames([

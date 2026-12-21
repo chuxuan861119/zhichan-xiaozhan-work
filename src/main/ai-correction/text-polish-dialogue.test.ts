@@ -45,6 +45,110 @@ const revision = (text: string, deliverableType = "patent-abstract") => ({
   deliverableType,
 });
 
+test("chat uses plain text without requesting JSON or granting an edit", async () => {
+  const post = vi.fn(async () => ({
+    choices: [{ message: { content: "可以从术语一致性入手。" } }],
+  }));
+  const provider = new OpenAiCompatibleProvider(post);
+  await expect(
+    provider.converseTextPolish({ ...input, thinkingEnabled: false, replyMode: "chat" }),
+  ).resolves.toEqual({ kind: "answer", message: "可以从术语一致性入手。" });
+  expect(post).toHaveBeenCalledWith(
+    expect.anything(),
+    expect.objectContaining({
+      body: expect.not.objectContaining({ response_format: expect.anything() }),
+    }),
+  );
+});
+
+test("a draft without edit operations stays readable but cannot edit a target", async () => {
+  const { provider } = streamed([revision("可读的新稿", "other")]);
+  await expect(provider.converseTextPolish({ ...input, replyMode: "edit" })).rejects.toMatchObject({
+    readableReply: "可读的新稿",
+    message: expect.stringContaining("正文未修改"),
+  });
+});
+
+test.each(["原段。", "不存在", "相同"])(
+  "repairs only a unique source quote for an already generated draft: %s",
+  async (originalText) => {
+    const { provider, post } = streamed([revision("新段。", "other"), { originalText }]);
+    const result = provider.converseTextPolish({
+      ...input,
+      instruction: "可以，就这样改",
+      replyMode: "edit",
+      referenceText: "相同。原段。相同。",
+    });
+    if (originalText === "原段。")
+      await expect(result).resolves.toMatchObject({
+        revisedText: "新段。",
+        editorEdit: { action: "replace", originalText },
+      });
+    else await expect(result).rejects.toMatchObject({ readableReply: "新段。" });
+    expect(post).toHaveBeenCalledTimes(2);
+  },
+);
+
+test("addresses the second of two identical paragraphs by local number without quoting the original", async () => {
+  const { provider, post } = streamed([{ updates: [{ block: 2, text: "新段。" }] }]);
+  const result = await provider.converseTextPolish({
+    ...input,
+    instruction: "上面没改成，继续修改第二段",
+    replyMode: "edit",
+    referenceText: "重复。\n重复。\n结尾。",
+  });
+  expect(result).toMatchObject({
+    kind: "revision",
+    revisedText: "重复。\n新段。\n结尾。",
+    editorEdit: { originalText: "重复。\n重复。\n结尾。" },
+  });
+  expect(post).toHaveBeenCalledTimes(1);
+});
+
+test("forwards multiple exact, independently reviewable editor operations over the real provider parser", async () => {
+  const editorEdits = [
+    { originalText: "卧式", replacement: "立式" },
+    { originalText: "重复重复", replacement: "重复" },
+  ];
+  const { provider } = streamed([{ ...revision("修改后的文段", "other"), editorEdits }]);
+  expect(await provider.converseTextPolish({ ...input, instruction: "修改这两处" })).toMatchObject({
+    editorEdits,
+  });
+});
+
+test.each(
+  [
+    [{ block: 3, text: "越界" }],
+    [
+      { block: 1, text: "甲" },
+      { block: 1, text: "乙" },
+    ],
+    [{ block: 2, text: "甲\n乙" }],
+  ].map((updates) => ({ updates })),
+)("rejects invalid or ambiguous block operations before staging", async ({ updates }) => {
+  const { provider } = streamed([{ updates }]);
+  await expect(
+    provider.converseTextPolish({
+      ...input,
+      instruction: "修改第二段",
+      replyMode: "edit",
+      referenceText: "第一段\n第二段",
+    }),
+  ).rejects.toThrow("正文未修改");
+});
+
+test("accepts an empty draft only for a concrete deletion", async () => {
+  const { provider } = streamed([
+    { ...revision("", "other"), editorEdit: { action: "delete", originalText: "多余句。" } },
+    revision("", "other"),
+  ]);
+  expect(await provider.converseTextPolish(input)).toMatchObject({
+    revisedText: "",
+    editorEdit: { action: "delete" },
+  });
+  await expect(provider.converseTextPolish(input)).rejects.toThrow();
+});
+
 test("announces phases once and coalesces a burst of reasoning without dropping text", async () => {
   const phases = vi.fn();
   const reasoning = vi.fn();
@@ -88,6 +192,11 @@ test("uses the same dialogue core regardless of source type and original book", 
     },
   })[0].content;
   expect(first).toBe(second);
+  expect(
+    first
+      .split("\n")
+      .some((line) => line.startsWith('{"kind":"revision"') && line.includes('"editorEdit":')),
+  ).toBe(true);
   expect(first).toContain("参考材料与交付目标");
   expect(first).toContain("普通润色默认保留");
   expect(first).not.toContain("只改善措辞");

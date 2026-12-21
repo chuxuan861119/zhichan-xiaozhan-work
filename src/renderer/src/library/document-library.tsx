@@ -1338,8 +1338,11 @@ export function DocumentLibrary({
           onDoubleClick={(event) => {
             if (quarantined) return;
             if (
-              (event.target as HTMLElement).closest(".library-card-actions, .patent-tablet-card-title")
-            ) return;
+              (event.target as HTMLElement).closest(
+                ".library-card-actions, .patent-tablet-card-title",
+              )
+            )
+              return;
             onOpenPatent?.(patent);
           }}
         >

@@ -1,6 +1,16 @@
 // @vitest-environment node
 import { createHash, randomUUID } from "node:crypto";
-import { copyFile, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
+import {
+  copyFile,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rename,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Document, ImageRun, Packer, Paragraph } from "docx";
@@ -8,7 +18,11 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { runCli, send } from "../../cli/client.js";
 import { AGENT_CLI_POLICY_VERSION } from "../../shared/automation/policy.js";
 import type { AutomationRequest } from "../../shared/automation/protocol.js";
-import { createBlankDocument } from "../../shared/document/defaults.js";
+import {
+  createBlankDocument,
+  DEFAULT_PARAGRAPH_ATTRIBUTES,
+} from "../../shared/document/defaults.js";
+import { tableRegressionDocument } from "../../shared/document/table-regression-fixture.js";
 import { createDetailView } from "../../shared/drawing-markup/detail-view.js";
 import { drawingProjectFixture } from "../../shared/drawing-markup/test-fixture.js";
 import { collectPatentStructureIssues } from "../../shared/patent/document-structure-ruler.js";
@@ -24,16 +38,20 @@ import type { PatdocPayload, PatentPatdocPayload } from "../documents/patdoc-for
 import { readPatdoc } from "../documents/patdoc-reader.js";
 import { writePatdoc } from "../documents/patdoc-writer.js";
 import { readPatentBundle } from "../documents/patent-bundle.js";
+import { PrintTimeoutError } from "../exports/print-error.js";
+import { LibraryLocation } from "../library/library-location.js";
 import { createLibraryRuntime, type LibraryRuntime } from "../library/library-runtime.js";
 import { SettingsService } from "../settings/settings-service.js";
 import { exportAutomationPatent } from "./export.js";
 import { AutomationHub, type AutomationHubOptions } from "./hub.js";
+import { TransferHandoffStore } from "./transfer-handoff.js";
 
 let root: string, runtime: LibraryRuntime, hub: AutomationHub, gate: DataTransferOperationGate;
 let token: string;
 let exportOverride: AutomationHubOptions["exportPatent"] | undefined;
 let aiOverride: AutomationHubOptions["runAi"];
 let printingOverride: AutomationHubOptions["printing"];
+let pdfOverride: AutomationHubOptions["renderPdf"];
 let probeOverride: AutomationHubOptions["probeModel"];
 let relocationOverride: AutomationHubOptions["relocation"];
 let transferImportOverride: AutomationHubOptions["transferImport"];
@@ -42,6 +60,7 @@ let transferOverride: AutomationHubOptions["transfer"];
 let conversationsOverride: AutomationHubOptions["conversations"];
 let graphicOverride: AutomationHubOptions["renderGraphic"];
 let workspaceOverride: AutomationHubOptions["chooseWorkspace"];
+let participantsOverride: AutomationHubOptions["participants"] | undefined;
 const testBackups: BackupService[] = [];
 const proof = "a".repeat(64);
 const request = (
@@ -126,7 +145,7 @@ async function openHub() {
     home: join(root, "home"),
     version: "test",
     label: "isolated",
-    participants: () => [],
+    participants: (patentId) => participantsOverride?.(patentId) ?? [],
     broadcast: () => {},
     accessInstructions: async (instanceId) => `manual --json; connect --instance ${instanceId}`,
     gate,
@@ -141,6 +160,10 @@ async function openHub() {
         if (!printingOverride) throw new Error("Test printing unavailable");
         return printingOverride.submit(...args);
       },
+    },
+    renderPdf: (...args) => {
+      if (!pdfOverride) throw new Error("Test PDF renderer unavailable");
+      return pdfOverride(...args);
     },
     probeModel: (...args) => probeOverride!(...args),
     relocation: {
@@ -207,6 +230,7 @@ beforeEach(async () => {
   exportOverride = undefined;
   aiOverride = undefined;
   printingOverride = undefined;
+  pdfOverride = undefined;
   graphicOverride = undefined;
   workspaceOverride = undefined;
   conversationsOverride = undefined;
@@ -215,6 +239,7 @@ beforeEach(async () => {
   probeOverride = undefined;
   transferImportOverride = undefined;
   relocationOverride = undefined;
+  participantsOverride = undefined;
   runtime = await createLibraryRuntime({
     libraryRoot: join(root, "library"),
     readOnly: false,
@@ -246,6 +271,49 @@ test("migration detaches automation before database closure so shutdown does not
   await runtime.close();
   await expect(hub.close()).resolves.toBeUndefined();
 });
+test("shutdown releases the real CLI connection even when removing a staged file fails", async () => {
+  const descriptor = hub.transport.descriptor;
+  if (!descriptor) throw new Error("Test CLI is not listening");
+  const registryPath = join(root, "home", "instances", `${descriptor.instanceId}.json`);
+  const version = () => send(descriptor, "version", {}, { clientProof: proof }, randomUUID(), 1000);
+  await expect(version()).resolves.toMatchObject({ ok: true });
+  const created = await create();
+  const inputPath = join(root, "staged-image.png");
+  await copyFile(resolve("tests/fixtures/images/sample.png"), inputPath);
+  const { result, status } = await call("asset.import", {
+    patentId: created.patentId,
+    path: inputPath,
+  });
+  expect(status).toBe("committed");
+  const relative = runtime.database.read((database) =>
+    database.prepare("SELECT relative_path FROM assets WHERE asset_id = ?").get(result.assetId),
+  )?.relative_path;
+  if (typeof relative !== "string") throw new Error("No staged image was registered");
+  const assetPath = join(root, "library", "assets", relative);
+  const preserved = join(root, "preserved-asset");
+  await rename(assetPath, preserved);
+  await mkdir(assetPath);
+  try {
+    await expect(hub.close()).rejects.toMatchObject({
+      errors: [expect.objectContaining({ syscall: "unlink" })],
+    });
+    const registryRemoved = await stat(registryPath).then(
+      () => false,
+      (error: NodeJS.ErrnoException) => error.code === "ENOENT",
+    );
+    const socketClosed = await version().then(
+      () => false,
+      (error: NodeJS.ErrnoException) => error.syscall === "connect",
+    );
+    expect({ registryRemoved, socketClosed }).toEqual({
+      registryRemoved: true,
+      socketClosed: true,
+    });
+  } finally {
+    await rename(assetPath, join(root, "cleanup-fault-placeholder"));
+    await rename(preserved, assetPath);
+  }
+});
 test("enabling Agent CLI requires explicit agreement to the current policy", async () => {
   await hub.control({ action: "setEnabled", enabled: false }, 1);
   await expect(hub.control({ action: "setEnabled", enabled: true }, 1)).rejects.toMatchObject({
@@ -254,6 +322,65 @@ test("enabling Agent CLI requires explicit agreement to the current policy", asy
   expect(hub.state().enabled).toBe(false);
   expect(hub.state().instance).toBeNull();
 });
+test.each(["full-data-export", "full-data-import", "library-swap"] as const)(
+  "disabling Agent CLI during %s stays disabled on the next launch",
+  async (kind) => {
+    const preferencesPath = join(root, "home", "preferences.json");
+    const before = JSON.parse(await readFile(preferencesPath, "utf8"));
+    expect(before.enabled).toBe(true);
+    expect(hub.state().instance).not.toBeNull();
+    const locator = { command: "patent.create", requestId: "committed-before-stop" };
+    const { patentId } = await create(locator.requestId);
+    const original = await call("operation.status", locator);
+    expect(original.status).toBe("committed");
+    const enable = {
+      action: "setEnabled" as const,
+      enabled: true,
+      policyAcceptedVersion: AGENT_CLI_POLICY_VERSION,
+    };
+    let entered!: () => void;
+    const started = new Promise<void>((resolve) => {
+      entered = resolve;
+    });
+    let endTransfer!: () => void;
+    const waitForEnd = new Promise<void>((resolve) => {
+      endTransfer = resolve;
+    });
+    const transfer = gate.runExclusive(kind, async () => {
+      entered();
+      await waitForEnd;
+    });
+    try {
+      await started;
+      await expect(hub.control({ action: "setEnabled", enabled: false }, 1)).resolves.toMatchObject(
+        {
+          enabled: false,
+          instance: null,
+          grants: [],
+        },
+      );
+      await expect(call("doctor")).rejects.toMatchObject({ code: "AUTOMATION_DISABLED" });
+      expect(JSON.parse(await readFile(preferencesPath, "utf8"))).toEqual({
+        ...before,
+        enabled: false,
+      });
+      await expect(hub.control(enable, 1)).rejects.toMatchObject({ code: "OPERATION_IN_PROGRESS" });
+      expect(hub.state()).toMatchObject({ enabled: false, instance: null });
+    } finally {
+      endTransfer();
+      await transfer;
+    }
+    await hub.close();
+    await openHub();
+    expect(hub.state()).toMatchObject({ enabled: false, instance: null, grants: [] });
+    await hub.control(enable, 1);
+    await expect(call("operation.status", locator)).rejects.toMatchObject({
+      code: "AUTH_REQUIRED",
+    });
+    await authorize(true, [patentId], false);
+    expect(await call("operation.status", locator)).toEqual(original);
+  },
+);
 test("legacy enabled preferences without consent do not start the local service", async () => {
   await hub.close();
   await writeFile(join(root, "home", "preferences.json"), JSON.stringify({ enabled: true }));
@@ -808,6 +935,49 @@ test("independent document assets and file round trips preserve ownership and co
       })
     ).descriptor.assetId,
   ).toBe(restored.document.assets[0].assetId);
+});
+
+test("independent PDF export reports layout problems and rendering timeouts without publishing", async () => {
+  await globalGrant({ documents: "full" });
+  const created = await call("global.documents.create", { title: "PDF 失败诊断" });
+  const documentId = created.result.documentId;
+  const input = { documentId, format: "pdf", output: join(root, "diagnostic.pdf") };
+  const renderer = vi.fn(async () => {
+    throw new PrintTimeoutError("PDF 生成超时，请重试或分文档导出。");
+  });
+  pdfOverride = renderer;
+  const { document } = await call("global.documents.read", { action: "get", documentId });
+  const { table } = tableRegressionDocument();
+  table.columnWidthsMm = [100, 100, 100];
+  document.content = [table];
+  const saved = await call("global.documents.update", {
+    documentId,
+    expectedRevision: 0,
+    document,
+  });
+  expect(saved.status, JSON.stringify(saved)).toBe("committed");
+  const exportAndWait = async (revision: number, expectedError: string) => {
+    const submitted = await call("global.documents.export", {
+      ...input,
+      expectedRevision: revision,
+    });
+    await vi.waitFor(async () => {
+      const receipt = await call("operation.status", { id: submitted.operationId });
+      expect(receipt).toMatchObject({
+        status: "failed",
+        result: { ok: false, error: { code: expectedError, message: expect.any(String) } },
+      });
+    });
+    await expect(stat(input.output)).rejects.toMatchObject({ code: "ENOENT" });
+  };
+  await exportAndWait(1, "PRINT_LAYOUT_INVALID");
+  expect(renderer).not.toHaveBeenCalled();
+  table.columnWidthsMm = [20, 40, 60];
+  expect(
+    (await call("global.documents.update", { documentId, expectedRevision: 1, document })).status,
+  ).toBe("committed");
+  await exportAndWait(2, "PRINT_TIMEOUT");
+  expect(renderer).toHaveBeenCalledOnce();
 });
 
 test("independent documents require separate grants and provide atomic edits, conflict protection and lifecycle", async () => {
@@ -1379,6 +1549,113 @@ test("create red template title once; atomic multi-book apply receipt survives p
   ).rejects.toMatchObject({ code: "IDEMPOTENCY_CONFLICT" });
 });
 
+test.each([
+  ["change.apply", true, "confirmed"],
+  ["change.apply", false, "failed"],
+  ["flowchart.write", true, "confirmed"],
+  ["flowchart.write", false, "failed"],
+] as const)(
+  "%s persists its %s GUI adoption result before an overlapping full export starts",
+  async (command, adopted, expectedSync) => {
+    const { patentId, revision } = await create();
+    const input =
+      command === "change.apply"
+        ? { patentId, changeId: (await prepare(patentId, revision)).changeId }
+        : {
+            patentId,
+            action: "create",
+            expectedRevision: revision,
+            name: "并发回执流程图",
+            source:
+              '<mxfile><diagram id="page-1"><mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/></root></mxGraphModel></diagram></mxfile>',
+          };
+    const sessionId = randomUUID();
+    const ownerId = 1;
+    let beginAdoption!: (value: { token: string; revision: number }) => void;
+    const adoption = new Promise<{ token: string; revision: number }>((resolve) => {
+      beginAdoption = resolve;
+    });
+    participantsOverride = (id) =>
+      id === patentId
+        ? [
+            {
+              ownerId,
+              sessionId,
+              send(event) {
+                if (event.type !== "barrier") return;
+                if (event.phase === "drain")
+                  hub.barrier.acknowledge(ownerId, {
+                    token: event.token,
+                    sessionId,
+                    phase: "drain",
+                    ok: true,
+                    dirty: false,
+                    revision,
+                  });
+                if (event.phase === "adopt")
+                  beginAdoption({ token: event.token, revision: event.patent?.revision ?? -1 });
+              },
+            },
+          ]
+        : [];
+    const requestId = "commit-overlapping-export";
+    const original = call(command, input, requestId);
+    const adoptedSnapshot = await Promise.race([
+      adoption,
+      original.then((receipt) => {
+        throw new Error(`Expected GUI adoption, saw ${receipt.status}`);
+      }),
+    ]);
+    const lookup = { command, requestId };
+    expect(await call("operation.status", lookup)).toMatchObject({
+      status: "committed",
+      result: { revision: revision + 1, uiSync: "pending" },
+    });
+    await hub.beforeExclusive();
+    let finishExport!: () => void;
+    const pauseExport = new Promise<void>((resolve) => {
+      finishExport = resolve;
+    });
+    let atExport: unknown;
+    const exclusive = gate.runExclusive("full-data-export", async () => {
+      atExport = await call("operation.status", lookup);
+      await pauseExport;
+    });
+    let applied: unknown;
+    try {
+      hub.barrier.acknowledge(ownerId, {
+        ...adoptedSnapshot,
+        sessionId,
+        phase: "adopt",
+        ok: adopted,
+        dirty: false,
+      });
+      applied = await original;
+    } finally {
+      finishExport();
+      await exclusive;
+    }
+    expect(applied).toMatchObject({
+      status: "committed",
+      result: { revision: revision + 1, uiSync: expectedSync },
+    });
+    expect(atExport).toEqual(applied);
+    expect(await call(command, input, requestId)).toEqual(applied);
+    const saved = runtime.patents.loadSavedPatent(patentId);
+    expect(saved.revision).toBe(revision + 1);
+    if (command === "flowchart.write")
+      expect(saved.flowchartProjects).toMatchObject([{ name: "并发回执流程图" }]);
+    else {
+      expect(
+        JSON.stringify(saved.books.find((book) => book.kind === "abstract")?.document.content),
+      ).toContain("新增摘要段落");
+      expect(
+        JSON.stringify(saved.books.find((book) => book.kind === "claims")?.document.content),
+      ).toContain("新增权利要求");
+    }
+  },
+);
+
 test("read-only scope denies all mutations, sync, show and export without creating an operation", async () => {
   const created = await create();
   await authorize(false, [created.patentId], false);
@@ -1794,6 +2071,51 @@ test("block-scoped read does not return the full book through editorState", asyn
   expect(result.patent.books[0].editorState).toBeUndefined();
   expect(JSON.stringify(result)).not.toContain("此次不请求的另一段");
 });
+test("restart gives an interrupted operation the same error envelope as other failed receipts", async () => {
+  const { clientId } = await call("pair.poll");
+  const record = hub.ledger.reserve(clientId, "patent.create", "interrupted-create", "a", []);
+  hub.ledger.update(record, "running");
+  // Simulate an interrupted executor by closing without running normal shutdown recovery.
+  await hub.detachDatabaseForImport();
+  await hub.close();
+  await openHub();
+  await authorize();
+  expect(await call("operation.status", { id: record.operationId })).toMatchObject({
+    status: "failed",
+    result: { ok: false, error: { code: "INTERRUPTED" } },
+  });
+  expect(await runtime.patents.list("active")).toHaveLength(0);
+});
+
+test("old interrupted receipts remain readable through the standard error field", async () => {
+  const { clientId } = await call("pair.poll");
+  const record = hub.ledger.reserve(clientId, "patent.create", "old-interrupted", "a", []);
+  const legacy = { code: "INTERRUPTED", message: "旧任务未提交，请重新生成方案。" };
+  hub.ledger.update(record, "failed", legacy);
+  expect(await call("operation.status", { id: record.operationId })).toMatchObject({
+    status: "failed",
+    result: { ...legacy, ok: false, error: legacy },
+  });
+  expect(hub.ledger.byId(clientId, record.operationId)?.result).toEqual(legacy);
+});
+
+test("periodic cleanup preserves the specific reason an operation requires recovery", async () => {
+  const { clientId } = await call("pair.poll");
+  const record = hub.ledger.reserve(clientId, "patent.create", "uncertain-create", "a", []);
+  const result = {
+    ok: false,
+    protocolVersion: 2,
+    error: { code: "RECOVERY_REQUIRED", message: "原始诊断信息" },
+  };
+  hub.ledger.update(record, "recovery_required", result, { phase: "started" });
+  await hub.cleanup();
+  await hub.cleanup();
+  expect(await call("operation.status", { id: record.operationId })).toMatchObject({
+    status: "recovery_required",
+    result,
+  });
+});
+
 test("missing publication target returns an uncertain receipt rather than hiding status", async () => {
   const created = await create();
   const record = hub.ledger.reserve(
@@ -1894,6 +2216,23 @@ async function updateScope(
   return hub.state().grants[0]!;
 }
 
+test("patent list applies defaults only when the parameters are omitted", async () => {
+  expect(await call("patent.list")).toMatchObject({ offset: 0, limit: 50 });
+  for (const key of ["scope", "offset", "limit"])
+    await expect(call("patent.list", { [key]: null })).rejects.toMatchObject({
+      issues: expect.arrayContaining([expect.objectContaining({ path: [key] })]),
+    });
+  const { inputSchema } = await call("capabilities");
+  expect(inputSchema.patentList).toMatchObject({
+    properties: {
+      scope: { default: "active" },
+      offset: { type: "integer", default: 0 },
+      limit: { type: "integer", default: 50 },
+    },
+  });
+  expect(inputSchema.patentList.required ?? []).toEqual([]);
+});
+
 test("A full, B read and C hidden remain isolated across list, history, editing and assets", async () => {
   const a = await create();
   const b = await runtime.patents.create({
@@ -1930,6 +2269,43 @@ test("A full, B read and C hidden remain isolated across list, history, editing 
   await expect(prepare(b.patentId, 0)).rejects.toMatchObject({ code: "SCOPE_DENIED" });
   expect((await runtime.patents.captureAutomation(b.patentId)).revision).toBe(0);
   expect((await runtime.patents.captureAutomation(c.patentId)).revision).toBe(0);
+});
+
+test("a single-patent read does not check every other authorized patent", async () => {
+  const ids: string[] = [];
+  const templates = createFactoryPatentTemplates(randomUUID);
+  for (let index = 0; index < 32; index += 1) {
+    const opened = await runtime.patents.create({
+      templates,
+      patentType: "invention",
+      name: `范围性能验收 ${index}`,
+    });
+    ids.push(opened.patentId);
+    await runtime.patents.release(opened.sessionId);
+  }
+  const [target] = ids;
+  await authorize(false, ids, false);
+  const database = runtime.database.read((db) => db);
+  const original = database.prepare.bind(database);
+  const checked: unknown[] = [];
+  const prepare = vi.spyOn(database, "prepare").mockImplementation((sql) => {
+    const statement = original(sql);
+    if (sql === "SELECT patent_id FROM patents WHERE patent_id = ? AND deleted_at IS NULL") {
+      statement.get = new Proxy(statement.get, {
+        apply(target, receiver, args) {
+          checked.push(args[0]);
+          return Reflect.apply(target, receiver, args);
+        },
+      });
+    }
+    return statement;
+  });
+  try {
+    expect((await call("patent.read", { patentId: target })).patent.patentId).toBe(target);
+    expect(new Set(checked)).toEqual(new Set([target]));
+  } finally {
+    prepare.mockRestore();
+  }
 });
 
 test("a read-only reference with unsaved GUI content reads persisted data and never drains or writes", async () => {
@@ -2514,6 +2890,56 @@ test("search uses only authorized saved books and auxiliary content without leak
   ).rejects.toMatchObject({ code: "SCOPE_DENIED" });
 });
 
+test("search finds visible table annotations and respects line and cell boundaries", async () => {
+  const { patentId } = await create();
+  const { table } = tableRegressionDocument();
+  const hidden = tableRegressionDocument().table;
+  hidden.tableName = "未显示表名";
+  hidden.tableNote = "未显示表注";
+  hidden.tableNameEnabled = false;
+  hidden.tableNoteEnabled = false;
+  const paragraphId = randomUUID();
+  const edit = await call("change.prepare", {
+    patentId,
+    expectedRevision: 0,
+    operations: [
+      {
+        type: "createAuxiliary",
+        title: "检索验收",
+        content: [
+          table,
+          hidden,
+          {
+            id: paragraphId,
+            type: "paragraph",
+            attrs: DEFAULT_PARAGRAPH_ATTRIBUTES,
+            content: [
+              { type: "text", text: "断行前", marks: [] },
+              { type: "hard-break" },
+              { type: "text", text: "断行后", marks: [] },
+              { type: "inline-formula", source: "x+3" },
+            ],
+          },
+        ],
+      },
+    ],
+  });
+  expect((await call("change.apply", { patentId, changeId: edit.changeId })).status).toBe(
+    "committed",
+  );
+  await authorize(false, [patentId], false);
+  for (const query of ["原始数据", "保持原文", "标题乙"]) {
+    const hits = (await call("patent.search", { query })).items;
+    expect(hits).toContainEqual(expect.objectContaining({ blockId: table.id, revision: 1 }));
+  }
+  for (const query of ["未显示表名", "未显示表注", "断行前断行后", "αβ标题乙"]) {
+    expect((await call("patent.search", { query })).items).toEqual([]);
+  }
+  expect((await call("patent.search", { query: "x+3" })).items).toContainEqual(
+    expect.objectContaining({ blockId: paragraphId }),
+  );
+});
+
 test("staged assets are usable in structured auxiliary content and export without escaping patent ownership", async () => {
   const created = await create();
   const image = join(root, "structured.png");
@@ -2825,6 +3251,83 @@ test("CLI scientific renders preserve requested resolution and editable chemical
   ).toMatchObject({ ketSource: source.ketSource });
 });
 
+test.each(["CLI discard", "settings discard-all"])(
+  "change preparation cannot publish a plan after %s removes its staged asset",
+  async (discard) => {
+    const { patentId } = await create();
+    const source = {
+      ketSource: '{"root":{"nodes":[{"type":"molecule","atoms":[{"label":"C"}]}]}}',
+      editorMode: "molecule",
+    };
+    const rendered = await call("asset.render-chemistry", {
+      patentId,
+      source,
+      svg: '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="60"><path d="M10 10L60 40" stroke="black"/></svg>',
+    });
+    expect(rendered.status).toBe("committed");
+    const { assetId, assetHandle } = rendered.result;
+    let afterRead!: () => void;
+    const readComplete = new Promise<void>((resolve) => {
+      afterRead = resolve;
+    });
+    let resumeValidation!: () => void;
+    const validationMayFinish = new Promise<void>((resolve) => {
+      resumeValidation = resolve;
+    });
+    const readAsset = runtime.assetStore.readAsset.bind(runtime.assetStore);
+    const delayedRead = vi
+      .spyOn(runtime.assetStore, "readAsset")
+      .mockImplementationOnce(async (id) => {
+        const asset = await readAsset(id);
+        afterRead();
+        await validationMayFinish;
+        return asset;
+      });
+    const prepared = call("change.prepare", {
+      patentId,
+      expectedRevision: 0,
+      operations: [
+        { type: "useAsset", assetId },
+        {
+          type: "insertBlock",
+          bookKind: "description",
+          afterBlockId: null,
+          block: {
+            id: randomUUID(),
+            type: "chemical-structure",
+            ...source,
+            previewAssetId: assetId,
+            widthMm: 100,
+            alignment: "center",
+          },
+        },
+      ],
+    });
+    try {
+      await Promise.race([
+        readComplete,
+        prepared.then(() => {
+          throw new Error("Preparation skipped asset validation");
+        }),
+      ]);
+      if (discard === "CLI discard")
+        await expect(call("asset.discard", { assetHandle })).resolves.toEqual({ discarded: true });
+      else await hub.control({ action: "discardAssets" }, 1);
+      expect(hub.state().stagedAssetCount).toBe(0);
+    } finally {
+      resumeValidation();
+      delayedRead.mockRestore();
+    }
+    const outcome = await prepared.then(
+      () => ({ status: "prepared" }),
+      (error: unknown) => ({ status: "rejected", code: (error as { code?: string })?.code }),
+    );
+    expect(outcome).toEqual({ status: "rejected", code: "ASSET_HANDLE_EXPIRED" });
+    expect((await runtime.patents.captureAutomation(patentId)).revision).toBe(0);
+    await hub.beforeExclusive();
+  },
+);
+
 test("CLI rejects invalid formula and chemical sources without staging assets", async () => {
   const { patentId } = await create();
   const formula = await call("asset.render-formula", { patentId, latex: String.raw`\frac{1}{` });
@@ -3006,6 +3509,27 @@ test("flowchart file import and export use scoped directories and atomic receipt
       })
     ).status,
   ).toBe("failed");
+});
+
+test("capabilities describe valid minimal inputs without requiring server defaults", async () => {
+  const created = await create();
+  const { inputSchema } = await call("capabilities");
+  const search = { query: "节能" };
+  expect((await call("patent.search", search)).items.length).toBeGreaterThan(0);
+  expect(inputSchema.search.required).toEqual(Object.keys(search));
+  expect(inputSchema.search.properties.limit).toMatchObject({ default: 50 });
+  const drawing = { patentId: created.patentId, path: join(root, "drawing.png") };
+  await copyFile(resolve("tests/fixtures/images/sample.png"), drawing.path);
+  expect(await call("drawing.import", drawing)).toMatchObject({ status: "committed" });
+  expect(inputSchema.drawingImport.required).toEqual(Object.keys(drawing));
+  expect(inputSchema.drawingImport.properties.pageNumber).toMatchObject({ default: 1 });
+  const list = inputSchema.documents.AutomationDocumentReadSchema.oneOf.find(
+    (schema: { properties: { action: { const: string } } }) =>
+      schema.properties.action.const === "list",
+  );
+  expect(list.required).toEqual(["action"]);
+  expect(inputSchema.flowchartRender.required).not.toContain("pageIndex");
+  expect(inputSchema.flowchartRender.required).not.toContain("selectedCellIds");
 });
 
 test("inspection exposes built-in rule choices without modifying persisted defaults", async () => {
@@ -3467,56 +3991,68 @@ test("legacy drafts migrate atomically once with separate document permission", 
   expect(await runtime.library.list("active", true)).toHaveLength(1);
 });
 
+async function prepareFullImport(
+  commit: NonNullable<AutomationHubOptions["transferImport"]>["commit"],
+  journal?: TransferHandoffStore,
+) {
+  transferOverride = { inspect: async () => ({}), exportPackage: vi.fn() };
+  transferImportOverride = {
+    prepare: async (_path, _password, operationId) => ({
+      operationId,
+      packageId: randomUUID(),
+      exportedAt: new Date().toISOString(),
+      summary: {
+        activePatents: 0,
+        trashedPatents: 0,
+        documents: 0,
+        legacyDrafts: 0,
+        snapshots: 0,
+        assets: 0,
+        flowchartProjects: 0,
+        totalBytes: 0,
+      },
+      packageVerified: true as const,
+      versionCompatible: true as const,
+      targetLibraryEmpty: true as const,
+      settingsRequiringSetup: ["backup-folder", "ai-credentials", "printer"] as const,
+    }),
+    discard: async () => {},
+    schedule: async (id) => {
+      await journal?.write(id, "scheduled");
+    },
+    commit,
+    fail: vi.fn(async (id: string) => {
+      await journal?.write(id, "failed");
+    }),
+  };
+  const grant = hub.state().grants[0]!;
+  await hub.control(
+    {
+      action: "updateGrant",
+      grantId: grant.grantId,
+      scope: { ...grant.scope, global: { transfer: "full" } },
+    },
+    1,
+  );
+  const path = join(root, "package.zxwbackup");
+  await writeFile(path, "fixture");
+  const task = await call("global.transfer.import.prepare", { path, password: "password" });
+  await vi.waitFor(async () =>
+    expect((await call("operation.status", { id: task.operationId })).status).toBe("committed"),
+  );
+  return (await call("operation.status", { id: task.operationId })).result;
+}
+
 test.each([false, true])(
   "full-import handoff requires a durable scheduling receipt (receipt failure=%s)",
   async (receiptFailure) => {
-    transferOverride = { inspect: async () => ({}), exportPackage: vi.fn() };
     const commit = vi.fn<NonNullable<AutomationHubOptions["transferImport"]>["commit"]>(
       async (_id, detach) => {
         await detach();
       },
     );
-    transferImportOverride = {
-      prepare: vi.fn(async (_path, _password, operationId) => ({
-        operationId,
-        packageId: randomUUID(),
-        exportedAt: new Date().toISOString(),
-        summary: {
-          activePatents: 0,
-          trashedPatents: 0,
-          documents: 0,
-          legacyDrafts: 0,
-          snapshots: 0,
-          assets: 0,
-          flowchartProjects: 0,
-          totalBytes: 0,
-        },
-        packageVerified: true as const,
-        versionCompatible: true as const,
-        targetLibraryEmpty: true as const,
-        settingsRequiringSetup: ["backup-folder", "ai-credentials", "printer"] as const,
-      })),
-      discard: vi.fn(async () => {}),
-      schedule: vi.fn(async () => {}),
-      commit,
-      fail: vi.fn(async () => {}),
-    };
     const grant = hub.state().grants[0]!;
-    await hub.control(
-      {
-        action: "updateGrant",
-        grantId: grant.grantId,
-        scope: { ...grant.scope, global: { transfer: "full" } },
-      },
-      1,
-    );
-    const path = join(root, "package.zxwbackup");
-    await writeFile(path, "fixture");
-    const task = await call("global.transfer.import.prepare", { path, password: "password" });
-    await vi.waitFor(async () =>
-      expect((await call("operation.status", { id: task.operationId })).status).toBe("committed"),
-    );
-    const prepared = (await call("operation.status", { id: task.operationId })).result;
+    const prepared = await prepareFullImport(commit);
     const update = hub.ledger.update.bind(hub.ledger);
     if (receiptFailure)
       vi.spyOn(hub.ledger, "update").mockImplementation((record, status, ...args) => {
@@ -3535,7 +4071,7 @@ test.each([false, true])(
     if (receiptFailure) {
       expect(response).toMatchObject({ ok: true, value: { status: "failed" } });
       expect(commit).not.toHaveBeenCalled();
-      expect(transferImportOverride.fail).toHaveBeenCalledWith(prepared.importId);
+      expect(transferImportOverride?.fail).toHaveBeenCalledWith(prepared.importId);
       expect(hub.transport.descriptor).not.toBeNull();
       expect(
         hub.transferImports?.read(prepared.importId, {
@@ -3552,6 +4088,150 @@ test.each([false, true])(
     });
     await vi.waitFor(() => expect(commit).toHaveBeenCalledOnce());
     await vi.waitFor(() => expect(hub.transport.descriptor).toBeNull());
+  },
+);
+
+test.each([false, true])(
+  "shutdown waits for cancellation of a failed import receipt (backup running=%s)",
+  async (backupRunning) => {
+    const journal = new TransferHandoffStore(join(root, "application"), join(root, "library"));
+    let startCancellation!: () => void;
+    let resumeCancellation!: () => void;
+    const cancelling = new Promise<void>((resolve) => {
+      startCancellation = resolve;
+    });
+    const blocked = new Promise<void>((resolve) => {
+      resumeCancellation = resolve;
+    });
+    const commit = vi.fn(async () => {});
+    const prepared = await prepareFullImport(commit, journal);
+    const write = journal.write.bind(journal);
+    let cancellationWrites = 0;
+    vi.spyOn(journal, "write").mockImplementation(async (id, phase) => {
+      if (phase === "failed") {
+        cancellationWrites += 1;
+        startCancellation();
+        await blocked;
+      }
+      return write(id, phase);
+    });
+    const update = hub.ledger.update.bind(hub.ledger);
+    vi.spyOn(hub.ledger, "update").mockImplementation((record, status, ...args) => {
+      if (record.command === "global.transfer.import.commit" && status === "committed")
+        throw new Error("scheduling receipt persistence failure");
+      return update(record, status, ...args);
+    });
+    const grant = hub.state().grants[0]!;
+    const requestId = randomUUID();
+    const response = send(
+      hub.transport.descriptor!,
+      "global.transfer.import.commit",
+      { importId: prepared.importId, restart: true },
+      { clientProof: proof, token },
+      requestId,
+      1000,
+    ).catch(() => null);
+    await cancelling;
+    expect(await journal.read()).toMatchObject({ importId: prepared.importId, phase: "scheduled" });
+    let finishBackup = () => {};
+    let backup = Promise.resolve();
+    if (backupRunning) {
+      // Same preflight and exclusive reservation as a GUI full-library export.
+      await hub.beforeExclusive();
+      const held = new Promise<void>((resolve) => {
+        finishBackup = resolve;
+      });
+      backup = gate.runExclusive("full-data-export", () => held);
+    }
+    const closing = hub.close().then(() => journal.read());
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const first = await Promise.race([
+        closing.then((receipt) => receipt?.phase),
+        new Promise<string>((resolve) => {
+          timer = setTimeout(() => resolve("waiting"), 100);
+        }),
+      ]);
+      expect(first).toBe("waiting");
+    } finally {
+      clearTimeout(timer);
+      resumeCancellation();
+      await closing;
+      finishBackup();
+      await backup;
+      await response;
+      await vi.waitFor(async () => expect(await journal.read()).toMatchObject({ phase: "failed" }));
+    }
+    await expect(closing).resolves.toMatchObject({ importId: prepared.importId, phase: "failed" });
+    expect(cancellationWrites).toBe(1);
+    expect(
+      hub.ledger.read(grant.clientId, "global.transfer.import.commit", requestId)?.status,
+    ).toBe("failed");
+    expect(commit).not.toHaveBeenCalled();
+    expect(await runtime.patents.list("active")).toEqual([]);
+  },
+);
+
+test.each([false, true])(
+  "shutdown drains the full-import handoff before reporting completion (library detached=%s)",
+  async (detached) => {
+    const journal = new TransferHandoffStore(join(root, "application"), join(root, "library"));
+    let enter!: () => void;
+    let resume!: () => void;
+    const entered = new Promise<void>((resolve) => {
+      enter = resolve;
+    });
+    const paused = new Promise<void>((resolve) => {
+      resume = resolve;
+    });
+    const prepared = await prepareFullImport(async (id, detach) => {
+      if (detached) {
+        await detach();
+        await runtime.close();
+      }
+      enter();
+      await paused;
+      if (!detached) await detach();
+      await journal.write(id, "restart-validation-pending");
+    }, journal);
+    const response = await send(
+      hub.transport.descriptor!,
+      "global.transfer.import.commit",
+      { importId: prepared.importId, restart: true },
+      { clientProof: proof, token },
+      randomUUID(),
+      1000,
+    );
+    expect(response).toMatchObject({ ok: true, value: { result: { phase: "scheduled" } } });
+    await entered;
+    const closing = hub.close();
+    const finalPhase = detached ? "restart-validation-pending" : "failed";
+    let phaseOnClose: string | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const first = await Promise.race([
+        closing.then(() => "closed"),
+        new Promise<string>((resolve) => {
+          timer = setTimeout(() => resolve("draining"), 100);
+        }),
+      ]);
+      expect(first).toBe("draining");
+      expect(await journal.read()).toMatchObject({
+        importId: prepared.importId,
+        phase: "scheduled",
+      });
+    } finally {
+      clearTimeout(timer);
+      resume();
+      await closing;
+      phaseOnClose = (await journal.read())?.phase;
+      await vi.waitFor(async () =>
+        expect(await journal.read()).toMatchObject({ phase: finalPhase }),
+      );
+    }
+    expect(phaseOnClose).toBe(finalPhase);
+    expect(await journal.read()).toMatchObject({ importId: prepared.importId, phase: finalPhase });
+    if (!detached) expect(await runtime.patents.list("active")).toEqual([]);
   },
 );
 
@@ -3616,6 +4296,136 @@ test.each([false, true])(
     await vi.waitFor(() => expect(restart).toHaveBeenCalledOnce());
     await call("global.transfer.relocate", { parent: root, restart: true }, "move-once");
     expect(schedule).toHaveBeenCalledOnce();
+  },
+);
+
+async function configureRelocationCancellation(
+  cancel: (location: LibraryLocation) => Promise<void>,
+) {
+  const libraryRoot = join(root, "library");
+  const location = new LibraryLocation(join(root, "location.json"), libraryRoot);
+  const parent = join(root, "relocation-destination");
+  await mkdir(parent);
+  transferOverride = { inspect: () => location.status(), exportPackage: vi.fn() };
+  const restart = vi.fn();
+  relocationOverride = {
+    schedule: (destination) => location.schedule(destination),
+    assertReady: () => {},
+    restart,
+    cancel: () => cancel(location),
+  };
+  const grant = hub.state().grants[0]!;
+  await hub.control(
+    {
+      action: "updateGrant",
+      grantId: grant.grantId,
+      scope: { ...grant.scope, global: { transfer: "full" } },
+    },
+    1,
+  );
+  return { location, libraryRoot, parent, restart, grant };
+}
+
+test("relocation revocation and background cleanup share one cancellation", async () => {
+  let signalCancellation!: () => void;
+  let finishCancellation!: () => void;
+  const started = new Promise<void>((resolve) => {
+    signalCancellation = resolve;
+  });
+  const paused = new Promise<void>((resolve) => {
+    finishCancellation = resolve;
+  });
+  let attempts = 0;
+  const { location, libraryRoot, parent, restart, grant } = await configureRelocationCancellation(
+    async (service) => {
+      attempts += 1;
+      signalCancellation();
+      await paused;
+      await service.cancel();
+    },
+  );
+  // Execute without the socket delivery callback: the receipt was stored but not sent.
+  const receipt = await call("global.transfer.relocate", { parent, restart: true });
+  expect(receipt).toMatchObject({ status: "committed", result: { phase: "scheduled" } });
+  expect((await location.status()).pending).toMatchObject({
+    target: receipt.result.target,
+    approved: false,
+  });
+  const revoking = hub.control({ action: "revoke", grantId: grant.grantId }, 1);
+  await started;
+  const cleanup = Promise.allSettled([revoking, hub.cleanup(), hub.cleanup()]);
+  finishCancellation();
+  expect((await cleanup).map((result) => result.status)).toEqual([
+    "fulfilled",
+    "fulfilled",
+    "fulfilled",
+  ]);
+  expect(attempts).toBe(1);
+  expect(await location.status()).toEqual({ activeRoot: libraryRoot, pending: null });
+  expect(restart).not.toHaveBeenCalled();
+});
+
+test.each([false, true])(
+  "cleanup retries a failed relocation rollback without revoking its grant (receipt sent=%s)",
+  async (receiptSent) => {
+    let attempts = 0;
+    const { location, libraryRoot, parent, restart } = await configureRelocationCancellation(
+      async (service) => {
+        attempts += 1;
+        if (attempts === 1) throw new Error("relocation cancellation write failed");
+        await service.cancel();
+      },
+    );
+    const requestId = "failed-relocation-receipt";
+    const update = hub.ledger.update.bind(hub.ledger);
+    if (receiptSent)
+      restart.mockImplementationOnce(() => {
+        throw new Error("restart refused");
+      });
+    else {
+      vi.spyOn(hub.ledger, "update").mockImplementation((record, status, ...args) => {
+        if (record.requestId === requestId && status === "committed")
+          throw new Error("relocation receipt persistence failure");
+        return update(record, status, ...args);
+      });
+    }
+    const command = { parent, restart: true };
+    const response = await send(
+      hub.transport.descriptor!,
+      "global.transfer.relocate",
+      command,
+      { clientProof: proof, token },
+      requestId,
+      1000,
+    );
+    expect(response).toMatchObject({
+      ok: true,
+      value: { status: receiptSent ? "committed" : "recovery_required" },
+    });
+    await vi.waitFor(async () =>
+      expect(await call("doctor")).toMatchObject({ authorized: true, cleanupPending: true }),
+    );
+    expect((await location.status()).pending).toMatchObject({ approved: false });
+    const replay = await send(
+      hub.transport.descriptor!,
+      "global.transfer.relocate",
+      command,
+      { clientProof: proof, token },
+      requestId,
+      1000,
+    );
+    expect(replay).toEqual(response);
+    await hub.cleanup();
+    expect(await location.status()).toEqual({ activeRoot: libraryRoot, pending: null });
+    expect(await call("doctor")).toMatchObject({ authorized: true, cleanupPending: false });
+    expect(attempts).toBe(2);
+    expect(restart).toHaveBeenCalledTimes(receiptSent ? 1 : 0);
+    const next = await call("global.transfer.relocate", command, "new-relocation-receipt");
+    expect(next).toMatchObject({ status: "committed", result: { phase: "scheduled" } });
+    expect((await location.status()).pending).toMatchObject({
+      target: next.result.target,
+      approved: false,
+    });
   },
 );
 
@@ -3899,6 +4709,51 @@ test("creation grants are fixed at five; renewal preserves task authority and de
     ),
   ).rejects.toThrow();
 });
+
+test("repeated user renewals keep creation receipts and ownership valid past 100 patents", async () => {
+  const initial = await call("doctor");
+  const batch = initial.creationRemaining;
+  expect(batch).toBe(5);
+  const first = await create("long-task-0");
+  for (let count = 1; count < 100; count += 1) {
+    if (count % batch === 0) {
+      const renewal = await call("pair.renew-create");
+      await hub.control(
+        {
+          action: "approvePair",
+          pairId: renewal.pairId,
+          scope: { patents: {}, createLimit: batch, workspace: {} },
+        },
+        1,
+      );
+    }
+    expect((await create(`long-task-${count}`)).patentId).toBeDefined();
+  }
+  const renewal = await call("pair.renew-create");
+  await hub.control(
+    {
+      action: "approvePair",
+      pairId: renewal.pairId,
+      scope: { patents: {}, createLimit: batch, workspace: {} },
+    },
+    1,
+  );
+  const payload = { patentType: "invention", name: "续授权第101件" };
+  const created = await call("patent.create", payload, "long-task-100");
+  expect(created).toMatchObject({ status: "committed", result: { patentId: expect.any(String) } });
+  expect(await call("patent.create", payload, "long-task-100")).toEqual(created);
+  const current = await call("doctor");
+  expect(current).toMatchObject({
+    taskId: initial.taskId,
+    createdCount: 101,
+    creationRemaining: 4,
+    scope: {
+      createLimit: 5,
+      patents: { [first.patentId]: "full", [created.result.patentId]: "full" },
+    },
+  });
+  expect(await runtime.patents.list("active")).toHaveLength(101);
+}, 60000);
 
 test("concurrent creation cannot exceed five and revoking a pending renewal prevents approval", async () => {
   const results = await Promise.all(

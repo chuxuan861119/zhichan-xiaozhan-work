@@ -3,18 +3,22 @@ import { isHistoryTransaction } from "@tiptap/pm/history";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { Plugin, type Transaction } from "@tiptap/pm/state";
 import { TableMap } from "@tiptap/pm/tables";
+import { MAX_TABLE_ROWS } from "../../../../shared/document/model";
 import { showAppAlert } from "../../shared/app-dialog";
 import {
   TABLE_COLUMN_WIDTH_SYNC_META,
   TABLE_COMMAND_COLUMN_WIDTH_META,
 } from "./table-column-width-sync";
+import { isTextOnlyTableTransaction, tableCellRects } from "./table-geometry";
 import { editorContentWidthMm } from "./table-layout-width";
+import { type TableSizingEdit, TableSizingStep } from "./table-sizing-step";
 import { fitConstrainedWidths, tableWidthConstraints } from "./table-width-constraints";
 
 const MM_PER_PX = 25.4 / 96;
 export const TABLE_WIDTH_POLICY_META = "patentTableWidthPolicy";
 export const TABLE_WIDTH_MESSAGE =
   "表格无法在正文宽度内完整显示，请减少列数或拆成多张表。原内容未改变。";
+export const TABLE_ROW_LIMIT_MESSAGE = `单张表格最多 ${MAX_TABLE_ROWS} 行。请拆成多张表，原内容未改变。`;
 type Options = { paste?: boolean; before?: PMNode };
 type Plan = { position: number; widths: number[] };
 type BodyWidth = number | (() => number);
@@ -31,6 +35,10 @@ function tables(doc: PMNode) {
   return result;
 }
 
+export function tableTransactionExceedsRowLimit(tr: Transaction): boolean {
+  return tables(tr.doc).some(({ node }) => node.childCount > MAX_TABLE_ROWS);
+}
+
 function widthsPx(table: PMNode): number[] {
   const map = TableMap.get(table);
   const canonical = table.attrs.columnWidthsMm;
@@ -41,9 +49,8 @@ function widthsPx(table: PMNode): number[] {
   )
     return canonical.map((w) => w / MM_PER_PX);
   const widths = Array<number>(map.width).fill(113);
-  for (const offset of new Set(map.map)) {
-    const cell = table.nodeAt(offset),
-      rect = map.findCell(offset);
+  for (const [offset, rect] of tableCellRects(map)) {
+    const cell = table.nodeAt(offset);
     if (!Array.isArray(cell?.attrs.colwidth)) continue;
     cell.attrs.colwidth.forEach((value: unknown, index: number) => {
       if (typeof value === "number" && value > 0) widths[rect.left + index] = value;
@@ -71,13 +78,16 @@ function signature(table: PMNode): string {
 
 function plans(tr: Transaction, bodyMm: BodyWidth, options: Options): Plan[] | null {
   const previous = tables(options.before ?? tr.before);
+  const byId = new Map(
+    previous.filter(({ node }) => node.attrs.nodeId).map(({ node }) => [node.attrs.nodeId, node]),
+  );
+  const byPosition = new Map(
+    previous.filter(({ node }) => !node.attrs.nodeId).map(({ node, position }) => [position, node]),
+  );
   const result: Plan[] = [];
   let measuredBodyPx: number | undefined;
   for (const { node, position } of tables(tr.doc)) {
-    const before =
-      previous.find((item) => node.attrs.nodeId && item.node.attrs.nodeId === node.attrs.nodeId)
-        ?.node ??
-      previous.find((item) => item.position === position && !item.node.attrs.nodeId)?.node;
+    const before = byId.get(node.attrs.nodeId) ?? byPosition.get(position);
     if (before?.eq(node) || (before && signature(before) === signature(node))) continue;
     if (
       before &&
@@ -155,19 +165,24 @@ export function normalizeTableTransaction(
     if (!table) throw new Error("表格位置已失效");
     const map = TableMap.get(table);
     // Keep fractional physical widths; independent rounding can make a full-width table overflow.
-    tr.setNodeMarkup(position, undefined, {
-      ...table.attrs,
-      columnWidthsMm: widths.map((w) => w * MM_PER_PX),
-    });
-    for (const offset of new Set(map.map)) {
-      const cell = tr.doc.nodeAt(position + 1 + offset);
+    const edits: TableSizingEdit[] = [
+      {
+        pos: position,
+        attrs: { columnWidthsMm: widths.map((w) => w * MM_PER_PX) },
+      },
+    ];
+    for (const [offset, rect] of tableCellRects(map)) {
+      const cell = table.nodeAt(offset);
       if (!cell) throw new Error("表格单元格位置已失效");
-      const rect = map.findCell(offset);
-      tr.setNodeMarkup(position + 1 + offset, undefined, {
-        ...cell.attrs,
-        colwidth: widths.slice(rect.left, rect.right).map((w) => Math.max(1, Math.round(w))),
-      });
+      const colwidth = widths.slice(rect.left, rect.right).map((w) => Math.max(1, Math.round(w)));
+      if (
+        colwidth.length !== cell.attrs.colwidth?.length ||
+        colwidth.some((w, index) => w !== cell.attrs.colwidth[index])
+      ) {
+        edits.push({ pos: position + 1 + offset, attrs: { colwidth } });
+      }
     }
+    tr.step(new TableSizingStep(position, edits));
   }
   if (pending.length) tr.setMeta(TABLE_COMMAND_COLUMN_WIDTH_META, true);
   return true;
@@ -181,6 +196,7 @@ export const TableWidthPolicy = Extension.create({
     let noticePending = false;
     const exempt = (tr: Transaction) =>
       !tr.docChanged ||
+      isTextOnlyTableTransaction(tr, true) ||
       isHistoryTransaction(tr) ||
       tr.getMeta("preventUpdate") !== undefined ||
       tr.getMeta(TABLE_WIDTH_POLICY_META);
@@ -188,7 +204,9 @@ export const TableWidthPolicy = Extension.create({
       new Plugin({
         filterTransaction(tr) {
           if (exempt(tr)) return true;
+          const tooManyRows = tableTransactionExceedsRowLimit(tr);
           const ok =
+            !tooManyRows &&
             plans(tr, () => editorContentWidthMm(editor) ?? 165, {
               paste: tr.getMeta("uiEvent") === "paste",
             }) !== null;
@@ -196,7 +214,8 @@ export const TableWidthPolicy = Extension.create({
             noticePending = true;
             queueMicrotask(() => {
               noticePending = false;
-              if (!editor.isDestroyed) showAppAlert(TABLE_WIDTH_MESSAGE);
+              if (!editor.isDestroyed)
+                showAppAlert(tooManyRows ? TABLE_ROW_LIMIT_MESSAGE : TABLE_WIDTH_MESSAGE);
             });
           }
           return ok;

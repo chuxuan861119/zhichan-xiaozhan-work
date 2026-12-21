@@ -47,6 +47,68 @@ test("a silent preview worker releases queued renders and falls back to the SVG 
   }
 });
 
+test("switching drawings during a silent worker outage does not repeat the full timeout", async () => {
+  vi.useFakeTimers();
+  let starts = 0;
+  vi.stubGlobal(
+    "Worker",
+    class {
+      constructor() {
+        starts++;
+      }
+      postMessage() {}
+      terminate() {}
+    },
+  );
+  const client = new CadSvgPreviewClient();
+  const bytes = new TextEncoder().encode('<svg viewBox="0 0 1 1"/>');
+  const size = { width: 100, height: 80 };
+  try {
+    const first = client.prepare(bytes, size);
+    await vi.advanceTimersByTimeAsync(20_000);
+    await first;
+    const next = client.prepare(bytes.slice(), size);
+    expect(starts).toBe(1);
+    await expect(next).resolves.toEqual({ supportsScreenStrokes: true });
+    await vi.advanceTimersByTimeAsync(30_000);
+    const retry = client.prepare(bytes.slice(), size);
+    expect(starts).toBe(2);
+    await vi.advanceTimersByTimeAsync(20_000);
+    await retry;
+  } finally {
+    client.dispose();
+  }
+});
+
+test("a different drawing can restart a failed preview worker", async () => {
+  let starts = 0;
+  vi.stubGlobal(
+    "Worker",
+    class {
+      private attempt = ++starts;
+      onerror!: () => void;
+      onmessage!: (event: { data: { id: number; supportsScreenStrokes: boolean } }) => void;
+      postMessage({ id }: { id: number }) {
+        queueMicrotask(() =>
+          this.attempt === 1
+            ? this.onerror()
+            : this.onmessage({ data: { id, supportsScreenStrokes: true } }),
+        );
+      }
+      terminate() {}
+    },
+  );
+  const client = new CadSvgPreviewClient();
+  const bytes = new TextEncoder().encode('<svg viewBox="0 0 1 1"/>');
+  const project = { width: 100, height: 80 };
+  await client.prepare(bytes, project);
+  await client.prepare(bytes, project);
+  expect(starts).toBe(1);
+  expect(await client.prepare(bytes.slice(), project)).toEqual({ supportsScreenStrokes: true });
+  expect(starts).toBe(2);
+  client.dispose();
+});
+
 test("CAD SVG preparation and viewport generation run through a worker", async () => {
   const blob = new Blob([new Uint8Array([1, 2, 3])], { type: "image/svg+xml" });
   const posted: Array<{ id: number; kind: string; bytes?: Uint8Array }> = [];

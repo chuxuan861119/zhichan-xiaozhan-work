@@ -565,6 +565,19 @@
   background-color: rgb(37 99 235 / 6%);
 }
 
+/* Do not clip or resize an unbreakable inline expression in a narrow column. */
+.patent-prosemirror [data-type="inline-math"] {
+  display: inline-block;
+  max-width: 100%;
+}
+
+.patent-prosemirror [data-type="inline-math"][data-formula-overflow] {
+  overflow-x: auto;
+  overflow-y: hidden;
+  vertical-align: middle;
+  scrollbar-width: thin;
+}
+
 /* 长公式不撑宽白页，允许横向滚动 */
 .patent-prosemirror [data-type="block-math"] .katex-display {
   overflow-x: auto;
@@ -3667,5 +3680,18 @@ math-field.chemistry-equation-field::part(menu-toggle) {
   z-index: 15;
   width: 2px;
   background: #2563eb;
+  pointer-events: none;
+}
+.table-sizing-status {
+  position: fixed;
+  inset: auto 1rem 3rem auto;
+  z-index: 20;
+  padding: 0.45rem 0.7rem;
+  border-radius: 0.45rem;
+  background: #172033;
+  color: white;
+  font:
+    13px / 1.4 system-ui,
+    sans-serif;
   pointer-events: none;
 }

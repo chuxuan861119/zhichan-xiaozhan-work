@@ -1,0 +1,41 @@
+name: Windows open-source build
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.14.1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - run: npm ci
+      - run: npm ci --prefix vendor/klecks
+      - run: node node_modules/electron/install.js
+      - run: npm run vendor:cad
+        shell: powershell
+      - run: npm run vendor:drawings
+      - run: npm run typecheck
+      - run: npm run build:app
+      - run: npm run generate:icon
+      - run: npm run audit:licenses
+      - run: npm run audit:drawings -- win-x64
+      - run: npm run vendor:cli
+      - run: npm exec -- electron-builder --win nsis --x64 --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: work-windows-x64-unsigned
+          path: release/*.exe
+          if-no-files-found: error
+          retention-days: 7

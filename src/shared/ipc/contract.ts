@@ -400,7 +400,7 @@ export const IPC_CHANNELS = {
   updatesOpenDownload: "updates:open-download",
   updatesDownload: "updates:download",
   updatesCancelDownload: "updates:cancel-download",
-  updatesInstall: "updates:install",
+  updatesShowInstaller: "updates:show-installer",
   updatesChanged: "updates:changed",
   applicationCreateDesktopShortcut: "application:create-desktop-shortcut",
   applicationStorageOverview: "application:storage-overview",
@@ -643,7 +643,7 @@ export const PRELOAD_INVOKE_CHANNELS = [
   IPC_CHANNELS.updatesOpenDownload,
   IPC_CHANNELS.updatesDownload,
   IPC_CHANNELS.updatesCancelDownload,
-  IPC_CHANNELS.updatesInstall,
+  IPC_CHANNELS.updatesShowInstaller,
   IPC_CHANNELS.applicationCreateDesktopShortcut,
   IPC_CHANNELS.applicationStorageOverview,
   IPC_CHANNELS.applicationRelocateLibrary,
@@ -961,11 +961,13 @@ export const DesignEditorWorkspaceRequestSchema = z
     sessionId: SessionIdSchema,
     frameId: z.string().uuid(),
     scope: z.literal("application").optional(),
+    leaseId: z.string().uuid().optional(),
   })
   .strict();
 export const DesignEditorWorkspaceLeaseSchema = DesignEditorWorkspaceRequestSchema.extend({
   leaseId: z.string().uuid(),
-  limitBytes: z.number().int().positive().safe(),
+  limitBytes: z.number().int().nonnegative().safe(),
+  liveMemory: z.literal(true).optional(),
 }).strict();
 export const DesignEditorWorkspaceReleaseSchema = z
   .object({ sessionId: SessionIdSchema, leaseId: z.string().uuid() })
@@ -2238,7 +2240,7 @@ export interface PatentApi {
     openDownload(version: string): Promise<AppResult<void>>;
     download?(version: string): Promise<AppResult<void>>;
     cancelDownload?(version: string): Promise<AppResult<void>>;
-    install?(version: string): Promise<AppResult<void>>;
+    showInstaller?(version: string): Promise<AppResult<void>>;
     onChanged(listener: (state: UpdateState) => void): () => void;
   };
   automation?: {

@@ -3,6 +3,7 @@ import { chmod, unlink, writeFile } from "node:fs/promises";
 import { createServer, type Server, type Socket } from "node:net";
 import { join } from "node:path";
 import { ZodError } from "zod";
+import { AutomationFrameReader } from "../../shared/automation/frame-reader.js";
 import {
   AUTOMATION_PROTOCOL_VERSION,
   type AutomationDescriptor,
@@ -12,9 +13,23 @@ import {
   type AutomationResponse,
   MAX_AUTOMATION_FRAME,
 } from "../../shared/automation/protocol.js";
+import { PrintTableWidthError, PrintTimeoutError } from "../exports/print-error.js";
 import { privateDirectory } from "./paths.js";
 
 export function errorResponse(error: unknown): AutomationResponse {
+  if (error instanceof PrintTableWidthError || error instanceof PrintTimeoutError) {
+    return {
+      ok: false,
+      protocolVersion: AUTOMATION_PROTOCOL_VERSION,
+      error: {
+        code: error instanceof PrintTableWidthError ? "PRINT_LAYOUT_INVALID" : "PRINT_TIMEOUT",
+        message:
+          error instanceof PrintTableWidthError
+            ? error.message
+            : "打印或 PDF 处理超时，请先核对操作状态；不要自动重印。",
+      },
+    };
+  }
   const code =
     error instanceof AutomationError
       ? error.code
@@ -96,22 +111,16 @@ export class AutomationTransport {
       socket.on("error", () => socket.destroy());
       socket.once("close", () => this.#sockets.delete(socket));
       socket.setTimeout(15000, () => socket.destroy());
-      let bytes = Buffer.alloc(0);
+      const frames = new AutomationFrameReader();
       let responding = false;
       socket.on("data", (chunk) => {
         if (responding) return;
-        bytes = Buffer.concat([bytes, typeof chunk === "string" ? Buffer.from(chunk) : chunk]);
-        if (bytes.length > MAX_AUTOMATION_FRAME + 4) {
+        const frame = frames.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk);
+        if (frame === "invalid") {
           socket.destroy();
           return;
         }
-        if (bytes.length < 4) return;
-        const length = bytes.readUInt32BE(0);
-        if (length > MAX_AUTOMATION_FRAME || length === 0) {
-          socket.destroy();
-          return;
-        }
-        if (bytes.length < length + 4) return;
+        if (!frame) return;
         responding = true;
         // The frame idle timeout must not interrupt an admitted request. The client bounds its wait.
         socket.setTimeout(0);
@@ -119,7 +128,7 @@ export class AutomationTransport {
           let response: AutomationResponse;
           let admittedRequest: AutomationRequest | undefined;
           try {
-            const raw: unknown = JSON.parse(bytes.subarray(4, length + 4).toString("utf8"));
+            const raw: unknown = JSON.parse(frame.toString("utf8"));
             if (
               !raw ||
               typeof raw !== "object" ||
@@ -148,13 +157,21 @@ export class AutomationTransport {
           } catch (error) {
             response = errorResponse(error);
           }
-          const body = Buffer.from(JSON.stringify(response));
-          if (body.length > MAX_AUTOMATION_FRAME) {
-            response = errorResponse(
-              new AutomationError("RESULT_TOO_LARGE", "结果过大，请缩小读取范围。"),
-            );
+          let output: Buffer;
+          try {
+            output = Buffer.from(JSON.stringify(response));
+            if (output.length > MAX_AUTOMATION_FRAME) {
+              response = errorResponse(
+                new AutomationError("RESULT_TOO_LARGE", "结果过大，请缩小读取范围。"),
+              );
+              output = Buffer.from(JSON.stringify(response));
+            }
+          } catch {
+            // The operation may already have committed. Report an interrupted reply, not a
+            // failed operation or a delivered success receipt, so the caller can query it.
+            socket.destroy();
+            return;
           }
-          const output = Buffer.from(JSON.stringify(response));
           const header = Buffer.alloc(4);
           header.writeUInt32BE(output.length);
           const sent = response;

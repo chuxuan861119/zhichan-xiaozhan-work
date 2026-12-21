@@ -168,6 +168,7 @@ async function open(
   withDetail = false,
   withFigure = false,
   settingsRead?: PatentApi["settings"]["read"],
+  editable = false,
 ) {
   vi.clearAllMocks();
   vi.stubGlobal("PointerEvent", MouseEvent);
@@ -208,13 +209,22 @@ async function open(
       engine: "cadcraft" as const,
       engineVersion: "a".repeat(40),
       assetId: id(2),
-      overlayAssetId: id(3),
+      overlayAssetId: editable ? undefined : id(3),
       unified: 1 as const,
       mapping: { originX: 0, originY: 800, scale: 1 },
       semanticKey: "",
       objects: withDetail ? [{ id: "detail-fixture", kind: "detail" as const, body: ["B00"] }] : [],
     },
   };
+  if (editable && project.detailViews[0]) {
+    project.detailViews[0].cadSource = {
+      ...project.cad,
+      assetId: id(7),
+      baseAssetId: project.baseAssetId,
+      width: project.width,
+      height: project.height,
+    };
+  }
   project.cad.semanticKey = cadSemanticKey(project);
   window.patentApi = {
     settings: { read: settingsRead ?? (async () => ({ ok: true, value: DEFAULT_APP_SETTINGS })) },
@@ -275,6 +285,21 @@ async function open(
     canvas: screen.getByRole("application", { name: "CAD标号画布" }),
   };
 }
+test("editable CAD export reads only the working draft when detail geometry is already present", async () => {
+  const { project } = await open(true, false, undefined, true);
+  const read = vi.spyOn(window.patentApi.assets, "readDrawingSource");
+  const exportCad = vi.fn(async () => ({ ok: true as const, value: null }));
+  window.patentApi.assets.exportCad = exportCad;
+  calls.request.mockResolvedValue({ bytes: new Uint8Array([7]), warnings: [] });
+  fireEvent.click(screen.getByRole("button", { name: "导出 DXF" }));
+  await waitFor(() => expect(exportCad).toHaveBeenCalledOnce());
+  expect(read).toHaveBeenCalledWith(expect.any(String), project.cad.assetId);
+  expect(read).not.toHaveBeenCalledWith(expect.any(String), id(7));
+  expect(calls.request).toHaveBeenCalledWith("compose", expect.any(Object), [
+    [project.cad.assetId, expect.any(Uint8Array)],
+  ]);
+});
+
 test("unanswered style settings release CAD label and output controls with defaults", async () => {
   vi.useFakeTimers();
   try {

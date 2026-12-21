@@ -6,6 +6,7 @@ import type { StepMap } from "@tiptap/pm/transform";
 import type { AiCorrectionIssue } from "../../../../shared/ai-correction/contract";
 import { replacementSafetyReason } from "../../../../shared/ai-correction/replacement-policy";
 import { AUTOMATIC_EDIT_RED } from "../../../../shared/patent/reference-marks";
+import { containsAIRevision } from "../../editor/extensions/ai-revision";
 import { inspectionSelectionKey } from "../../editor/extensions/inspection-selection";
 import { polishTextEdits } from "./text-polish-diff";
 
@@ -150,10 +151,18 @@ function resolveInDocument(
   if (objectRange) return { status: "ready", ...(objectRange as { from: number; to: number }) };
   let blockPosition: number | null = null;
   let blockText = "";
+  const omissions: { offset: number; length: number }[] = [];
   doc.descendants((node, position) => {
     if (node.attrs.nodeId !== issue.anchor.blockId || !node.isTextblock) return true;
     blockPosition = position;
     node.forEach((child) => {
+      if (
+        child.isText &&
+        child.marks.some((mark) => mark.type.name === "aiRevision" && mark.attrs.kind === "delete")
+      ) {
+        omissions.push({ offset: blockText.length, length: child.nodeSize });
+        return;
+      }
       blockText += child.isText
         ? child.text
         : child.type.name === "hardBreak"
@@ -164,6 +173,21 @@ function resolveInDocument(
   });
   const { originalText, contextBefore = "", contextAfter = "" } = issue.anchor;
   if (blockPosition === null || !originalText) return { status: "stale" };
+  const startOfBlock = blockPosition + 1;
+  function editorRange(start: number, end: number): ResolvedCorrectionAnchor {
+    let displacement = 0;
+    for (const gap of omissions) {
+      if (gap.offset <= start) displacement += gap.length;
+      else if (gap.offset < end)
+        return { status: "stale" }; // Never replace across a protected deletion.
+      else break;
+    }
+    return {
+      status: "ready",
+      from: startOfBlock + displacement + start,
+      to: startOfBlock + displacement + end,
+    };
+  }
   if (verifiedSnapshot) {
     const { startOffset, endOffset } = issue.anchor;
     if (
@@ -172,11 +196,7 @@ function resolveInDocument(
         contextBefore &&
       blockText.slice(endOffset, endOffset + contextAfter.length) === contextAfter
     ) {
-      return {
-        status: "ready",
-        from: blockPosition + 1 + startOffset,
-        to: blockPosition + 1 + endOffset,
-      };
+      return editorRange(startOffset, endOffset);
     }
     return { status: "stale" };
   }
@@ -195,11 +215,7 @@ function resolveInDocument(
   }
   const firstMatch = matches[0];
   if (matches.length !== 1 || firstMatch === undefined) return { status: "stale" };
-  return {
-    status: "ready",
-    from: blockPosition + 1 + firstMatch,
-    to: blockPosition + 1 + firstMatch + issue.anchor.originalText.length,
-  };
+  return editorRange(firstMatch, firstMatch + originalText.length);
 }
 
 export function locateCorrectionAnchor(
@@ -289,6 +305,11 @@ export function applyCorrectionIssues(
         return null;
       }
       let crossesObject = false;
+      if (containsAIRevision(editor.state.doc, anchor.from, anchor.to)) {
+        skippedIssueIds.push(issue.issueId);
+        skippedReasons.push("对应文字含有未处理的 AI 修订，请先接受或拒绝修订。");
+        return null;
+      }
       const $from = editor.state.doc.resolve(anchor.from);
       $from.parent.nodesBetween(
         $from.parentOffset,

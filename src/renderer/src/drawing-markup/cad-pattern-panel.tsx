@@ -9,13 +9,9 @@ import {
 } from "react";
 import type { DrawingPoint } from "../../../shared/drawing-markup/model";
 import { useMotionPresenceClosing } from "../app/motion-presence";
-import { CadNumberInput } from "./cad-number-input";
 import { readHatchPreferences } from "./cad-hatch-preferences";
-import {
-  compilePatternCommand,
-  type PatternTool,
-  type PatternValues,
-} from "./cad-pattern-command";
+import { CadNumberInput } from "./cad-number-input";
+import { compilePatternCommand, type PatternTool, type PatternValues } from "./cad-pattern-command";
 import type { CadScene } from "./cadcraft-client";
 
 export type CadPatternHandle = { apply(): boolean; hover(point: DrawingPoint | null): void };
@@ -311,11 +307,13 @@ export function CadPatternPanel(props: Props) {
           latest.current.preview(scene);
           latest.current.hint(
             pickProblem.current?.message ??
-              (scene.gapPoints?.length
-                ? scene.rejectedPointIndices?.includes((latest.current.points ?? []).length)
-                  ? "红圈处可能存在缺口；可调整缺口容差后预览。"
-                  : "已按缺口容差预览，原线条保持不变；点击选定区域。"
-                : "点击选定填充区域；右键 / Enter 完成，Esc 取消。"),
+              (scene.tooComplexPointIndices?.length
+                ? "该位置的局部边界过于复杂，暂不能填充。请按 Esc 退出，清理目标区域内多余的线条，或用直线分成较小的封闭区域后重试。"
+                : scene.gapPoints?.length
+                  ? scene.rejectedPointIndices?.includes((latest.current.points ?? []).length)
+                    ? "红圈处可能存在缺口；可调整缺口容差后预览。"
+                    : "已按缺口容差预览，原线条保持不变；点击选定区域。"
+                  : "点击选定填充区域；右键 / Enter 完成，Esc 取消。"),
           );
         }
       } finally {
@@ -358,9 +356,11 @@ export function CadPatternPanel(props: Props) {
                 accepted.has(i),
               );
               if (field === "points" && accepted.size <= 1) delete normalized.params.separate;
-              const message = checked.rejectedPointIndices?.length
-                ? "未能填充所选位置：未找到封闭边界（轮廓未闭合或点击在区域外）。该位置未加入，其他有效区域保留。"
-                : "该区域已选择，不会重复添加。";
+              const message = checked.tooComplexPointIndices?.length
+                ? "该位置的局部边界过于复杂，未加入。其他有效区域保留；请先完成已选有效区域的填充，或按 Esc 退出，再清理问题区域内多余的线条，或用直线分成较小的封闭区域后重试。"
+                : checked.rejectedPointIndices?.length
+                  ? "未能填充所选位置：未找到封闭边界（轮廓未闭合或点击在区域外）。该位置未加入，其他有效区域保留。"
+                  : "该区域已选择，不会重复添加。";
               pickProblem.current = {
                 key: accepted.size ? JSON.stringify(normalized) : "",
                 message,

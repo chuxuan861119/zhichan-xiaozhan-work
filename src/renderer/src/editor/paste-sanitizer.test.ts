@@ -5,6 +5,16 @@ import {
   sanitizePastedHtmlWithFormulas,
 } from "./paste-sanitizer";
 
+test.each([
+  ['align="right"', "right"],
+  ['style="width:60mm;margin-left:auto;margin-right:0"', "right"],
+  ['style="width:60mm;margin-left:auto;margin-right:auto"', "center"],
+])("preserves whole-table alignment from external HTML %s", (attrs, alignment) => {
+  const result = sanitizePastedHtml(`<table ${attrs}><tr><td>原文</td></tr></table>`);
+  expect(result).toContain(`data-table-alignment="${alignment}"`);
+  expect(result).toContain("原文");
+});
+
 test("preserves table annotations and alignment in copied table HTML", () => {
   const html = sanitizePastedHtml(
     '<table data-pm-slice="1 1 []" data-table-name-enabled="true" data-table-name="测试结果" data-table-note-enabled="false" data-table-note="保留说明" data-table-alignment="center"><tr><td>数据</td></tr></table>',
@@ -351,6 +361,17 @@ test("converts OMML formulas to tokens and records their latex", () => {
   expect(result.html).not.toContain("m:oMath");
 });
 
+test("keeps Word equation groups separate and keeps their surrounding text", () => {
+  const group =
+    "<m:oMathPara><m:oMath><m:r><m:t>x=2</m:t></m:r></m:oMath><m:oMath><m:r><m:t>3y=9</m:t></m:r></m:oMath></m:oMathPara>";
+  const result = sanitizePastedHtmlWithFormulas(`<p>前</p>${group}<p>后</p>`);
+  expect(result.formulas.map((formula) => formula.latex)).toEqual(["x=2", "3y=9"]);
+  expect(result.html).toContain("前");
+  expect(result.html).toContain("后");
+  const inline = sanitizePastedHtmlWithFormulas(`<p>前${group}后</p>`);
+  expect(inline.html).toContain("\uE000PWF0\uE001</span><br><span>\uE000PWF1\uE001");
+});
+
 test("converts MathML formulas to tokens", () => {
   const input = `
     <p>方程 <math xmlns="http://www.w3.org/1998/Math/MathML">
@@ -446,7 +467,7 @@ test("gives every pasted body paragraph the default first-line indent when the s
 test("keeps source paragraph layout when explicit indentation is available", () => {
   const output = sanitizePastedHtml('<p style="text-indent:21pt">保留原缩进</p><p>无缩进段落</p>');
 
-  expect(paragraphIndents(output)).toEqual(["7.41", "0"]);
+  expect(paragraphIndents(output)).toEqual(["7.41", DEFAULT_INDENT]);
 });
 
 test("leaves titles, structured content, and manually indented paragraphs without the default indent", () => {
@@ -530,7 +551,7 @@ test("preserves Office zero indentation, including paragraph class styles", () =
   const result = sanitizePastedHtmlWithFormulas(
     '<html xmlns:w="urn:schemas-microsoft-com:office:word"><head><style>p.MsoNormal {text-indent:0pt;text-align:left} p.Body {text-indent:24pt}</style></head><body><p class="MsoNormal">技术领域</p><p class="Body">正文</p><p>无显式格式</p></body></html>',
   );
-  expect(paragraphIndents(result.html)).toEqual(["0", "8.47", "0"]);
+  expect(paragraphIndents(result.html)).toEqual(["0", "8.47", DEFAULT_INDENT]);
   expect(result.html).toContain("text-align: left");
   expect(result.paragraphMode).toBe("source");
   expect(result.simplifications).toEqual([]);

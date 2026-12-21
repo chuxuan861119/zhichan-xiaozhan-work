@@ -11,6 +11,14 @@ import { exportFormula, normalizeKatexMathMl, parseMathMlToAst } from "./formula
 
 const NODE_ID = "00000000-0000-4000-8000-000000000812";
 
+test("rasterizes an editor-supported raised expression even when MathJax cannot parse its TeX", async () => {
+  const source = String.raw`\raisebox{1em}{x}`;
+  const result = await exportFormula(source, NODE_ID);
+  if (result.kind !== "raster") throw new Error("Expected raster");
+  expect(result.image.altText).toContain(source);
+  expect((await sharp(result.image.png).metadata()).format).toBe("png");
+});
+
 test("chemical raster preserves formula color without rewriting its source", async () => {
   const source = String.raw`\ce{H2O}`;
   const result = await exportFormula(source, NODE_ID, "chemistry", 10.5, "#FF0000");

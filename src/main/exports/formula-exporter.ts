@@ -33,7 +33,8 @@ export type MathAst =
 
 export type FormulaExport =
   | { kind: "native"; math: OfficeMath; issues: [] }
-  | { kind: "raster"; image: FormulaFallbackImage; issues: [ExportIssue] };
+  | { kind: "raster"; image: FormulaFallbackImage; issues: [ExportIssue] }
+  | { kind: "source"; issues: [ExportIssue] };
 
 type ParseState = {
   nodeCount: number;
@@ -562,6 +563,7 @@ export async function exportFormula(
   color?: string,
 ): Promise<FormulaExport> {
   if (color !== undefined && !/^#[0-9A-F]{6}$/u.test(color)) throw new Error("公式颜色无效。");
+  if (UNTRUSTED_TEX.test(source)) throw new Error("公式包含不可信的 TeX 命令。");
   const raster = async () => {
     const image = color
       ? await renderFormulaFallback(source, undefined, color)

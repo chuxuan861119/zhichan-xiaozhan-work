@@ -21,7 +21,7 @@ import { invertKlecksTransform, type KlecksTransformBounds, type KlecksTransform
 import { getSelectionPath2d } from '../app/script/bb/multi-polygon/get-selection-path-2d';
 import { getMultiPolyBounds } from '../app/script/bb/multi-polygon/get-multi-polygon-bounds';
 import type { THostLayerLocks } from '../app/script/klecks/history/history.types';
-import type { THistoryEntryDataComposed, THistoryEntryLayerComposed } from '../app/script/klecks/history/history.types';
+import type { THistoryEntryDataComposed, THistoryEntryLayer, THistoryEntryLayerComposed } from '../app/script/klecks/history/history.types';
 import { decodePsdInWorker } from '../app/script/klecks/storage/psd-codec-client';
 import { canvasToLayerTiles, canvasAndChangedTilesToLayerTiles } from '../app/script/klecks/history/push-helpers/canvas-to-layer-tiles';
 import { getPushableLayerChange } from '../app/script/klecks/history/push-helpers/get-pushable-layer-change';
@@ -75,15 +75,10 @@ export type THostProject = {
 
 /** A UI-independent engine document; the host owns navigation and persistence. */
 export class HostDocument {
-    private explicitHistoryPolicy=false;
-    private admitMaskHistory(changes:Partial<THistoryEntryLayerComposed>):void {
-        const policy=this.history.getHostPolicy();
-        if(changes.hostMask&&!this.explicitHistoryPolicy&&policy?.maxEstimatedBytes===DEFAULT_HOST_HISTORY_POLICY.maxEstimatedBytes)this.history.setHostPolicy({...policy,maxEstimatedBytes:DEFAULT_HOST_HISTORY_POLICY.maxEstimatedBytes*2});
-    }
     private layerMasks?:HostLayerMasks;
     private get masks():HostLayerMasks {
         return this.layerMasks??=new HostLayerMasks({canvas:()=>this.canvas,state:()=>this.history.getComposed(),idle:()=>{this.assertAlive();this.assertIdle();},focus:id=>this.history.setActiveLayer(id),
-            commit:(id,changes)=>{this.admitMaskHistory(changes);this.commitLayers(this.history.getComposed(),Object.fromEntries(this.canvas.getLayers().map(layer=>[layer.id,layer.id===id?changes:{}])),id);},
+            commit:(id,changes)=>this.commitLayers(this.history.getComposed(),Object.fromEntries(this.canvas.getLayers().map(layer=>[layer.id,layer.id===id?changes:{}])),id),
             select:(region,coverage)=>this.select(region,'replace',{coverage,antiAlias:true})});
     }
     get editingMask():boolean{return this.masks.editing;}
@@ -273,7 +268,6 @@ export class HostDocument {
     }
 
     setHistoryPolicy(policy: THostHistoryPolicy): void {
-        this.explicitHistoryPolicy=true;
         this.assertAlive(); this.assertIdle(); this.history.setHostPolicy(policy);
     }
 
@@ -912,12 +906,26 @@ export class HostDocument {
         if (this.selectedLayerIds().length > 1) {this.transformSelectedLayers(matrix,admitBounds);return;}
         const result = this.renderPixelTransform(matrix, admitBounds);
         try {
-            const { before, id, visible, output } = result;
-            const outside = output.x < 0 || output.y < 0 || output.x + output.canvas.width > visible.width || output.y + output.canvas.height > visible.height;
-            const hostBacking = outside ? { x: output.x, y: output.y, width: output.canvas.width, height: output.canvas.height, tiles: canvasToLayerTiles(output.canvas) } : null;
-            const layerMap = Object.fromEntries(this.canvas.getLayers().map(layer => [layer.id, layer.id === id ? { tiles: canvasToLayerTiles(visible), hostBacking,hostMask:result.hostMask } : {}]));
+            const { before, id } = result;
+            const change = this.transformLayerHistory(result, false);
+            const layerMap = Object.fromEntries(this.canvas.getLayers().map(layer => [layer.id, layer.id === id ? change : {}]));
             this.history.push({ layerMap,selection:result.selection }); this.canvas.updateViaComposed(before, this.history.getComposed());
         } finally { result.visible.width = 0; result.visible.height = 0; result.output.canvas.width = 0; result.output.canvas.height = 0; }
+    }
+
+    private transformLayerHistory(result: ReturnType<HostDocument['renderPixelTransform']>, copy: boolean): THistoryEntryLayer {
+        const { before, id, output, visible, hostMask } = result;
+        const { x, y, canvas } = output;
+        const outside = x < 0 || y < 0 || x + canvas.width > visible.width || y + canvas.height > visible.height;
+        const source = this.canvas.getLayer(this.layerIndex(id)).canvas;
+        return {
+            tiles: copy ? canvasToLayerTiles(visible) : layerPixelDelta(source, visible),
+            hostBacking: outside ? {
+                x, y, width: canvas.width, height: canvas.height,
+                tiles: offCanvasBackingTiles(canvas, { x: -x, y: -y, width: visible.width, height: visible.height }),
+            } : null,
+            ...(copy || hostMask !== before.layerMap[id].hostMask ? { hostMask } : {}),
+        };
     }
 
     private renderSelectedTransforms(matrix: KlecksTransformMatrix, admitBounds?: Parameters<typeof transformPixelCanvas>[3], copy=false) {
@@ -941,12 +949,14 @@ export class HostDocument {
         const before=this.history.getComposed(),rendered=this.renderSelectedTransforms(matrix,admitBounds,copy);
         try {
             const order=this.canvas.getLayers().map(layer=>layer.id),copies: string[]=[];
-            const map:Record<string,Partial<THistoryEntryLayerComposed>>=Object.fromEntries(order.map(id=>[id,{}]));
+            const map:Record<string, THistoryEntryLayer>=Object.fromEntries(order.map(id=>[id,{}]));
             for(const result of rendered){
                 let id=result.id;
                 if(copy){do{id=getNextLayerId();}while(before.layerMap[id]||copies.includes(id));copies.push(id);}
-                const {output,visible}=result,outside=output.x<0||output.y<0||output.x+output.canvas.width>visible.width||output.y+output.canvas.height>visible.height;
-                map[id]={...(copy?{...before.layerMap[result.id],hostBackground:false,name:(before.layerMap[result.id].name+' 拷贝').slice(0,200)}:{}),tiles:canvasToLayerTiles(visible),hostMask:result.hostMask,hostBacking:outside?{x:output.x,y:output.y,width:output.canvas.width,height:output.canvas.height,tiles:canvasToLayerTiles(output.canvas)}:null};
+                map[id] = {
+                    ...(copy ? {...before.layerMap[result.id], hostBackground: false, name: (before.layerMap[result.id].name + ' 拷贝').slice(0,200)} : {}),
+                    ...this.transformLayerHistory(result, copy),
+                };
             }
             if(copy)order.splice(Math.max(...rendered.map(r=>this.layerIndex(r.id)))+1,0,...copies);
             order.forEach((id,index)=>map[id].index=index);
@@ -1119,7 +1129,7 @@ export class HostDocument {
         return this.canvas.getLayers().filter(layer => ids.includes(layer.id)).map(layer => layer.id);
     }
 
-    private commitLayers(before: THistoryEntryDataComposed, layerMap: Record<string, Partial<THistoryEntryLayerComposed>>, activeLayerId = before.activeLayerId): void {
+    private commitLayers(before: THistoryEntryDataComposed, layerMap: Record<string, THistoryEntryLayer>, activeLayerId = before.activeLayerId): void {
         this.history.push({ layerMap, activeLayerId });
         this.canvas.updateViaComposed(before, this.history.getComposed());
     }

@@ -42,7 +42,7 @@ function install() {
   });
   const list = vi.fn(async () => ({
     ok: true,
-    value: [{ patentId, name: "测试专利", createdAt: "2026-10-01T00:00:00Z" }],
+    value: [{ patentId, name: "测试专利", createdAt: new Date().toISOString() }],
   }));
   window.patentApi = {
     automation: {

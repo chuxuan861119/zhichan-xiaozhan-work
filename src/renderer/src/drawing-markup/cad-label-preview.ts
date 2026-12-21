@@ -11,35 +11,9 @@ export function cadLabelFreeSvg(
 ): string {
   if (!project.cad) throw new Error("CAD 工作稿不存在。");
   kernel.load_dxf(bytes);
-  const original = JSON.parse(kernel.scene()) as {
-    entities: { handle: string }[];
-    groups?: { name: string; members: string[] }[];
-  };
-  const present = new Set(
-    original.entities.map(
-      (entity) => entity.handle,
-    ),
-  );
-  const erase = handles.filter((handle) => present.has(handle));
-  if (erase.length !== handles.length)
-    throw new Error("CAD 标号绑定已失效，请重新保存图纸后取图。");
-  if (selectedHandles?.some((handle) => !present.has(handle)))
-    throw new Error("选中的 CAD 图形已变化，请重新选择后取图。");
-  const selected = selectedHandles ? new Set(selectedHandles) : null;
-  const labelHandles = new Set(handles);
-  const removed = selected
-    ? [...present].filter((handle) => !selected.has(handle) || labelHandles.has(handle))
-    : erase;
-  if (removed.length) kernel.execute("erase", JSON.stringify({ handles: removed }));
-  if (selected) {
-    // Legacy patent SVGs hide semantic proxies for the image overlay to repaint.
-    // Selected native CAD output has no such overlay: retain exactly the chosen
-    // frame/title or source-marker entities, without pulling in their siblings.
-    for (const group of original.groups ?? [])
-      if (/^PW_DETAIL_.+_(?:FRAME|SOURCE)$/u.test(group.name) && group.members.some(h => selected.has(h)))
-        kernel.execute("ungroup", JSON.stringify({ name: group.name }));
-  }
-  const scene = JSON.parse(kernel.scene()) as {
+  const scene = JSON.parse(
+    kernel.filter_patent_output(JSON.stringify(handles), JSON.stringify(selectedHandles)),
+  ) as {
     svgFrame: { origin: [number, number]; width: number; height: number };
   };
   const native = kernel.export_patent_svg();

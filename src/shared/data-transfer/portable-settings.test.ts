@@ -422,9 +422,17 @@ describe("portable settings schema", () => {
     ).toBe(false);
   });
 
+  test("does not transfer the account model catalog with portable settings", () => {
+    const current = currentSettings();
+    current.aiCorrection.profiles = [
+      { ...presetProfile(), catalog: [{ id: "account-only", levels: [] }] },
+    ];
+    expect(projectPortableSettings(current).aiCorrection.profiles).toEqual([presetProfile()]);
+  });
+
   test("infers readonly profile collections", () => {
     expectTypeOf<PortableSettings["aiCorrection"]["profiles"]>().toEqualTypeOf<
-      readonly Readonly<AiModelProfile>[]
+      readonly Readonly<Omit<AiModelProfile, "catalog">>[]
     >();
   });
 });

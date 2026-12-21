@@ -13,6 +13,11 @@ import { dirname, join, sep } from "node:path";
 import writeFileAtomic from "write-file-atomic";
 import { z } from "zod";
 import {
+  assistantPromptText,
+  omitDocumentInternals,
+} from "../../shared/ai-correction/assistant-document.js";
+import {
+  type TextPolishConversationMessage,
   type TextPolishConversationSnapshot,
   TextPolishConversationSnapshotSchema,
   type TextPolishInputDraft,
@@ -20,18 +25,49 @@ import {
   type TextPolishWorkspace,
 } from "../../shared/ai-correction/text-polish-contract.js";
 import {
+  assistantPreferencesSchema as preferencesSchema,
   stripTextPolishReasoning,
   textPolishHistoryPathPattern,
 } from "../../shared/data-transfer/text-polish-history.js";
 
+function persistableMessage(message: TextPolishConversationMessage): TextPolishConversationMessage {
+  if (
+    message.role !== "assistant" ||
+    message.reply.kind !== "answer" ||
+    !message.reply.documentEdits
+  )
+    return message;
+  const stripped = omitDocumentInternals(message);
+  if (stripped.role !== "assistant" || stripped.reply.kind !== "answer") return stripped;
+  return {
+    ...stripped,
+    reply: {
+      ...stripped.reply,
+      message:
+        "本轮生成过修订，请在目标正文查看 AI 标记。历史不会重新写入；如果当时未写入，请重新发送指令。",
+    },
+  };
+}
+
 const recordSchema = z
   .object({
     updatedAt: z.string(),
+    folder: z.enum(["archive", "trash"]).optional(),
     title: z.string().trim().min(1).max(80).optional(),
     snapshot: TextPolishConversationSnapshotSchema,
   })
   .strict();
 const activeSchema = z.object({ conversationId: z.uuid().nullable() }).strict();
+
+function conversationTitle(text: string) {
+  const title = assistantPromptText(text)
+    .trim()
+    .split(/[。！？\n]/u)[0]
+    ?.trim();
+  return Array.from(title || assistantPromptText(text))
+    .slice(0, 32)
+    .join("");
+}
 type Reasoning = NonNullable<TextPolishConversationSnapshot["reasoningByTurn"]>;
 const MAX_REASONING_CACHE_CHARACTERS = 2_000_000;
 const MAX_REASONING_CACHE_ENTRIES = 64;
@@ -325,8 +361,12 @@ export class TextPolishHistoryStore {
       await writeFileAtomic(
         join(dir, `conversation-${conversationId}.json`),
         JSON.stringify({
-          snapshot: persistentSnapshot,
+          snapshot: {
+            ...persistentSnapshot,
+            messages: persistentSnapshot.messages.map(persistableMessage),
+          },
           title: current?.title,
+          folder: current?.folder,
           updatedAt: new Date().toISOString(),
         }),
         { encoding: "utf8", mode: 0o600 },
@@ -338,18 +378,22 @@ export class TextPolishHistoryStore {
   }
   save(snapshot: TextPolishConversationSnapshot) {
     this.snapshot(snapshot.patentId, snapshot.conversationId);
-    const title = this.read(
+    const current = this.read(
       join(this.directory(snapshot.patentId), `conversation-${snapshot.conversationId}.json`),
       recordSchema,
-    )?.title;
+    );
     const { reasoningByTurn, ...persistentSnapshot } =
       TextPolishConversationSnapshotSchema.parse(snapshot);
     this.write(
       snapshot.patentId,
       `conversation-${snapshot.conversationId}.json`,
       recordSchema.parse({
-        snapshot: persistentSnapshot,
-        title,
+        snapshot: {
+          ...persistentSnapshot,
+          messages: persistentSnapshot.messages.map(persistableMessage),
+        },
+        title: current?.title,
+        folder: current?.folder,
         updatedAt: new Date().toISOString(),
       }),
     );
@@ -361,6 +405,40 @@ export class TextPolishHistoryStore {
     const record = this.read(join(this.directory(patentId), name), recordSchema);
     if (!record) throw new Error("未找到历史对话。");
     this.write(patentId, name, recordSchema.parse({ ...record, title }));
+  }
+  folder(patentId: string, id: string) {
+    const record = this.read(
+      join(this.directory(patentId), `conversation-${z.uuid().parse(id)}.json`),
+      recordSchema,
+    );
+    if (!record || record.snapshot.patentId !== patentId || record.snapshot.conversationId !== id)
+      throw new Error("未找到历史对话。");
+    return record.folder;
+  }
+  move(patentId: string, id: string, action: "archive" | "trash" | "restore") {
+    const name = `conversation-${z.uuid().parse(id)}.json`;
+    const path = join(this.directory(patentId), name);
+    const record = this.read(path, recordSchema);
+    if (!record || record.snapshot.patentId !== patentId || record.snapshot.conversationId !== id)
+      throw new Error("未找到历史对话。");
+    if (
+      (action === "archive" && record.folder) ||
+      (action === "restore" && !record.folder) ||
+      (action === "trash" && record.folder === "trash")
+    )
+      throw new Error("对话位置已变化，请刷新后重试。");
+    const folder = action === "restore" ? undefined : action;
+    const clearActive = folder && this.active(patentId) === id;
+    if (clearActive) this.activate(patentId, null);
+    try {
+      const { reasoningByTurn: _transient, ...snapshot } = record.snapshot;
+      this.write(patentId, name, { ...record, snapshot, folder });
+    } catch (error) {
+      if (clearActive) this.activate(patentId, id);
+      throw error;
+    }
+    this.metadata.delete(path);
+    return folder;
   }
   remove(patentId: string, conversationId: string) {
     const id = z.uuid().parse(conversationId);
@@ -384,7 +462,36 @@ export class TextPolishHistoryStore {
   }
   // Cache only lightweight list metadata, never complete conversations or reasoning.
   // Filesystem reads are asynchronous; yield between cold records while building the index.
-  async list(patentId: string): Promise<TextPolishWorkspace["history"]> {
+  preferences(
+    patentId: string,
+    change?: {
+      conversationId: string | null;
+      patentNotes?: string | undefined;
+      pinned?: boolean | undefined;
+    },
+  ) {
+    const file = "preferences.json";
+    const current = this.read(join(this.directory(patentId), file), preferencesSchema) ?? {
+      patentNotes: "",
+      pins: [],
+    };
+    if (change?.patentNotes === undefined && change?.pinned === undefined) return current;
+    const pins = new Set(current.pins);
+    if (change.pinned !== undefined) {
+      const id = change.conversationId;
+      if (!id || !this.snapshot(patentId, id)) throw Error("未找到需要置顶的对话。");
+      if (change.pinned) pins.add(id);
+      else pins.delete(id);
+    }
+    const updated = preferencesSchema.parse({
+      patentNotes: change.patentNotes ?? current.patentNotes,
+      pins: [...pins],
+    });
+    this.write(patentId, file, updated);
+    return updated;
+  }
+
+  async list(patentId: string, query = ""): Promise<TextPolishWorkspace["history"]> {
     const dir = this.directory(patentId);
     this.assertMigrated(dir);
     let files: string[];
@@ -395,6 +502,8 @@ export class TextPolishHistoryStore {
       throw error;
     }
     const items: TextPolishWorkspace["history"] = [];
+    const pins = new Set(this.preferences(patentId).pins);
+    const needle = query.trim().toLocaleLowerCase();
     for (const name of files) {
       if (!/^conversation-[a-f0-9-]+\.json$/i.test(name)) continue;
       const id = name.slice(13, -5);
@@ -406,7 +515,7 @@ export class TextPolishHistoryStore {
         const stamp = `${info.mtimeMs}:${info.ctimeMs}:${info.size}`;
         const cached = this.metadata.get(path);
         let item = cached?.stamp === stamp ? cached.item : null;
-        if (!item) {
+        if (!item || needle) {
           const record = recordSchema.parse(JSON.parse(await readFile(path, "utf8")));
           const snapshot = record.snapshot;
           if (snapshot.patentId !== patentId || snapshot.conversationId !== id)
@@ -414,14 +523,35 @@ export class TextPolishHistoryStore {
           const first = snapshot.messages.find((message) => message.role === "user");
           item = {
             conversationId: id,
-            title:
-              record.title ?? (first?.role === "user" ? first.text.slice(0, 60) : "小栈AI助手"),
+            title: record.title ?? (first ? conversationTitle(first.text) : "小栈AI助手"),
+            ...(record.folder ? { folder: record.folder } : {}),
             updatedAt: record.updatedAt,
             status: snapshot.activeTurn
               ? "cancelled"
               : (snapshot.lastTurnOutcome?.status ?? "idle"),
           };
           this.metadata.set(path, { stamp, item });
+          if (needle) {
+            let snippet: string | undefined;
+            for (const m of snapshot.messages) {
+              const text =
+                m.role === "user"
+                  ? assistantPromptText(m.text)
+                  : m.role === "assistant"
+                    ? m.reply.message +
+                      (m.reply.kind === "revision" ? "\n" + m.reply.revisedText : "")
+                    : "";
+              const at = text.toLocaleLowerCase().indexOf(needle);
+              if (at < 0) continue;
+              const start = Math.max(0, at - 10),
+                end = at + needle.length + 36;
+              snippet =
+                (start ? "…" : "") + text.slice(start, end) + (end < text.length ? "…" : "");
+              break;
+            }
+            if (!snippet && !item.title.toLocaleLowerCase().includes(needle)) continue;
+            if (snippet && snippet !== item.title) item = { ...item, snippet };
+          }
         }
         const draftPath = join(dir, `draft-${id}.json`);
         try {
@@ -435,7 +565,7 @@ export class TextPolishHistoryStore {
           if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
           this.draftMetadata.delete(draftPath);
         }
-        items.push(item);
+        items.push(pins.has(id) ? { ...item, pinned: true } : item);
       } catch {
         items.push({
           conversationId: id,
@@ -469,8 +599,8 @@ export class TextPolishHistoryStore {
           const first = snapshot.messages.find((message) => message.role === "user");
           return {
             conversationId: id,
-            title:
-              record.title ?? (first?.role === "user" ? first.text.slice(0, 60) : "小栈AI助手"),
+            title: record.title ?? (first ? conversationTitle(first.text) : "小栈AI助手"),
+            ...(record.folder ? { folder: record.folder } : {}),
             updatedAt: record.updatedAt,
           };
         } catch {

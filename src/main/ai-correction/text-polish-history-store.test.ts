@@ -6,6 +6,112 @@ import { expect, test, vi } from "vitest";
 import writeFileAtomic from "write-file-atomic";
 import { TextPolishHistoryStore } from "./text-polish-history-store.js";
 
+test("patent preferences survive restart and search reads formal messages, not hidden notes", async () => {
+  const root = mkdtempSync(join(tmpdir(), "assistant-prefs-"));
+  const store = new TextPolishHistoryStore(root);
+  const s = reasoningFixture();
+  store.save({
+    ...s,
+    messages: [
+      {
+        role: "user",
+        messageId: randomUUID(),
+        turnId: randomUUID(),
+        text: "检查",
+        patentNotes: "隐含约定",
+      },
+      {
+        role: "assistant",
+        messageId: randomUUID(),
+        turnId: randomUUID(),
+        reply: { kind: "answer", message: "引用了支撑件。" },
+      },
+    ],
+  });
+  store.preferences(s.patentId, { patentNotes: "统一术语", conversationId: null });
+  store.preferences(s.patentId, { pinned: true, conversationId: s.conversationId });
+  const after = new TextPolishHistoryStore(root);
+  expect(after.preferences(s.patentId).patentNotes).toBe("统一术语");
+  expect(after.preferences(randomUUID()).patentNotes).toBe("");
+  expect((await after.list(s.patentId, "支撑件"))[0]).toMatchObject({
+    pinned: true,
+    title: "检查",
+    snippet: "引用了支撑件。",
+  });
+  expect((await after.list(s.patentId))[0]).not.toHaveProperty("snippet");
+  store.saveDraft(s.patentId, s.conversationId, { text: "待发送", presets: [] });
+  store.activate(s.patentId, s.conversationId);
+  store.move(s.patentId, s.conversationId, "archive");
+  const restarted = new TextPolishHistoryStore(root);
+  expect(restarted.active(s.patentId)).toBeNull();
+  expect((await restarted.list(s.patentId))[0]?.folder).toBe("archive");
+  restarted.move(s.patentId, s.conversationId, "trash");
+  expect((await restarted.list(s.patentId))[0]?.folder).toBe("trash");
+  restarted.move(s.patentId, s.conversationId, "restore");
+  expect(restarted.draft(s.patentId, s.conversationId).text).toBe("待发送");
+  expect((await restarted.list(s.patentId))[0]?.folder).toBeUndefined();
+  expect(await after.list(s.patentId, "隐含约定")).toEqual([]);
+  after.preferences(s.patentId, { patentNotes: "", conversationId: null });
+  expect(after.preferences(s.patentId).patentNotes).toBe("");
+});
+
+test("history titles hide internal Harness commands without losing retry routing", async () => {
+  const store = new TextPolishHistoryStore(mkdtempSync(join(tmpdir(), "assistant-title-")));
+  const snapshot = reasoningFixture();
+  const text = "/harness-edit 修改背景技术";
+  store.save({
+    ...snapshot,
+    messages: [{ role: "user", messageId: randomUUID(), turnId: randomUUID(), text }],
+  });
+  expect(store.history(snapshot.patentId)[0]?.title).toBe("修改背景技术");
+  expect((await store.list(snapshot.patentId))[0]?.title).toBe("修改背景技术");
+  expect(store.snapshot(snapshot.patentId, snapshot.conversationId)?.messages[0]).toMatchObject({
+    text,
+  });
+});
+
+test("history saves the answer, not a copy of edited paragraphs or replayable write commands", async () => {
+  const root = mkdtempSync(join(tmpdir(), "polish-live-book-history-"));
+  const store = new TextPolishHistoryStore(root);
+  const s = reasoningFixture();
+  const turnId = randomUUID();
+  const snapshot = {
+    ...s,
+    messages: [
+      {
+        role: "assistant" as const,
+        messageId: randomUUID(),
+        turnId,
+        reply: {
+          kind: "answer" as const,
+          message: "已生成修订建议。",
+          documentEdits: [
+            {
+              blockId: randomUUID(),
+              part: 0,
+              originalText: "仅存在原文中。",
+              replacement: "仅存在提议中。",
+            },
+          ],
+        },
+      },
+    ],
+  };
+  for (const save of [() => store.save(snapshot), () => store.saveAsync(snapshot)]) {
+    await save();
+    const data = readFileSync(
+      join(root, s.patentId, `conversation-${s.conversationId}.json`),
+      "utf8",
+    );
+    expect(data).not.toMatch(/documentEdits|仅存在/);
+    expect(
+      new TextPolishHistoryStore(root).snapshot(s.patentId, s.conversationId)?.messages.at(-1),
+    ).toMatchObject({
+      reply: { kind: "answer", message: expect.stringContaining("历史不会重新写入") },
+    });
+  }
+});
+
 test("restores independent reference drafts and messages after reopening storage", () => {
   const root = mkdtempSync(join(tmpdir(), "polish-reference-history-"));
   const store = new TextPolishHistoryStore(root);

@@ -10,6 +10,10 @@ import {
   type PatentBookDocument,
   type TextMark,
 } from "../../shared/document/model.js";
+import {
+  canonicalToTiptap,
+  tiptapToPatentBookDocument,
+} from "../../shared/document/model-adapter.js";
 import { tableRegressionDocument } from "../../shared/document/table-regression-fixture.js";
 import { drawingProjectFixture } from "../../shared/drawing-markup/test-fixture.js";
 import { createBlankPatent } from "../../shared/patent/defaults.js";
@@ -25,6 +29,40 @@ import { FileService } from "./file-service.js";
 import { ManifestSchema, type PatdocPayload, type PatentPatdocPayload } from "./patdoc-format.js";
 import { inspectPatdoc, probePatdocFormatVersion, readPatdoc } from "./patdoc-reader.js";
 import { writePatdoc } from "./patdoc-writer.js";
+
+test("editor AI insertion and deletion survive a patent archive save and reopen", async () => {
+  const patent = createBlankPatent({ patentType: "invention", name: "修订往返" });
+  const book = patent.books.find((entry) => entry.kind === "claims")!;
+  const editor = canonicalToTiptap(createBlankDocument("修订"));
+  const id = crypto.randomUUID();
+  const content = [
+    {
+      type: "text",
+      text: "旧文本",
+      marks: [{ type: "aiRevision", attrs: { id, kind: "delete" } }],
+    },
+    {
+      type: "text",
+      text: "新文本",
+      marks: [{ type: "bold" }, { type: "aiRevision", attrs: { id, kind: "insert" } }],
+    },
+  ];
+  editor.content![0]!.content = content;
+  const converted = tiptapToPatentBookDocument(editor, book.document, new Set());
+  expect(converted.ok).toBe(true);
+  if (!converted.ok) throw new Error(converted.error.message);
+  book.document = converted.value;
+  const directory = await mkdtemp(join(tmpdir(), "patdoc-ai-revision-"));
+  try {
+    const path = join(directory, "修订.patdoc");
+    await writePatdoc(path, { patent, assets: [] });
+    const reopened = await readPatdoc<PatentPatdocPayload>(path);
+    const reopenedBook = reopened.patent.books.find((entry) => entry.kind === "claims")!;
+    expect(canonicalToTiptap(reopenedBook.document).content![0]!.content).toEqual(content);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
 
 test("PATDOC preserves merged table widths, annotations, header semantics and independent paragraph formatting", async () => {
   const directory = await mkdtemp(join(tmpdir(), "patdoc-table-regression-"));
@@ -162,10 +200,10 @@ async function patentPayload(): Promise<PatentPatdocPayload> {
     previewSha256: hash(preview),
   };
   const patent: CanonicalPatent = {
-    designPatent: null,
     formatVersion: CANONICAL_PATENT_FORMAT_VERSION,
     patentId: uuid(500),
     name: "复杂专利",
+    designPatent: null,
     customer: null,
     patentType: "invention",
     createdAt: "2026-07-31T00:00:00.000Z",

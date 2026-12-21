@@ -2,10 +2,11 @@ import { Table, TableCell, TableHeader, TableRow, TableView } from "@tiptap/exte
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { Plugin } from "@tiptap/pm/state";
 import { columnResizingPluginKey } from "@tiptap/pm/tables";
+import { MAX_TABLE_ROWS } from "../../../../shared/document/model";
 import { attachTableAnnotationEditors } from "../table/table-annotation-view";
 import { createPatentTableCellNodeView } from "../table/table-cell-node-view";
 import { beginTableColumnResize } from "../table/table-column-resize";
-import { hasFirstRowHeader } from "../table/table-header-state";
+import { countTableHeaderRows } from "../table/table-header-state";
 import { createPatentTableRowNodeView } from "../table/table-row-node-view";
 
 const annotationViews = new WeakMap<HTMLElement, ReturnType<typeof attachTableAnnotationEditors>>();
@@ -42,7 +43,8 @@ function syncTableAnnotations(view: import("@tiptap/pm/view").EditorView) {
 export const PATENT_TABLE_CELL_MIN_WIDTH_PX = 40;
 
 function tableHeaderRowCount(element: HTMLElement): number {
-  return element.getAttribute("data-header-row-count") === "1" ? 1 : 0;
+  const count = Number(element.getAttribute("data-header-row-count"));
+  return Number.isSafeInteger(count) && count >= 0 && count <= MAX_TABLE_ROWS ? count : 0;
 }
 
 function tableLayoutMode(element: HTMLElement): "fit-page" | "fixed" {
@@ -159,6 +161,12 @@ class PatentTableView extends TableView {
 }
 
 const cellAttributes = {
+  omittedGrid: {
+    default: false,
+    parseHTML: (element: HTMLElement) => element.getAttribute("data-omitted-grid") === "true",
+    renderHTML: (attrs: Record<string, unknown>) =>
+      attrs.omittedGrid ? { "data-omitted-grid": "true" } : {},
+  },
   ...Object.fromEntries(
     (["Top", "Right", "Bottom", "Left"] as const).map((side) => [
       `padding${side}Mm`,
@@ -261,7 +269,7 @@ export const PatentTable = Table.extend({
           const tr = state.tr;
           state.doc.descendants((table, position) => {
             if (table.type.spec.tableRole !== "table") return !table.isTextblock;
-            const headerRowCount = hasFirstRowHeader(table) ? 1 : 0;
+            const headerRowCount = countTableHeaderRows(table);
             if (table.attrs.headerRowCount !== headerRowCount)
               tr.setNodeMarkup(position, undefined, { ...table.attrs, headerRowCount });
             return false;

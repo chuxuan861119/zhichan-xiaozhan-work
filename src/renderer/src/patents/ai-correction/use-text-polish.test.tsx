@@ -13,6 +13,7 @@ import {
   useApplicationPersistence,
 } from "../../app/application-close-coordinator";
 import { createPatentExtensions } from "../../editor/extensions";
+import { stageAIRevisionEdits } from "../../editor/extensions/ai-revision";
 import { useTextPolish } from "./use-text-polish";
 
 function editorWith(blockId: string) {
@@ -53,6 +54,28 @@ function editorWithTwoBlocks(firstBlockId: string, secondBlockId: string) {
 }
 
 describe("use text polish", () => {
+  test("the assistant selection badge counts only the proposed text of pending revisions", () => {
+    Object.defineProperty(window, "patentApi", {
+      configurable: true,
+      value: { aiCorrection: { startConversation: vi.fn() } },
+    });
+    const editor = editorWith(randomUUID());
+    stageAIRevisionEdits(editor, [{ from: 1, to: 4, text: "装置" }]);
+    editor.commands.setTextSelection({ from: 1, to: 6 });
+    const view = renderHook(() =>
+      useTextPolish({
+        patentId: null,
+        sessionId: null,
+        bookKind: "description",
+        editor,
+        openSessionIds: [],
+        prepare: async () => null,
+      }),
+    );
+    expect(view.result.current.selection).toMatchObject({ status: "ready", characterCount: 2 });
+    view.unmount();
+    editor.destroy();
+  });
   test("batches reasoning renders, preserves every delta and flushes before terminal events", async () => {
     const patentId = randomUUID(),
       sessionId = randomUUID(),
@@ -807,6 +830,19 @@ describe("use text polish", () => {
     expect(sendConversation).toHaveBeenCalledWith(
       expect.objectContaining({ kind: "new", instruction: "请改得更正式" }),
     );
+    for (const [instruction, referenceText, replyMode] of [
+      ["/harness-auto 再短点", undefined, "edit"],
+      ["/harness-edit 这段顺一下", undefined, "edit"],
+      ["/harness-auto 修改全文", "只供参考的材料", "chat"],
+      ["/harness 再短点", undefined, "chat"],
+    ] as const) {
+      await act(async () =>
+        expect(await result.current.send(instruction, referenceText)).toBe(true),
+      );
+      expect(sendConversation).toHaveBeenLastCalledWith(
+        expect.objectContaining({ kind: "new", instruction, replyMode }),
+      );
+    }
     snapshotConversation.mockClear();
     currentSnapshot = null;
     await act(async () => {
@@ -834,7 +870,22 @@ describe("use text polish", () => {
       conversationRevision: 10,
       source: { kind: "generation", requirement: "初始" },
       model: {},
-      messages: [],
+      messages: [
+        {
+          role: "user",
+          messageId: randomUUID(),
+          turnId,
+          text: "/harness 初始",
+          document: { bookKind: "description", expectedRevision: 2, scope: "document", focus: [] },
+        },
+        {
+          role: "system",
+          messageId: randomUUID(),
+          code: "context-compacted",
+          summaryId: randomUUID(),
+          text: "上下文已整理",
+        },
+      ],
       latestValidDraft: null,
       summary: null,
       activeTurn: null,
@@ -849,6 +900,8 @@ describe("use text polish", () => {
     await waitFor(() => expect(result.current.status).toBe("failed"));
     expect(result.current.error).toBe("服务暂不可用");
     expect(result.current.canRetry).toBe(true);
+    await act(async () => expect(await result.current.retry()).toBe(false));
+    expect(result.current.error).toContain("专利已变化");
     await act(async () => result.current.reset());
     expect(result.current.reasoningByTurn).toEqual({});
     editor.destroy();

@@ -9,7 +9,7 @@ import {
   UpdateFeedSchema,
   type UpdateState,
 } from "../../shared/updates/model.js";
-import { installerUrl, UpdateInstaller } from "./update-installer.js";
+import { InstallerPlacementError, installerUrl, UpdateInstaller } from "./update-installer.js";
 
 export type UpdateConfig = {
   feedUrl: string;
@@ -25,10 +25,6 @@ const HistorySchema = z
     highestVersion: StableVersionSchema.nullable().default(null),
   })
   .strict();
-export type UpdateInstallRequest = {
-  verify(): Promise<string>;
-  cancel(): void;
-};
 type Options = {
   currentVersion: string;
   platform: string;
@@ -38,7 +34,8 @@ type Options = {
   readEnabled(): Promise<boolean>;
   openExternal(url: string): Promise<void>;
   installerDirectory?: string;
-  requestInstall?(request: UpdateInstallRequest): void;
+  downloadsDirectory?: () => string;
+  revealInstaller?(path: string): Promise<void>;
   unconfiguredMessage?: string;
   automaticAllowed: boolean;
   fetcher?: typeof fetch;
@@ -49,7 +46,6 @@ type Options = {
 };
 const DAY = 24 * 60 * 60 * 1000;
 const CHECK_INTERVAL = 2 * 60 * 60 * 1000;
-const PREPARING_INSTALL = "正在检查并保存文档…";
 export class SoftwareUpdateService {
   private snapshot: UpdateState;
   private history = HistorySchema.parse({});
@@ -67,6 +63,7 @@ export class SoftwareUpdateService {
   private readonly installer: UpdateInstaller | undefined;
   private readyRelease: UpdateState["release"] = null;
   private downloadOperation: Promise<void> | undefined;
+  private showOperation: Promise<void> | undefined;
   private downloadController: AbortController | undefined;
   constructor(private readonly options: Options) {
     this.snapshot = {
@@ -79,9 +76,14 @@ export class SoftwareUpdateService {
       notification: false,
       sourceHost: null,
     };
-    this.installer = options.installerDirectory
-      ? new UpdateInstaller(options.installerDirectory, options.fetcher)
-      : undefined;
+    this.installer =
+      options.installerDirectory && options.downloadsDirectory
+        ? new UpdateInstaller(
+            options.installerDirectory,
+            options.downloadsDirectory,
+            options.fetcher,
+          )
+        : undefined;
     this.initialized = readFile(options.statePath, "utf8")
       .then((value) => {
         this.history = HistorySchema.parse(JSON.parse(value));
@@ -251,12 +253,7 @@ export class SoftwareUpdateService {
       this.readyRelease?.version === release.version &&
       this.readyRelease.downloadUrl === release.downloadUrl
     ) {
-      if (await this.installer.cachedBytes(release).catch(() => 0)) {
-        return this.snapshot.release?.downloadUrl === release.downloadUrl &&
-          this.snapshot.installer?.phase === "preparing"
-          ? this.snapshot.installer
-          : { phase: "ready" };
-      }
+      if (await this.installer.cachedBytes(release).catch(() => 0)) return { phase: "ready" };
       this.readyRelease = null;
     }
     const received = await this.installer.partialBytes(release).catch(() => 0);
@@ -349,11 +346,9 @@ export class SoftwareUpdateService {
         message: !newest
           ? "暂未发布适用于当前系统和架构的版本。"
           : release
-            ? installer?.phase === "preparing"
-              ? PREPARING_INSTALL
-              : installer?.phase === "ready"
-                ? `版本 ${release.version} 已下载`
-                : `发现新版本 ${release.version}`
+            ? installer?.phase === "ready"
+              ? `版本 ${release.version} 已下载`
+              : `发现新版本 ${release.version}`
             : compareVersions(newest.version, this.options.currentVersion) > 0
               ? "正在等待发布渠道更新，请稍后重试。"
               : config.channel === "preview"
@@ -430,10 +425,20 @@ export class SoftwareUpdateService {
     const release = this.snapshot.release;
     if (this.closed || this.snapshot.status !== "available" || release?.version !== version)
       throw new Error("Update no longer available");
-    await this.options.openExternal(this.secureUrl(release.downloadUrl, true).href);
+    const url = this.secureUrl(release.downloadUrl, true);
+    if (
+      this.options.config.feedUrl &&
+      url.origin === new URL(this.options.config.feedUrl).origin &&
+      !url.search &&
+      /^\/downloads\/[^/]+\.(?:exe|dmg|zip)$/i.test(url.pathname)
+    ) {
+      url.searchParams.set("download_source", "update");
+    }
+    await this.options.openExternal(url.href);
   }
   async download(version: string): Promise<void> {
     await this.initialized;
+    await this.showOperation?.catch(() => undefined);
     const release = this.snapshot.release;
     if (
       this.closed ||
@@ -441,7 +446,6 @@ export class SoftwareUpdateService {
       release?.version !== version ||
       !installerUrl(release) ||
       this.snapshot.installer?.phase === "ready" ||
-      this.snapshot.installer?.phase === "preparing" ||
       this.history.highestVersion !== version
     )
       throw new Error("Update no longer available");
@@ -474,11 +478,22 @@ export class SoftwareUpdateService {
         async () => {
           if (this.closed || !this.isCurrentRelease(release)) return;
           this.readyRelease = release;
-          if (controller.signal.aborted || !this.options.requestInstall) {
-            update({ phase: "ready" }, `版本 ${version} 已下载`);
-            return;
+          if (!controller.signal.aborted && this.options.revealInstaller) {
+            try {
+              await this.revealVerifiedInstaller(version);
+            } catch (error) {
+              if (this.readyRelease === release) {
+                update(
+                  { phase: "ready" },
+                  error instanceof InstallerPlacementError
+                    ? "暂时无法将安装包保存到「下载」文件夹。请点击「查看安装包」重试。"
+                    : "安装包已下载。无法打开文件位置，请点击「查看安装包」重试。",
+                );
+              }
+              return;
+            }
           }
-          await this.prepareInstall(release, controller.signal);
+          update({ phase: "ready" }, `版本 ${version} 已下载`);
         },
         async () => {
           const received = (await this.installer?.partialBytes(release).catch(() => 0)) ?? 0;
@@ -506,12 +521,19 @@ export class SoftwareUpdateService {
     if (this.snapshot.release?.version === version) this.downloadController?.abort();
   }
 
-  async install(version: string): Promise<void> {
+  async showInstaller(version: string): Promise<void> {
     await this.initialized;
     const release = this.snapshot.release;
     if (release?.version !== version || this.snapshot.installer?.phase !== "ready")
       throw new Error("Update is no longer ready to install");
-    await this.prepareInstall(release);
+    if (this.showOperation) return this.showOperation;
+    const operation = this.revealVerifiedInstaller(version);
+    this.showOperation = operation;
+    try {
+      await operation;
+    } finally {
+      this.showOperation = undefined;
+    }
   }
 
   private isCurrentRelease(release: NonNullable<UpdateState["release"]>): boolean {
@@ -522,52 +544,21 @@ export class SoftwareUpdateService {
     );
   }
 
-  private async prepareInstall(
-    release: NonNullable<UpdateState["release"]>,
-    downloadSignal?: AbortSignal,
-  ): Promise<void> {
-    const requestInstall = this.options.requestInstall;
-    if (this.closed || !requestInstall || !this.isCurrentRelease(release))
-      throw new Error("Update is no longer ready to install");
-    const verify = () => this.verifiedInstaller(release.version);
-    const cancel = () => {
-      if (this.isCurrentRelease(release) && this.snapshot.installer?.phase === "preparing") {
-        this.publish({
-          installer: { phase: "ready" },
-          message: `版本 ${release.version} 已下载`,
-        });
-      }
-    };
-    this.publish({ installer: { phase: "preparing" }, message: PREPARING_INSTALL });
-    try {
-      await verify();
-      if (downloadSignal?.aborted) {
-        cancel();
-        return;
-      }
-      if (this.closed) throw new Error("Update service is shutting down");
-      requestInstall({ verify, cancel });
-    } catch (error) {
-      cancel();
-      throw error;
-    }
-  }
-
-  async verifiedInstaller(version: string): Promise<string> {
+  private async revealVerifiedInstaller(version: string): Promise<void> {
     const release = this.snapshot.release;
     if (
       !this.installer ||
+      !this.options.revealInstaller ||
+      this.closed ||
       release?.version !== version ||
-      !this.isCurrentRelease(release) ||
-      (this.snapshot.installer?.phase !== "ready" && this.snapshot.installer?.phase !== "preparing")
+      !this.isCurrentRelease(release)
     )
       throw new Error("Update is no longer ready to install");
+    let path: string;
     try {
-      const path = await this.installer.verifiedPath(release);
-      if (!this.isCurrentRelease(release)) throw new Error("Update is no longer ready to install");
-      return path;
+      path = await this.installer.verifiedPath(release);
     } catch (error) {
-      if (this.isCurrentRelease(release)) {
+      if (!(error instanceof InstallerPlacementError) && this.isCurrentRelease(release)) {
         this.readyRelease = null;
         this.publish({
           installer: { phase: "error" },
@@ -576,6 +567,9 @@ export class SoftwareUpdateService {
       }
       throw error;
     }
+    if (this.closed || !this.isCurrentRelease(release))
+      throw new Error("Update is no longer ready");
+    await this.options.revealInstaller(path);
   }
   async close(): Promise<void> {
     this.closed = true;
@@ -585,6 +579,7 @@ export class SoftwareUpdateService {
     this.downloadController?.abort();
     await this.pending;
     await this.downloadOperation?.catch(() => undefined);
+    await this.showOperation?.catch(() => undefined);
     await this.persistence.catch(() => {});
   }
 }

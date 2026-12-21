@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { LegacyAiModelProfileSchema } from "../ai-correction/model.js";
+import { AiModelIdentitySchema } from "../ai-correction/model.js";
 import { BackupSettingsSchema } from "../backup/model.js";
 import { PatentTemplateSettingsSchema } from "../patent/templates.js";
 import { PrintPreferencesSchema } from "../printing/model.js";
@@ -25,7 +25,7 @@ function deepFreeze<T>(value: T): DeepReadonly<T> {
   return value as DeepReadonly<T>;
 }
 
-const PortableAiModelProfileSchema = LegacyAiModelProfileSchema.refine(
+const PortableAiModelProfileSchema = AiModelIdentitySchema.refine(
   (profile) => profile.providerId !== "custom",
   { message: "迁移设置不允许包含自定义 AI 模型。", path: ["providerId"] },
 ).readonly();
@@ -78,8 +78,8 @@ export type PortableSettings = z.infer<typeof PortableSettingsSchema>;
 export const SETTING_TRANSFER_POLICY = {
   autoCheckUpdates: "local",
   designEditorPreferences: "local",
-  designAutoTrimDefaults: "local",
   designBriefExportFormat: "local",
+  designAutoTrimDefaults: "local",
   contentSearchEnabled: "portable",
   drawingDetailDefaultRatio: "portable",
   drawingAutoAdjustLabelSize: "local",
@@ -115,7 +115,7 @@ export const SETTING_TRANSFER_POLICY = {
 export function projectPortableSettings(current: AppSettings): PortableSettings {
   const profiles = current.aiCorrection.profiles
     .filter((profile) => profile.providerId === "deepseek")
-    .map((profile) => PortableAiModelProfileSchema.parse(profile));
+    .map(({ catalog: _accountModels, ...profile }) => PortableAiModelProfileSchema.parse(profile));
   const activeProfileId = profiles.some(
     ({ profileId }) => profileId === current.aiCorrection.activeProfileId,
   )

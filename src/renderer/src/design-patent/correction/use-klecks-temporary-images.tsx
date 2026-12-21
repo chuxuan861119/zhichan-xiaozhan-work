@@ -1,15 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { PatentApi } from "../../../../shared/ipc/contract";
+import type { TemporaryRaster } from "../../../../shared/ipc/temporary-images";
 import { CorrectionUnsavedDialog } from "./correction-unsaved-dialog";
 import type { KlecksCaseDocuments } from "./klecks-case-documents";
 import type { KlecksPortIdentity } from "./klecks-command-port";
 import { canReadKlecksDrop, KLECKS_DROP_LIMIT_MESSAGE } from "./klecks-file-drop-port";
 import type { KlecksFrameClient } from "./klecks-frame-client";
+import { isKlecksPdf, openKlecksPdf } from "./klecks-pdf-import";
 import {
   TemporaryExportDialog,
   type TemporaryExportOptions,
   TemporaryFrameDialog,
+  TemporaryPdfImportDialog,
+  type TemporaryPdfImportOptions,
 } from "./klecks-temporary-dialogs";
 import { exportKlecksTemporaryPsd, exportKlecksTemporaryRaster } from "./klecks-temporary-export";
 import { TemporaryImageRevisions } from "./klecks-temporary-revisions";
@@ -35,6 +39,12 @@ type Dialog =
       resolve(value: TemporaryExportOptions | null): void;
     }
   | { kind: "frame"; name: string; count: number; resolve(value: number | null): void }
+  | {
+      kind: "pdf";
+      name: string;
+      count: number;
+      resolve(value: TemporaryPdfImportOptions | null): void;
+    }
   | { kind: "close"; count: number; resolve(value: CloseChoice): void };
 const errorText = (error: unknown) =>
   typeof error === "object" && error && "message" in error
@@ -74,12 +84,15 @@ export function useKlecksTemporaryImages(
     dialogRef.current = entry;
     setDialog(entry);
   }, []);
-  const finish = (value: TemporaryExportOptions | number | CloseChoice | null) => {
+  const finish = (
+    value: TemporaryExportOptions | TemporaryPdfImportOptions | number | CloseChoice | null,
+  ) => {
     const entry = dialogRef.current;
     dialogRef.current = null;
     setDialog(null);
     if (entry?.kind === "export") entry.resolve(value as TemporaryExportOptions | null);
     if (entry?.kind === "frame") entry.resolve(value as number | null);
+    if (entry?.kind === "pdf") entry.resolve(value as TemporaryPdfImportOptions | null);
     if (entry?.kind === "close") entry.resolve(value as CloseChoice);
   };
   useEffect(() => {
@@ -235,25 +248,46 @@ export function useKlecksTemporaryImages(
                 id = await controller.addTemporaryProject(name, { metadata, psd, backings });
               }
             } else {
-              let decoded = await api.decodeRaster({ bytes });
-              if (!decoded.ok) throw decoded.error;
-              assertTarget(target);
-              if (decoded.value.pageCount > 1) {
-                const count = decoded.value.pageCount;
-                const page = await new Promise<number | null>((resolve) =>
-                  present({ kind: "frame", name, count, resolve }),
-                );
-                if (page === null) continue;
-                assertTarget(target);
-                if (page !== 0) decoded = await api.decodeRaster({ bytes, page });
+              let image: TemporaryRaster;
+              let imageName = name;
+              if (isKlecksPdf(bytes, name)) {
+                const pdf = await openKlecksPdf(bytes);
+                try {
+                  assertTarget(target);
+                  const options = await new Promise<TemporaryPdfImportOptions | null>((resolve) =>
+                    present({ kind: "pdf", name, count: pdf.pageCount, resolve }),
+                  );
+                  if (!options) continue;
+                  assertTarget(target);
+                  image = await pdf.rasterize(options.page, options.density);
+                  if (pdf.pageCount > 1) {
+                    imageName = `${name.replace(/\.pdf$/i, "").slice(0, 175)} - 第 ${options.page} 页.pdf`;
+                  }
+                } finally {
+                  await pdf.close();
+                }
+              } else {
+                let decoded = await api.decodeRaster({ bytes });
                 if (!decoded.ok) throw decoded.error;
+                assertTarget(target);
+                if (decoded.value.pageCount > 1) {
+                  const count = decoded.value.pageCount;
+                  const page = await new Promise<number | null>((resolve) =>
+                    present({ kind: "frame", name, count, resolve }),
+                  );
+                  if (page === null) continue;
+                  assertTarget(target);
+                  if (page !== 0) decoded = await api.decodeRaster({ bytes, page });
+                  if (!decoded.ok) throw decoded.error;
+                }
+                image = decoded.value;
               }
               assertTarget(target);
-              const { bytes: raster, widthPx, heightPx } = decoded.value;
-              if (target) await paste(target, name, raster, widthPx, heightPx);
+              const { bytes: raster, widthPx, heightPx } = image;
+              if (target) await paste(target, imageName, raster, widthPx, heightPx);
               else
-                id = await controller.addTemporaryRaster(name, {
-                  ...decoded.value,
+                id = await controller.addTemporaryRaster(imageName, {
+                  ...image,
                   initialLayerKind: "regular",
                 });
             }
@@ -581,7 +615,7 @@ export function useKlecksTemporaryImages(
           type="file"
           multiple
           hidden
-          accept=".png,.jpg,.jpeg,.webp,.avif,.tif,.tiff,.bmp,.gif,.svg,.psd"
+          accept=".png,.jpg,.jpeg,.webp,.avif,.tif,.tiff,.bmp,.gif,.svg,.psd,.pdf"
           onChange={(event) => {
             enqueue({ files: localFiles(Array.from(event.target.files ?? [])), target: undefined });
             event.target.value = "";
@@ -600,6 +634,12 @@ export function useKlecksTemporaryImages(
                 />
               ) : dialog.kind === "frame" ? (
                 <TemporaryFrameDialog count={dialog.count} name={dialog.name} onFinish={finish} />
+              ) : dialog.kind === "pdf" ? (
+                <TemporaryPdfImportDialog
+                  count={dialog.count}
+                  name={dialog.name}
+                  onFinish={finish}
+                />
               ) : (
                 <CorrectionUnsavedDialog
                   presentation={{

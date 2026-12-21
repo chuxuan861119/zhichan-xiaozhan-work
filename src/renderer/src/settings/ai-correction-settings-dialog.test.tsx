@@ -85,10 +85,20 @@ describe("AI correction settings dialog", () => {
       settings = next;
       return { ok: true as const, value: { settings, credentialProfileIds } };
     });
-    const setApiKey = vi.fn(async ({ profileId }: { profileId: string; apiKey: string }) => {
-      credentialProfileIds = [profileId];
-      return { ok: true as const, value: { settings, credentialProfileIds } };
-    });
+    const setApiKey = vi.fn(
+      async ({
+        profileId,
+        settings: next,
+      }: {
+        profileId: string;
+        apiKey: string;
+        settings: AiCorrectionSettings;
+      }) => {
+        settings = next;
+        credentialProfileIds = [profileId];
+        return { ok: true as const, value: { settings, credentialProfileIds } };
+      },
+    );
     const openProviderDocs = vi.fn(async () => ({ ok: true as const, value: undefined }));
     Object.defineProperty(window, "patentApi", {
       configurable: true,
@@ -129,8 +139,9 @@ describe("AI correction settings dialog", () => {
     fireEvent.change(screen.getByLabelText("API Key"), { target: { value: "secret" } });
     fireEvent.click(screen.getByRole("button", { name: "保存模型" }));
 
-    await waitFor(() => expect(updateSettings).toHaveBeenCalled());
-    const saved = updateSettings.mock.calls[0]?.[0];
+    await waitFor(() => expect(setApiKey).toHaveBeenCalled());
+    expect(updateSettings).not.toHaveBeenCalled();
+    const saved = setApiKey.mock.calls[0]?.[0].settings;
     expect(saved?.profiles[0]).toMatchObject({
       providerId: "deepseek",
       baseUrl: AI_PROVIDER_PRESETS[0].baseUrl,
@@ -138,6 +149,7 @@ describe("AI correction settings dialog", () => {
     });
     expect(setApiKey).toHaveBeenCalledWith({
       profileId: saved?.profiles[0]?.profileId,
+      settings: saved,
       apiKey: "secret",
     });
     expect(await screen.findByText("API Key 已安全保存")).toBeTruthy();
@@ -146,9 +158,17 @@ describe("AI correction settings dialog", () => {
   });
 
   test("validates a draft key and adds account models to the model selector", async () => {
+    const setApiKey = vi.fn(async ({ settings }: { settings: AiCorrectionSettings }) => ({
+      ok: true,
+      value: { settings, credentialProfileIds: [] },
+    }));
     const discoverModels = vi.fn(async () => ({
       ok: true as const,
       value: { models: ["deepseek-v4-pro", "account-only-model"] },
+    }));
+    const updateSettings = vi.fn(async (settings: AiCorrectionSettings) => ({
+      ok: true,
+      value: { settings, credentialProfileIds: [] },
     }));
     Object.defineProperty(window, "patentApi", {
       configurable: true,
@@ -162,6 +182,8 @@ describe("AI correction settings dialog", () => {
             },
           }),
           discoverModels,
+          updateSettings,
+          setApiKey,
         },
       },
     });
@@ -190,6 +212,14 @@ describe("AI correction settings dialog", () => {
     expect(within(editorDialog).getByRole("status").textContent).toBe(
       "连接验证成功，已读取 2 个可用模型。",
     );
+    fireEvent.click(within(editorDialog).getByRole("button", { name: /保存/ }));
+    await waitFor(() =>
+      expect(setApiKey.mock.calls[0]?.[0].settings.profiles[0]?.catalog?.map((m) => m.id)).toEqual([
+        "deepseek-v4-pro",
+        "account-only-model",
+      ]),
+    );
+    expect(JSON.stringify(setApiKey.mock.calls[0]?.[0].settings)).not.toContain("temporary-secret");
   });
 
   test("explicitly saves general request settings", async () => {
@@ -281,6 +311,7 @@ describe("AI correction settings dialog", () => {
 });
 
 test("old encrypted keys are shown as pending verification without disabling the actual verification action", async () => {
+  const discoverModels = vi.fn(async () => ({ ok: true, value: { models: ["deepseek-flash"] } }));
   const profileId = "a878463b-d7d4-4e59-8471-e04a03ef5367";
   Object.defineProperty(window, "patentApi", {
     configurable: true,
@@ -309,8 +340,16 @@ test("old encrypted keys are shown as pending verification without disabling the
       },
     },
   });
-  render(<AiCorrectionSettingsDialog open embedded onClose={() => undefined} />);
+  Object.assign(window.patentApi.aiCorrection, { discoverModels });
+  render(<AiCorrectionSettingsDialog open onClose={() => undefined} />);
   await screen.findByText("旧版加密密钥，使用时验证");
   expect(screen.getByRole("button", { name: "验证" })).toHaveProperty("disabled", false);
   expect(screen.queryByText("尚未配置 API Key")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "编辑" }));
+  fireEvent.click(await screen.findByRole("button", { name: "验证并读取模型" }));
+  expect(discoverModels).toHaveBeenCalledWith({
+    profileId,
+    providerId: "deepseek",
+    baseUrl: "https://api.deepseek.com",
+  });
 });

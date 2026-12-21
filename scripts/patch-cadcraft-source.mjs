@@ -102,6 +102,63 @@ if (!orderSource.includes(newOrder)) {
   await writeFile(file, orderSource.replace(oldOrder, newOrder));
 }
 
+// The bridge validates each pick with its own local gap tolerance. Reuse the
+// engine's normal loop deduplication, origin and draw order without retracing.
+const groupSource = await readFile(file, "utf8");
+const groupAnchor = "fn run_hatch(s: &mut Session, p: &Value) -> Result<Value> {";
+// Preserve the union of individually selected faces. A loop separating two
+// filled sides is internal geometry, not a hole in the combined hatch.
+const groupWrapper = `impl Session {
+    pub fn add_verified_hatch_groups(&mut self, p: &Value, groups: Vec<Vec<HatchLoop>>) -> Result<Vec<Handle>> {
+        let settings = HatchSettings::from(self, p, false);
+        if settings.separate || groups.len() < 2 { return add_hatches(self, &settings, groups); }
+        let mut loops: Vec<HatchLoop> = Vec::new();
+        let mut owners: Vec<Vec<usize>> = Vec::new();
+        for (group, mut entries) in groups.into_iter().enumerate() {
+            dedup_loops(&mut entries);
+            for l in entries {
+                if let Some(i) = loops.iter().position(|old| same_loop(old, &l)) {
+                    owners[i].push(group);
+                } else {
+                    loops.push(l); owners.push(vec![group]);
+                }
+            }
+        }
+        if !owners.iter().any(|g| g.len() > 1) { return add_hatches(self, &settings, vec![loops]); }
+        let polygons: Vec<_> = loops.iter().map(|l| Polyline { vertices:l.vertices.clone(), closed:true }.tessellate(1e-3)).collect();
+        let bounds: Vec<_> = polygons.iter().map(|v| Bounds2::from_points(v.iter().copied())).collect();
+        let mut outline = Vec::new();
+        for (i, mut l) in loops.into_iter().enumerate() {
+            let Some(&probe) = polygons[i].first() else { continue; };
+            let mut filled = std::collections::HashSet::<usize>::new();
+            for (j, container) in polygons.iter().enumerate() {
+                if i != j && bounds[j].contains_box(&bounds[i]) && point_in_polygon(container, probe) {
+                    for g in &owners[j] { if !filled.insert(*g) { filled.remove(g); } }
+                }
+            }
+            let outside = !filled.is_empty();
+            for g in &owners[i] { if !filled.insert(*g) { filled.remove(g); } }
+            let inside = !filled.is_empty();
+            if outside != inside { l.outer = inside; outline.push(l); }
+        }
+        add_hatches(self, &settings, vec![outline])
+    }
+}
+
+`;
+if (!groupSource.includes(groupWrapper)) {
+  if (groupSource.split(groupAnchor).length !== 2)
+    throw new Error("Cadcraft hatch group patch no longer matches the pinned source");
+  const anchor = groupSource.indexOf(groupAnchor);
+  const start = groupSource.indexOf("impl Session {\n    pub fn add_verified_hatch_groups(");
+  if (start !== -1 && (start >= anchor || !groupSource.slice(start, anchor).endsWith("\n}\n\n")))
+    throw new Error("Unrecognized verified hatch group wrapper");
+  await writeFile(
+    file,
+    groupSource.slice(0, start === -1 ? anchor : start) + groupWrapper + groupSource.slice(anchor),
+  );
+}
+
 // AutoCAD TRIM: resolve ambiguous Crossing picks clockwise from the first corner,
 // not by Euclidean distance to that corner (which can trim the opposite branch).
 const trimFile = new URL(
@@ -140,3 +197,6 @@ ${rankMarker}
     .replace(oldCompare, "if best.is_none_or(|b| rank(c) < rank(b))");
   await writeFile(trimFile, trimSource);
 }
+
+await import("./patch-cadcraft-hatch-locality.mjs");
+await import("./patch-cadcraft-hatch-circle.mjs");

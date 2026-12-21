@@ -14,6 +14,7 @@ import {
   type IContext,
   type IImageOptions,
   type IMediaData,
+  ImportedXmlComponent,
   type INumberingOptions,
   LevelFormat,
   Packer,
@@ -35,6 +36,7 @@ import {
   XmlComponent,
 } from "docx";
 import yauzl, { type ZipFile } from "yauzl";
+import { projectAiRevisionBlocks } from "../../shared/document/ai-revisions.js";
 import { referencedDocumentAssetIds } from "../../shared/document/asset-references.js";
 import { DOCX_HEADING_STYLES } from "../../shared/document/docx-heading-style.js";
 import {
@@ -68,7 +70,11 @@ import {
   resolveTableColumnWidthsMm,
 } from "../../shared/document/table-column-widths.js";
 import { pageBodyWidthMm, tableExceedsPage } from "../../shared/document/table-page-fit.js";
-import type { ExportIssue, ExportReport } from "../../shared/exports/report.js";
+import {
+  type ExportIssue,
+  type ExportReport,
+  pendingAiRevisionExportIssue,
+} from "../../shared/exports/report.js";
 import type { AssetStore, StoredAsset } from "../assets/asset-store.js";
 import { writeExportFile } from "../platform/atomic-export-write.js";
 import {
@@ -369,7 +375,16 @@ export function mapInlineNodes(
     const formula = context.formulaExports.get(node);
     if (!formula) throw new Error("公式导出结果丢失。");
     if (formula.kind === "native") return formula.math;
+    if (formula.kind === "source") return formulaSourceRun(node);
     return formulaImageRun(formula.image, context);
+  });
+}
+
+function formulaSourceRun(node: FormulaNode) {
+  return new TextRun({
+    text: node.source,
+    ...(node.color ? { color: node.color.slice(1) } : {}),
+    ...(node.fontSizePt ? { size: Math.round(node.fontSizePt * 2) } : {}),
   });
 }
 
@@ -975,12 +990,24 @@ export function mapBlockNode(node: BlockNode, context: MappingContext): FileChil
     case "block-formula": {
       const formula = context.formulaExports.get(node);
       if (!formula) throw new Error("公式导出结果丢失。");
+      let child: ParagraphChild;
+      if (formula.kind === "native") {
+        const display = new ImportedXmlComponent("m:oMathPara");
+        const properties = new ImportedXmlComponent("m:oMathParaPr");
+        properties.push(new ImportedXmlComponent("m:jc", { "m:val": node.alignment ?? "center" }));
+        display.push(properties);
+        display.push(formula.math);
+        child = display as ParagraphChild;
+      } else {
+        child =
+          formula.kind === "source"
+            ? formulaSourceRun(node)
+            : formulaImageRun(formula.image, context);
+      }
       return [
         new Paragraph({
           alignment: node.alignment ?? AlignmentType.CENTER,
-          children: [
-            formula.kind === "native" ? formula.math : formulaImageRun(formula.image, context),
-          ],
+          children: [child],
         }),
       ];
     }
@@ -1032,7 +1059,25 @@ export async function prepareFormulaExports(
       const cacheKey = `${node.formulaKind}\u0000${node.source}\u0000${fontSizePt}\u0000${node.color ?? ""}`;
       let pending = renderCache.get(cacheKey);
       if (!pending) {
-        pending = exportFormula(node.source, nodeId, node.formulaKind, fontSizePt, node.color);
+        pending = exportFormula(
+          node.source,
+          nodeId,
+          node.formulaKind,
+          fontSizePt,
+          node.color,
+        ).catch(
+          (): FormulaExport => ({
+            kind: "source",
+            issues: [
+              {
+                severity: "warning",
+                code: "UNSUPPORTED_STYLE",
+                nodeId,
+                message: "此公式无法绘制，已在 DOCX 中保留原始 LaTeX 文本。专利原文未修改。",
+              },
+            ],
+          }),
+        );
         renderCache.set(cacheKey, pending);
       }
       const cached = await pending;
@@ -1131,13 +1176,15 @@ export async function createDocxPackage(
   for (const id of referencedDocumentAssetIds(request.document)) {
     await assetStore.descriptorOrLoad(request.sessionId, id);
   }
+  const draftContent = projectAiRevisionBlocks(request.document.content);
   const document = {
     ...request.document,
-    content: request.document.content.map((node) =>
+    content: draftContent.map((node) =>
       node.type === "table" ? normalizeTableColumnWidths(node) : node,
     ),
   };
   const issues: ExportIssue[] = [];
+  if (draftContent !== request.document.content) issues.push(pendingAiRevisionExportIssue);
   for (const node of document.content) {
     if (node.type === "table") issues.push(...validateTable(node, pageBodyWidthMm(document.page)));
   }

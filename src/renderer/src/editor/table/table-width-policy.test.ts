@@ -20,6 +20,18 @@ function tableHtml(columns: number) {
   return `<table data-layout-mode="fixed" data-column-widths-mm="${Array(columns).fill(30).join(",")}"><tr>${Array.from({ length: columns }, (_, i) => `<td><p>数据${i}</p></td>`).join("")}</tr></table>`;
 }
 
+test("blocks growing a 1000-row table without altering text or layout", () => {
+  const row = "<tr><td><p>保留原文</p></td></tr>";
+  const e = editor(`<table>${row.repeat(1000)}</table>`);
+  e.commands.setTextSelection(4);
+  const before = e.state.doc;
+  expect(runTableCommand(e, "add-row-after")).toBe(false);
+  expect(e.state.doc).toBe(before);
+  // The native shortcut path is also fenced, even when it bypasses the toolbar.
+  e.commands.addRowAfter();
+  expect(e.state.doc).toBe(before);
+});
+
 test("ordinary text edits do not measure page width but changed table geometry does", () => {
   const e = editor(`${tableHtml(3)}<p>正文</p>`);
   const measure = vi.spyOn(layoutWidth, "editorContentWidthMm");

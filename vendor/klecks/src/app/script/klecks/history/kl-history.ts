@@ -190,8 +190,10 @@ export class KlHistory {
 
     getRetainedPixelBytes(): number { return retainedHistoryPixelBytes(this.entries); }
     /** Admission check for operations that promise immediate undo; no entries or redo state are mutated. */
-    canRetainUndo(entryData:THistoryEntryData):boolean{
-        return !this.hostPolicy||estimateBytes(this.composed)+estimateBytes(entryData)<=this.hostPolicy.maxEstimatedBytes;
+    canRetainUndo(entryData: THistoryEntryData): boolean {
+        const policy = this.hostPolicy;
+        return !policy || !!policy.softUndoBudget ||
+            estimateBytes(this.composed) + estimateBytes(entryData) <= policy.maxEstimatedBytes;
     }
 
     setHostPolicy(policy: THostHistoryPolicy): void {

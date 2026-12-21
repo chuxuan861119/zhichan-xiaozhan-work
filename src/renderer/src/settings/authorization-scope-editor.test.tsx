@@ -19,6 +19,23 @@ const a = {
 } as LibraryPatentSummary;
 const b = { ...a, patentId: "b", name: "旧月专利", createdAt: "2026-08-02T01:00:00Z" };
 const trash = { ...a, patentId: "trash", name: "回收站专利", deletedAt: "2026-10-03T00:00:00Z" };
+function expandFixtureMonth() {
+  const month = screen.getByRole("button", { name: /2026年10月/ });
+  if (month.getAttribute("aria-expanded") === "false") fireEvent.click(month);
+}
+test("labels design patents correctly in the authorization picker", () => {
+  render(
+    <AuthorizationPatentPicker
+      patents={[{ ...a, patentType: "design" }]}
+      selected={{}}
+      onCancel={() => {}}
+      onConfirm={() => {}}
+    />,
+  );
+  expandFixtureMonth();
+  expect(screen.getByText("外观设计")).toBeDefined();
+  expect(screen.queryByText("发明专利")).toBeNull();
+});
 test("main page only shows requested or selected active patents and requests never grant access", () => {
   const change = vi.fn();
   render(
@@ -116,6 +133,7 @@ test("a large month renders in batches while select-all includes the complete mo
       onConfirm={confirm}
     />,
   );
+  expandFixtureMonth();
   expect(screen.getAllByLabelText(/^选择 专利/)).toHaveLength(100);
   fireEvent.click(screen.getByRole("button", { name: /显示更多/ }));
   expect(screen.getAllByLabelText(/^选择 专利/)).toHaveLength(101);
@@ -151,6 +169,7 @@ test("compact patent summary reports selections without exposing names; the pick
       onConfirm={() => {}}
     />,
   );
+  expandFixtureMonth();
   expect(screen.getByText("Agent 申请只读参考")).toBeDefined();
   expect(screen.getByLabelText("选择 正常专利")).toHaveProperty("checked", false);
 });

@@ -30,11 +30,12 @@ import { findShortcutMode, isSentenceSelectionClick } from "../../../shared/plat
 import { useApplicationClosing } from "../app/application-close-coordinator";
 import type { EditorCommandBus } from "../app/command-bus";
 import { MotionPresence } from "../app/motion-presence";
-import { showAppAlert } from "../shared/app-dialog";
+import { confirmAppAction, showAppAlert } from "../shared/app-dialog";
 import { editorBelongsToSession, useEditorSessionVisible } from "../shared/editor-session-scope";
 import { showApplicationError } from "../shared/error-dialog";
 import { hasVisibleElement, isVisibleControl } from "../shared/focusable-elements";
 import { StandardDialog } from "../shared/standard-dialog";
+import { isTabletInteraction } from "../shared/tablet-input";
 import { getEditorCaretColor } from "./caret-contrast";
 import type {
   ChemicalEquationDraft,
@@ -42,7 +43,12 @@ import type {
   ChemicalStructureDrawing,
   ChemistryDialogRequest,
 } from "./chemistry-dialog";
-import { ChemistryDialog, STRUCTURES_UNAVAILABLE_MESSAGE } from "./chemistry-dialog";
+import {
+  ChemistryDialog,
+  STRUCTURE_DRAFT_SWITCH_LABELS,
+  STRUCTURE_DRAFT_SWITCH_PROMPT,
+  STRUCTURES_UNAVAILABLE_MESSAGE,
+} from "./chemistry-dialog";
 import {
   type ContentFingerprint,
   createEditorContentFingerprint,
@@ -367,7 +373,7 @@ function writeImageClipboard(
     return "blocked";
   }
 
-  const { dom, text: clipboardText } = view.serializeForClipboard(slice);
+  const { dom, text: clipboardText, slice: clipboardSlice } = view.serializeForClipboard(slice);
   const fallbackHtml = dom.innerHTML;
   const container = dom.cloneNode(true) as HTMLElement;
   const imageElements = container.querySelectorAll(
@@ -377,7 +383,7 @@ function writeImageClipboard(
     element.replaceWith(window.document.createTextNode(imageClipboardMarker(index)));
   });
   const htmlTemplate = container.innerHTML;
-  const text = slice.content.textBetween(0, slice.content.size, "\n\n", (node) =>
+  const text = clipboardSlice.content.textBetween(0, clipboardSlice.content.size, "\n\n", (node) =>
     node.isInline ? "" : "\n",
   );
   const clipboardData = event.clipboardData;
@@ -589,7 +595,7 @@ function insertChemicalEquation(
     return editor
       .chain()
       .focus()
-      .insertContent({
+      .insertContentAt(editor.state.selection.from, {
         type: draft.mode === "inline" ? "inlineMath" : "blockMath",
         attrs: { ...attributes, ...insertionFormat },
       })
@@ -1137,6 +1143,24 @@ function replaceSelectionWithPasteSlice(
         )
     : null;
   const bodyWidth = editorContentWidthMm({ view }) ?? 165;
+  // Open slices merge their first paragraph into the destination. At a paragraph
+  // start, literal indentation belongs to the pasted text, not an extra layout gap.
+  if (
+    selection.$from.depth === 1 &&
+    selection.$from.parentOffset === 0 &&
+    slice.content.firstChild?.type.name === "paragraph" &&
+    startsWithManualFirstLineIndent(slice.content.firstChild.textContent)
+  ) {
+    const position = selection.$from.before();
+    for (const candidate of [transaction, alternateTransaction]) {
+      const paragraph = candidate?.doc.nodeAt(position);
+      if (
+        paragraph?.type.name === "paragraph" &&
+        startsWithManualFirstLineIndent(paragraph.textContent)
+      )
+        candidate?.setNodeMarkup(position, undefined, { ...paragraph.attrs, paragraphIndentMm: 0 });
+    }
+  }
   if (
     !normalizeTableTransaction(transaction, bodyWidth, { paste: true }) ||
     (alternateTransaction &&
@@ -1258,6 +1282,29 @@ export function RichTextEditorCore<TDocument>({
   const echoConverter = useRef(toTiptap);
   const localEchoFingerprints = useRef<ContentFingerprint[]>([]);
   const chemicalRequestGeneration = useRef(0);
+  const dirtyStructure = useRef(false);
+  const sameStructureTarget = useRef<string | null>(null);
+  const reportStructureDirty = useCallback((dirty: boolean) => {
+    dirtyStructure.current = dirty;
+  }, []);
+  const guardChemistryTarget = useCallback((key: string, change: () => void) => {
+    const apply = () => {
+      if (!mounted.current) return;
+      if (sameStructureTarget.current !== key) dirtyStructure.current = false;
+      sameStructureTarget.current = key;
+      change();
+    };
+    if (!dirtyStructure.current || sameStructureTarget.current === key) {
+      apply();
+      return;
+    }
+    const generation = chemicalRequestGeneration.current;
+    void confirmAppAction(STRUCTURE_DRAFT_SWITCH_PROMPT, STRUCTURE_DRAFT_SWITCH_LABELS).then(
+      (confirmed) => {
+        if (confirmed && generation === chemicalRequestGeneration.current) apply();
+      },
+    );
+  }, []);
   const chemicalClipboardCache = useRef<ChemicalStructureClipboardCache>({
     entries: new Map(),
     timers: new Map(),
@@ -1315,12 +1362,17 @@ export function RichTextEditorCore<TDocument>({
 
   const openChemicalStructureEditor = useCallback(
     (request: ChemicalStructureEditRequest) => {
-      const generation = nextChemistryRequestGeneration();
-      setChemistryError(null);
-      setChemistryRequest({ type: "structure", request, generation });
-      setChemistryDialogOpen(true);
+      guardChemistryTarget(
+        `structure:${request.nodeId}:${request.editorMode ?? "molecule"}:${request.ketSource}`,
+        () => {
+          const generation = nextChemistryRequestGeneration();
+          setChemistryError(null);
+          setChemistryRequest({ type: "structure", request, generation });
+          setChemistryDialogOpen(true);
+        },
+      );
     },
-    [nextChemistryRequestGeneration],
+    [guardChemistryTarget, nextChemistryRequestGeneration],
   );
 
   const lastPublishedCounts = useRef<{
@@ -1401,34 +1453,38 @@ export function RichTextEditorCore<TDocument>({
   );
   const openChemistryEditor = useCallback(
     (initialKind: "equation" | "structure" = "equation") => {
-      const generation = nextChemistryRequestGeneration();
-      setChemistryError(null);
-      setChemistryRequest((current) =>
-        current?.type === "new"
-          ? { ...current, initialKind, generation }
-          : {
-              type: "new",
-              initialKind,
-              generation,
-            },
-      );
-      setChemistryDialogOpen(true);
+      guardChemistryTarget("new", () => {
+        const generation = nextChemistryRequestGeneration();
+        setChemistryError(null);
+        setChemistryRequest((current) =>
+          current?.type === "new"
+            ? { ...current, initialKind, generation }
+            : {
+                type: "new",
+                initialKind,
+                generation,
+              },
+        );
+        setChemistryDialogOpen(true);
+      });
     },
-    [nextChemistryRequestGeneration],
+    [guardChemistryTarget, nextChemistryRequestGeneration],
   );
   const openFormulaEdit = useCallback(
     (request: FormulaEditRequest) => {
       if (request.kind === "chemistry") {
         if (!capabilities.chemistry) return;
-        chemicalFormulaTarget.current =
-          request.position === undefined ? null : { ...request, position: request.position };
-        setChemistryError(null);
-        setChemistryRequest({
-          type: "formula",
-          request,
-          generation: nextChemistryRequestGeneration(),
+        guardChemistryTarget("equation", () => {
+          chemicalFormulaTarget.current =
+            request.position === undefined ? null : { ...request, position: request.position };
+          setChemistryError(null);
+          setChemistryRequest({
+            type: "formula",
+            request,
+            generation: nextChemistryRequestGeneration(),
+          });
+          setChemistryDialogOpen(true);
         });
-        setChemistryDialogOpen(true);
         return;
       }
       const previous = formulaTarget.current;
@@ -1447,7 +1503,7 @@ export function RichTextEditorCore<TDocument>({
       setFormulaRequest({ ...request, generation: ++formulaGeneration.current });
       setFormulaDialogOpen(true);
     },
-    [capabilities.chemistry, nextChemistryRequestGeneration],
+    [capabilities.chemistry, guardChemistryTarget, nextChemistryRequestGeneration],
   );
 
   const openFormulaEditor = useCallback(() => {
@@ -2398,6 +2454,7 @@ export function RichTextEditorCore<TDocument>({
   ]);
 
   const restoreFocusAfterDialogCancel = () => {
+    if (isTabletInteraction()) return;
     requestAnimationFrame(() => {
       if (hasVisibleElement("[aria-modal='true'], [role='menu']")) return;
       const active = globalThis.document.activeElement;
@@ -2596,6 +2653,7 @@ export function RichTextEditorCore<TDocument>({
               positionKey={`${editorId}:chemistry`}
               sessionId={extensionSessionId ?? editorId}
               request={chemistryDialogRequest(chemistryRequest)}
+              onStructureDirtyChange={reportStructureDirty}
               supportsStructures={supportsChemicalStructures}
               errorMessage={chemistryError}
               {...(saveState ? { saveState } : {})}
@@ -2743,6 +2801,7 @@ export function RichTextEditorCore<TDocument>({
                 }
                 nextChemistryRequestGeneration();
                 setChemistryError(null);
+                dirtyStructure.current = false;
                 setChemistryRequest(null);
                 setChemistryDialogOpen(false);
               }}

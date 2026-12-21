@@ -29,7 +29,7 @@ vi.mock("electron", () => ({
     }
   },
   ipcMain: { removeHandler: vi.fn(), handle: vi.fn() },
-  Menu: { setApplicationMenu: vi.fn() },
+  Menu: { setApplicationMenu: vi.fn(), buildFromTemplate: vi.fn(() => ({})) },
   screen: { getPrimaryDisplay: () => ({ workArea: { x: 0, y: 0, width: 1920, height: 1080 } }) },
   session: { defaultSession: { on: vi.fn() } },
 }));
@@ -62,15 +62,19 @@ test("main window loads before being shown maximized, without a small blank star
       finish = resolve;
     }),
   );
-  const opening = createMainWindow({ log: vi.fn() } as never);
+  const closeSplash = vi.fn();
+  const opening = createMainWindow({ log: vi.fn() } as never, { beforeShow: closeSplash });
   await vi.waitFor(() => expect(mocks.load).toHaveBeenCalled());
   expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ show: false }));
   expect(mocks.show).not.toHaveBeenCalled();
   expect(mocks.maximize).not.toHaveBeenCalled();
+  expect(closeSplash).not.toHaveBeenCalled();
   finish();
   await opening;
   expect(mocks.maximize).toHaveBeenCalledOnce();
   expect(mocks.show).toHaveBeenCalledOnce();
+  expect(closeSplash).toHaveBeenCalledBefore(mocks.maximize);
+  expect(closeSplash).toHaveBeenCalledBefore(mocks.show);
   expect(mocks.maximize.mock.invocationCallOrder[0]).toBeLessThan(
     mocks.show.mock.invocationCallOrder[0] ?? 0,
   );

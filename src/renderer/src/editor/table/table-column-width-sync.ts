@@ -3,6 +3,7 @@ import { isHistoryTransaction } from "@tiptap/pm/history";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { Plugin, type Transaction } from "@tiptap/pm/state";
 import { TableMap } from "@tiptap/pm/tables";
+import { isTextOnlyTableTransaction, tableCellRects } from "./table-geometry";
 
 export const TABLE_COLUMN_WIDTH_SYNC_META = "patentTableColumnWidthSync";
 export const TABLE_COMMAND_COLUMN_WIDTH_META = "patentTableCommandColumnWidth";
@@ -48,7 +49,7 @@ function changedTablePositions(transactions: readonly Transaction[]): Set<number
     );
     for (const table of tableNodes(transaction.doc)) {
       const previous = before.get(table.position);
-      if (previous && hasChangedCellColumnWidths(previous, table.node))
+      if (previous && previous !== table.node && hasChangedCellColumnWidths(previous, table.node))
         positions.add(table.position);
     }
   }
@@ -76,15 +77,12 @@ function physicalColumnWidths(table: ProseMirrorNode, allowUnmeasured = false): 
     (_, index) => canonical[index] ?? DEFAULT_COLUMN_WIDTH_PX,
   );
   const assigned = Array.from({ length: map.width }, () => false);
-  const offsets = new Set(map.map);
-
-  for (const offset of offsets) {
+  for (const [offset, rect] of tableCellRects(map)) {
     const cell = table.nodeAt(offset);
     if (!cell) return null;
     const colwidth = cell.attrs.colwidth;
     if (colwidth === null || colwidth === undefined) continue;
     if (!Array.isArray(colwidth)) return null;
-    const rect = map.findCell(offset);
     if (colwidth.length !== rect.right - rect.left) return null;
     for (let index = 0; index < colwidth.length; index += 1) {
       const width = colwidth[index];
@@ -116,6 +114,7 @@ export const TableColumnWidthSync = Extension.create({
     return [
       new Plugin({
         appendTransaction: (transactions, oldState, newState) => {
+          if (transactions.every((tr) => isTextOnlyTableTransaction(tr))) return null;
           if (
             transactions.some(
               (transaction) =>

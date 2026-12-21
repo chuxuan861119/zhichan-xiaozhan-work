@@ -77,7 +77,7 @@ export class CadIncrementalComposition {
           );
           this.journal.append(command, params);
           this.scene =
-            command === "draworder"
+            command === "draworder" && result.scene.partial
               ? JSON.parse(this.kernel.scene())
               : mergeCadScene(this.scene, result.scene);
           return JSON.stringify(result.result);

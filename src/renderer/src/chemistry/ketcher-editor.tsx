@@ -13,6 +13,7 @@ import {
 import { createRoot } from "react-dom/client";
 import { platformNativeShortcut, platformShortcut } from "../../../shared/platform";
 import { SpatialPresence } from "../shared/spatial-presence";
+import { isTabletInteraction, isTextEntry } from "../shared/tablet-input";
 import {
   createKetcherAdapter,
   type KetcherAdapter,
@@ -175,10 +176,12 @@ class KetcherRuntimeBoundary extends Component<
 }
 
 export type KetcherEditorProps = {
+  visible?: boolean;
   initialKet?: string;
   initialMode?: import("./ketcher-adapter").ChemicalEditorMode;
   onReady?(adapter: KetcherAdapter): void;
   onContentChange?(state: { hasContent: boolean; dirty: boolean }): void;
+  onCanvasChange?(): void;
   onError?(error: { code: KetcherAdapterErrorCode | "KETCHER_RUNTIME_LOAD_FAILED" }): void;
   loadRuntime?: (attempt: number) => Promise<KetcherRuntime>;
 };
@@ -896,10 +899,12 @@ export async function loadKetcherRuntime(_attempt = 0): Promise<KetcherRuntime> 
 }
 
 export function KetcherEditor({
+  visible = true,
   initialKet,
   initialMode = "molecule",
   onReady,
   onContentChange,
+  onCanvasChange,
   onError,
   loadRuntime = loadKetcherRuntime,
 }: KetcherEditorProps) {
@@ -908,12 +913,13 @@ export function KetcherEditor({
   const pendingKetcherRef = useRef<Ketcher | null>(null);
   const initializationScheduledRef = useRef(false);
   const initializationGenerationRef = useRef(0);
-  const callbacksRef = useRef({ onReady, onError, onContentChange });
-  callbacksRef.current = { onReady, onError, onContentChange };
+  const callbacksRef = useRef({ onReady, onError, onContentChange, onCanvasChange });
+  callbacksRef.current = { onReady, onError, onContentChange, onCanvasChange };
   const contentCleanupRef = useRef<(() => void) | null>(null);
   const mountedRef = useRef(true);
   const readyRef = useRef(false);
   const shellRef = useRef<HTMLElement | null>(null);
+  const userInteractedRef = useRef(false);
   const [runtime, setRuntime] = useState<KetcherRuntime | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [operationError, setOperationError] = useState(false);
@@ -988,34 +994,34 @@ export function KetcherEditor({
   }, [releaseAdapter]);
 
   useEffect(() => {
-    if (!runtime) return;
+    if (!runtime || !visible) return;
     const shell = shellRef.current;
     if (!shell) return;
-    const hideFileControls = () => {
-      shell.querySelectorAll<HTMLElement>(FILE_CONTROL_SELECTOR).forEach((control) => {
-        control.hidden = true;
-      });
-      const visited = new Set<ParentNode>();
-      localizeKetcherControls(shell, visited);
-      for (const root of visited) {
-        if (root instanceof ShadowRoot)
-          observer.observe(root, { childList: true, subtree: true, characterData: true });
-      }
-      normalizeKetcherToolbarSizing(shell);
-      simplifyImageToolIcon(shell);
-      normalizeKetcherPeriodicTableLayout(shell);
-    };
-    const observer = new MutationObserver(hideFileControls);
-    hideFileControls();
-    observer.observe(document.body, {
+    const options = {
       childList: true,
       subtree: true,
       characterData: true,
       attributes: true,
       attributeFilter: ["aria-controls", "aria-owns", "aria-describedby", "value"],
-    });
+    };
+    const hideFileControls = () => {
+      observer.disconnect();
+      shell.querySelectorAll<HTMLElement>(FILE_CONTROL_SELECTOR).forEach((control) => {
+        control.hidden = true;
+      });
+      const visited = new Set<ParentNode>();
+      localizeKetcherControls(shell, visited);
+      normalizeKetcherToolbarSizing(shell);
+      simplifyImageToolIcon(shell);
+      normalizeKetcherPeriodicTableLayout(shell);
+      for (const root of visited) observer.observe(root, options);
+      // MUI may attach an owned popup directly to body. Do not watch document text.
+      observer.observe(document.body, { childList: true });
+    };
+    const observer = new MutationObserver(hideFileControls);
+    hideFileControls();
     return () => observer.disconnect();
-  }, [runtime]);
+  }, [runtime, visible]);
 
   useEffect(() => {
     if (!runtime) return;
@@ -1298,6 +1304,7 @@ export function KetcherEditor({
             };
             const editor = latestKetcher.editor;
             const subscription = editor?.subscribe?.("change", () => {
+              callbacksRef.current.onCanvasChange?.();
               revision += 1;
               window.clearTimeout(timer);
               timer = window.setTimeout(() => void refresh(), 120);
@@ -1363,7 +1370,14 @@ export function KetcherEditor({
       ref={shellRef}
       className={`ketcher-editor-shell${advancedToolsOpen ? " is-advanced-tools-open" : ""}`}
       aria-label="化学结构编辑器"
+      onFocusCapture={(event) => {
+        // SDK initialization can focus hidden editor fields. A tablet keyboard
+        // must wait for an interaction inside this editor, not its mount.
+        if (isTabletInteraction() && !userInteractedRef.current && isTextEntry(event.target))
+          event.target.blur();
+      }}
       onPointerDownCapture={(event) => {
+        userInteractedRef.current = true;
         setShowDrawingGuide(false);
         if (
           event.target instanceof Element &&

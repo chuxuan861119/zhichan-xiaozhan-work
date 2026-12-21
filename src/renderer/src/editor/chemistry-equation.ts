@@ -12,7 +12,7 @@ export type ChemicalEquationErrorCode =
   | "CHEMICAL_EQUATION_INVALID_SYNTAX";
 
 export type ChemicalEquationNormalization =
-  | { ok: true; value: string }
+  | { ok: true; value: string; html?: string }
   | { ok: false; error: { code: ChemicalEquationErrorCode } };
 
 const CE_COMMAND = /\\ce\s*\{/u;
@@ -46,7 +46,10 @@ function invalidSyntax(): ChemicalEquationNormalization {
   return { ok: false, error: { code: "CHEMICAL_EQUATION_INVALID_SYNTAX" } };
 }
 
-export function normalizeChemicalEquation(input: string): ChemicalEquationNormalization {
+export function normalizeChemicalEquation(
+  input: string,
+  preview = false,
+): ChemicalEquationNormalization {
   const source = input.trim();
   if (!source) return { ok: false, error: { code: "CHEMICAL_EQUATION_EMPTY" } };
 
@@ -68,7 +71,8 @@ export function normalizeChemicalEquation(input: string): ChemicalEquationNormal
   }
 
   try {
-    katex.renderToString(normalized, {
+    const html = katex.renderToString(normalized, {
+      displayMode: preview,
       throwOnError: true,
       // 中文反应条件（如“浓 H_{2}SO_{4}”“加热”）在数学模式下会触发
       // unicodeTextInMathMode 警告。仅忽略这一展示兼容警告，保持用户和
@@ -78,7 +82,7 @@ export function normalizeChemicalEquation(input: string): ChemicalEquationNormal
       maxSize: 20,
       maxExpand: 1_000,
     });
-    return { ok: true, value: normalized };
+    return { ok: true, value: normalized, ...(preview ? { html } : {}) };
   } catch {
     return invalidSyntax();
   }

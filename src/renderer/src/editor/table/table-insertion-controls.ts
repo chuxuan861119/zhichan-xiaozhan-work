@@ -81,19 +81,55 @@ export const TableInsertionControls = Extension.create({
             if (!(event.target instanceof Node) || !surface?.contains(event.target)) return hide();
             for (const table of view.dom.querySelectorAll("table")) {
               const bounds = table.getBoundingClientRect();
-              const row = event.clientX >= bounds.left - 32 && event.clientX <= bounds.left - 2;
-              const column = event.clientY >= bounds.top - 32 && event.clientY <= bounds.top - 2;
+              const row =
+                event.clientX >= bounds.left - 32 &&
+                event.clientX <= bounds.left - 2 &&
+                event.clientY >= bounds.top - 9 &&
+                event.clientY <= bounds.bottom + 9;
+              const column =
+                event.clientY >= bounds.top - 32 &&
+                event.clientY <= bounds.top - 2 &&
+                event.clientX >= bounds.left - 9 &&
+                event.clientX <= bounds.right + 9;
               if (!row && !column) continue;
               let nearest: InsertionTarget | null = null;
               let distance = 9;
-              for (const tr of table.rows)
+              const rows = table.rows;
+              // Top edges are ordered in table row order. Find the first nearby
+              // row without reading the layout of every intervening cell.
+              const bottomEdge = row && Math.abs(bounds.bottom - event.clientY) < 9;
+              let firstNear = 0;
+              if (row && !column) {
+                let last = rows.length;
+                while (firstNear < last) {
+                  const middle = (firstNear + last) >>> 1;
+                  const top = rows[middle]!.getBoundingClientRect().top;
+                  if (top < event.clientY - 11) firstNear = middle + 1;
+                  else last = middle;
+                }
+              }
+              for (let index = bottomEdge ? 0 : firstNear; index < rows.length; index++) {
+                const tr = rows[index]!;
+                const columnCandidate = column && tr.rowIndex === 0;
+                // The last edge may belong to a cell spanning from an earlier row.
+                const rowTop = row && !bottomEdge ? tr.getBoundingClientRect().top : 0;
+                if (!columnCandidate && !bottomEdge && (!row || rowTop > event.clientY + 11)) break;
+                const rowCandidate = row && (bottomEdge || Math.abs(rowTop - event.clientY) < 11);
+                if (!rowCandidate && !columnCandidate) continue;
                 for (const cell of tr.cells) {
+                  if (
+                    bottomEdge &&
+                    !columnCandidate &&
+                    index < firstNear &&
+                    tr.rowIndex + cell.rowSpan < rows.length
+                  )
+                    continue;
                   const rect = cell.getBoundingClientRect();
                   for (const axis of ["row", "column"] as const) {
                     if (
                       axis === "row"
-                        ? !row || Math.abs(rect.left - bounds.left) > 2
-                        : !column || Math.abs(rect.top - bounds.top) > 2
+                        ? !rowCandidate || Math.abs(rect.left - bounds.left) > 2
+                        : !columnCandidate || Math.abs(rect.top - bounds.top) > 2
                     )
                       continue;
                     for (const side of ["before", "after"] as const) {
@@ -129,6 +165,7 @@ export const TableInsertionControls = Extension.create({
                     }
                   }
                 }
+              }
               if (nearest) return show(nearest);
             }
             hide();

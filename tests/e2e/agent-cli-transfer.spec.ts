@@ -10,10 +10,18 @@ import { acceptAgentCliPolicy, waitForMainWindow } from "./helpers/workbench.js"
 const exec = promisify(execFile);
 
 test("hidden CLI full transfer: encrypted import, scheduling response, restart validation and new authorization", async () => {
-  // Windows verifies directory ACLs per CLI call and this flow owns four app startups.
+  // Windows verifies directory ACLs per CLI call and this flow owns several app startups.
   test.setTimeout(process.platform === "win32" ? 240000 : 120000);
   const root = await mkdtemp(join(tmpdir(), "zxw-xfer-"));
-  const entry = await createRequire(import.meta.url)("./fixtures/background-electron.cjs")();
+  const outputRoot = process.env.PATENT_WORKBENCH_E2E_OUTPUT ?? "out";
+  const entry = await createRequire(import.meta.url)("./fixtures/background-electron.cjs")(
+    join(outputRoot, "main/index.js"),
+  );
+  const cliEntry = resolve(outputRoot, "cli/index.cjs");
+  const cliRuntime = resolve(
+    outputRoot,
+    process.platform === "win32" ? "cli/runtime/node.exe" : "cli/runtime/node",
+  );
   // The test owns restart timing so the replacement remains hidden and under Playwright control.
   await writeFile(
     entry,
@@ -60,13 +68,11 @@ test("hidden CLI full transfer: encrypted import, scheduling response, restart v
       let stdout: string;
       try {
         stdout = (
-          await exec(
-            resolve(
-              process.platform === "win32" ? "out/cli/runtime/node.exe" : "out/cli/runtime/node",
-            ),
-            [resolve("out/cli/index.cjs"), ...args, "--home", home, "--json"],
-            { env, timeout: 20000, windowsHide: true },
-          )
+          await exec(cliRuntime, [cliEntry, ...args, "--home", home, "--json"], {
+            env,
+            timeout: 20000,
+            windowsHide: true,
+          })
         ).stdout;
       } catch (error) {
         stdout = (error as { stdout: string }).stdout;
@@ -104,6 +110,12 @@ test("hidden CLI full transfer: encrypted import, scheduling response, restart v
       await page.keyboard.press("Escape");
       await expect.poll(async () => (await cli("instance", "list")).value.instances.length).toBe(1);
       const instance = (await cli("instance", "list")).value.instances[0].instanceId;
+      if (!fresh) {
+        expect(await cli("global", "transfer", "read", "--instance", instance)).toMatchObject({
+          ok: false,
+          error: { code: "AUTH_REQUIRED" },
+        });
+      }
       expect(
         (await input(["connect", "--instance", instance], { requested: { createLimit: 1 } })).value
           .status,
@@ -180,9 +192,38 @@ test("hidden CLI full transfer: encrypted import, scheduling response, restart v
     await target.wait(
       await target.input(["global", "transfer", "import", "discard"], { importId: first.importId }),
     );
-    const prepared = await target.wait(
+    const abandoned = await target.wait(
       await target.input(["global", "transfer", "import", "prepare"], {
         path,
+        password: "test-package-password",
+      }),
+    );
+    // The GUI revoke path must retire the prepared import and release its staging slot.
+    const targetPage = await waitForMainWindow(target.app);
+    await targetPage.getByRole("button", { name: "设置", exact: true }).click();
+    const targetSettings = targetPage.getByRole("dialog", { name: "设置", exact: true });
+    await targetSettings
+      .getByRole("button", { name: "Agent CLI（实验功能）", exact: true })
+      .click();
+    const revoke = targetSettings.getByRole("button", { name: /^撤销 .+ 授权$/u });
+    await revoke.click();
+    await expect(revoke).toHaveCount(0);
+    await targetPage.keyboard.press("Escape");
+    expect(await target.cli("global", "transfer", "read")).toMatchObject({
+      ok: false,
+      error: { code: expect.stringMatching(/^AUTH_(REVOKED|REQUIRED)$/u) },
+    });
+    const renewedWorkspace = await target.authorize();
+    expect(
+      await target.input(["global", "transfer", "import", "read"], {
+        importId: abandoned.importId,
+      }),
+    ).toMatchObject({ ok: false, error: { code: "NOT_FOUND" } });
+    const renewedPath = join(renewedWorkspace.importDirectory, "all.zxwbackup");
+    await writeFile(renewedPath, await readFile(output));
+    const prepared = await target.wait(
+      await target.input(["global", "transfer", "import", "prepare"], {
+        path: renewedPath,
         password: "test-package-password",
       }),
     );
@@ -229,6 +270,10 @@ test("hidden CLI full transfer: encrypted import, scheduling response, restart v
         },
       });
       expect((await restarted.cli("patent", "list")).value.items).toEqual([]);
+      const migratedPage = await waitForMainWindow(restarted.app);
+      await expect(
+        migratedPage.getByRole("article", { name: "整库恢复验证", exact: true }),
+      ).toBeVisible();
     }
 
     // Close auto-shown CLI creations through the normal GUI handshake before relocation.
@@ -261,6 +306,37 @@ test("hidden CLI full transfer: encrypted import, scheduling response, restart v
         BrowserWindow.getAllWindows().every((w) => !w.isVisible()),
       ),
     ).toBe(true);
+
+    const openEntrySettings = async (app: ElectronApplication) => {
+      const page = await waitForMainWindow(app);
+      await page.getByRole("button", { name: "设置", exact: true }).click();
+      const settings = page.getByRole("dialog", { name: "设置", exact: true });
+      await settings.getByRole("button", { name: "Agent CLI（实验功能）", exact: true }).click();
+      return {
+        page,
+        toggle: settings.getByRole("checkbox", { name: "启用 Agent CLI", exact: true }),
+      };
+    };
+    const { page, toggle } = await openEntrySettings(relocated.app);
+    await expect(toggle).toBeChecked();
+    await toggle.click();
+    await expect(toggle).not.toBeChecked();
+    await expect
+      .poll(async () => (await relocated.cli("instance", "list")).value.instances)
+      .toEqual([]);
+    await page.keyboard.press("Escape");
+    const relocatedProcess = relocated.app.process();
+    const quitting = relocated.app.waitForEvent("close", { timeout: 20000 });
+    await relocated.app.evaluate(({ app }) => {
+      setTimeout(() => app.quit(), 50);
+    });
+    await quitting;
+    await expect.poll(() => relocatedProcess.exitCode).toBe(0);
+
+    const stopped = await make("source");
+    const entrySettings = await openEntrySettings(stopped.app);
+    await expect(entrySettings.toggle).not.toBeChecked();
+    expect((await stopped.cli("instance", "list")).value.instances).toEqual([]);
   } catch (error) {
     console.error(error);
     throw error;

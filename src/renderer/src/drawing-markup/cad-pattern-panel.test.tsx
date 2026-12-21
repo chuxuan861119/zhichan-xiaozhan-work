@@ -40,20 +40,41 @@ afterEach(() => {
 });
 
 test("new hatch restores only appearance preferences, while existing hatch properties take precedence", async () => {
-  localStorage.setItem("patent-workbench:cad-hatch-preferences:v1", JSON.stringify({
-    pattern: "ANSI38", scale: "4.5", hatchAngle: "30", islandStyle: "outer", gapTolerance: "0.2",
-    rows: "99", handles: ["OLD"], points: [[100, 100]],
-  }));
-  const {props, rerender} = setup({mode:"hatch",handles:[],points:[]});
+  localStorage.setItem(
+    "patent-workbench:cad-hatch-preferences:v1",
+    JSON.stringify({
+      pattern: "ANSI38",
+      scale: "4.5",
+      hatchAngle: "30",
+      islandStyle: "outer",
+      gapTolerance: "0.2",
+      rows: "99",
+      handles: ["OLD"],
+      points: [[100, 100]],
+    }),
+  );
+  const { props, rerender } = setup({ mode: "hatch", handles: [], points: [] });
   expect((screen.getByLabelText("填充比例") as HTMLInputElement).value).toBe("4.5");
   expect((screen.getByLabelText("填充角度（°）") as HTMLInputElement).value).toBe("30");
   expect((screen.getByLabelText("填充策略") as HTMLSelectElement).value).toBe("outer");
   expect((screen.getByLabelText("缺口容差") as HTMLInputElement).value).toBe("0.2");
-  expect((screen.getByRole("button", {name:"应用"}) as HTMLButtonElement).disabled).toBe(true);
-  const query = vi.fn().mockImplementation(async command => command === "properties"
-    ? {objects:[{geometry:{pattern:"ANSI31",scale:2,angle:0,style:2}}]} : scene);
-  rerender(<CadPatternPanel {...props} handles={["A"]} scene={{...scene, entities:[{handle:"A",type:"Hatch",layer:"0"}]}} query={query} />);
-  await act(async()=>{});
+  expect((screen.getByRole("button", { name: "应用" }) as HTMLButtonElement).disabled).toBe(true);
+  const query = vi
+    .fn()
+    .mockImplementation(async (command) =>
+      command === "properties"
+        ? { objects: [{ geometry: { pattern: "ANSI31", scale: 2, angle: 0, style: 2 } }] }
+        : scene,
+    );
+  rerender(
+    <CadPatternPanel
+      {...props}
+      handles={["A"]}
+      scene={{ ...scene, entities: [{ handle: "A", type: "Hatch", layer: "0" }] }}
+      query={query}
+    />,
+  );
+  await act(async () => {});
   expect((screen.getByLabelText("填充比例") as HTMLInputElement).value).toBe("2");
   expect((screen.getByLabelText("填充策略") as HTMLSelectElement).value).toBe("ignore");
 });
@@ -76,6 +97,30 @@ test("hover previews without picking, saving or enabling apply, and leave clears
   expect((screen.getByRole("button", { name: "应用" }) as HTMLButtonElement).disabled).toBe(true);
   act(() => ref.current!.hover(null));
   expect(props.preview).toHaveBeenLastCalledWith(null);
+});
+
+test("complex hatch hover suggests available cleanup and smaller closed regions, not removed boundary picking", async () => {
+  const ref = createRef<CadPatternHandle>();
+  const { props } = setup({
+    ref,
+    mode: "hatch",
+    handles: [],
+    points: [],
+    query: vi.fn().mockResolvedValue({
+      ...scene,
+      acceptedPointIndices: [],
+      rejectedPointIndices: [0],
+      tooComplexPointIndices: [0],
+    }),
+  });
+  act(() => ref.current!.hover({ x: 4, y: 5 }));
+  await act(async () => vi.advanceTimersByTime(80));
+  expect(props.hint).toHaveBeenLastCalledWith(
+    expect.stringMatching(/局部边界过于复杂.*Esc.*多余的线条.*直线.*较小的封闭区域/),
+  );
+  expect(vi.mocked(props.hint).mock.calls.flat().join(" ")).not.toContain("选择边界");
+  expect(props.apply).not.toHaveBeenCalled();
+  expect((screen.getByRole("button", { name: "应用" }) as HTMLButtonElement).disabled).toBe(true);
 });
 
 test("parameter changes keep the last preview visible while confirmation waits for the new result", async () => {
@@ -209,6 +254,38 @@ test("duplicate and open picks are removed from the region list before enabling 
   await act(async () => vi.advanceTimersByTime(200));
   expect(props.hint).toHaveBeenLastCalledWith(expect.stringContaining("未闭合"));
 });
+test("a complex second pick is removed without losing the confirmed first pick", async () => {
+  const removePoint = vi.fn();
+  const points = [
+    { x: 1, y: 1 },
+    { x: 100, y: 100 },
+  ];
+  const prefix = { ...scene, acceptedPointIndices: [0], rejectedPointIndices: [] };
+  const query = vi.fn(async (command: string, request?: { params?: { points?: number[][] } }) =>
+    command !== "bridge.preview_modify"
+      ? []
+      : request?.params?.points?.length === 2
+        ? { ...prefix, rejectedPointIndices: [1], tooComplexPointIndices: [1] }
+        : prefix,
+  );
+  const { props, rerender } = setup({ mode: "hatch", handles: [], points, removePoint, query });
+  await act(async () => vi.advanceTimersByTime(200));
+  expect(removePoint.mock.calls).toEqual([[1]]);
+  expect(props.hint).toHaveBeenLastCalledWith(
+    expect.stringMatching(
+      /局部边界过于复杂.*其他有效区域保留.*完成.*多余的线条.*直线.*较小的封闭区域/,
+    ),
+  );
+  expect(props.preview).toHaveBeenLastCalledWith(
+    expect.objectContaining({ acceptedPointIndices: [0] }),
+  );
+  rerender(<CadPatternPanel {...props} points={points.slice(0, 1)} />);
+  await act(async () => vi.advanceTimersByTime(200));
+  expect(vi.mocked(props.hint).mock.calls.flat().join(" ")).not.toContain("选择边界");
+  fireEvent.click(screen.getByRole("button", { name: "应用" }));
+  expect(props.apply).toHaveBeenCalledWith("hatch", expect.objectContaining({ points: [[1, 1]] }));
+});
+
 test("confirmation waits for current preview; parameter changes invalidate old preview", async () => {
   let resolve!: (s: CadScene) => void;
   const query = vi
@@ -390,15 +467,24 @@ test("hatch displays concise values but retains the actual scale and angle", asy
 });
 
 test("imported near-zero hatch angles display normally without changing their precision", async () => {
-  const angle = 0.0028 * Math.PI / 180;
-  const query = vi.fn().mockImplementation(async command => command === "properties"
-    ? {objects:[{geometry:{pattern:"ANSI31",scale:1,angle,style:0}}]} : scene);
-  const {props} = setup({mode:"hatch",scene:{...scene,entities:[{handle:"A",type:"Hatch",layer:"0"}]},query});
+  const angle = (0.0028 * Math.PI) / 180;
+  const query = vi
+    .fn()
+    .mockImplementation(async (command) =>
+      command === "properties"
+        ? { objects: [{ geometry: { pattern: "ANSI31", scale: 1, angle, style: 0 } }] }
+        : scene,
+    );
+  const { props } = setup({
+    mode: "hatch",
+    scene: { ...scene, entities: [{ handle: "A", type: "Hatch", layer: "0" }] },
+    query,
+  });
   await act(async () => {});
-  expect(screen.getByLabelText("填充角度（°）")).toHaveProperty("value","0");
+  expect(screen.getByLabelText("填充角度（°）")).toHaveProperty("value", "0");
   await act(async () => vi.advanceTimersByTime(200));
-  fireEvent.click(screen.getByRole("button",{name:"应用"}));
-  expect(props.apply).toHaveBeenCalledWith("hatchedit",expect.objectContaining({angle:0.0028}));
+  fireEvent.click(screen.getByRole("button", { name: "应用" }));
+  expect(props.apply).toHaveBeenCalledWith("hatchedit", expect.objectContaining({ angle: 0.0028 }));
 });
 test("protected objects never request a preview or allow a commit", async () => {
   const { props } = setup({ protectedHandles: ["A"] });

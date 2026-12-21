@@ -235,13 +235,13 @@ test.each([7, 31, 97])("mixed table operations remain saveable (seed %s)", (seed
         editor.state.doc.descendants((node) => {
           if (node.type.name === "table") {
             expect(TableMap.get(node).problems, `${step}: ${command}`).toBeNull();
-            const headers: boolean[] = [];
-            node.firstChild?.forEach((cell) => {
-              headers.push(cell.type.name === "tableHeader");
-            });
-            expect(node.attrs.headerRowCount).toBe(
-              headers.length > 0 && headers.every(Boolean) ? 1 : 0,
-            );
+            let headerRows = 0;
+            for (const row of node.content.content) {
+              if (!row.childCount && headerRows >= node.attrs.headerRowCount) break;
+              if (row.content.content.some((cell) => cell.type.name !== "tableHeader")) break;
+              headerRows++;
+            }
+            expect(node.attrs.headerRowCount).toBe(headerRows);
           }
         });
         const saved = tiptapToPatentBookDocument(editor.getJSON(), base, new Set());

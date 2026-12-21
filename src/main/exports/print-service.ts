@@ -23,6 +23,7 @@ import {
   PrintTimeoutError,
 } from "./print-error.js";
 import { preparePrintFonts } from "./print-font-jobs.js";
+import { fitPrintFormulas } from "./print-formula-fit.js";
 import { renderPrintDocumentsHtml, renderPrintHtml } from "./print-template.js";
 
 export type PrintJobRequest = {
@@ -200,6 +201,7 @@ async function loadPrintDocument(window: PrintWindow, url: string): Promise<void
   });
   await Promise.all([window.loadURL(url), loaded]);
   await window.webContents.executeJavaScript("document.fonts.ready.then(() => true)", true);
+  await window.webContents.executeJavaScript(`(${fitPrintFormulas.toString()})()`, false);
 }
 
 function handlePrintCallback(

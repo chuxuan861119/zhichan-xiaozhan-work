@@ -1,10 +1,10 @@
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
+import { INSTALLATION_TERMS } from "../../../shared/usage-statistics/installation";
 import {
   USAGE_TERMS,
   type UsageChoice,
   type UsageState,
 } from "../../../shared/usage-statistics/model";
-import { INSTALLATION_TERMS } from "../../../shared/usage-statistics/installation";
 import { SpatialCollapse } from "../shared/spatial-collapse";
 import "./preference-pages.css";
 import "./usage-statistics-settings.css";
@@ -153,6 +153,17 @@ export function UsageStatisticsSettings({ embedded = false }: { embedded?: boole
           ? `${statusLabels[state.status]}：${state.message}`
           : "当前环境无法读取使用统计选项。"}
       </p>
+      {state?.enabled && state.accepted && state.diagnostics !== undefined && (
+        <label>
+          <input
+            type="checkbox"
+            checked={state.diagnostics}
+            disabled={usage?.busy}
+            onChange={(e) => void usage?.choose({ enabled: true, diagnostics: e.target.checked })}
+          />
+          参与功能和运行质量统计（可选）。仅统计交互时长、功能次数、更新目标和结果、启动耗时与窗口异常，不发送文稿、输入内容或文件路径。
+        </label>
+      )}
       {state?.enabled && !state.accepted ? (
         <button type="button" disabled={usage?.busy} onClick={() => setNotice("choice")}>
           查看统计告知并选择
@@ -176,7 +187,9 @@ export function UsageStatisticsSettings({ embedded = false }: { embedded?: boole
         <p>尚未尝试上报。</p>
       )}
       <p>
-        {installationMode ? INSTALLATION_TERMS[4] : "关闭立即停止统计并丢弃未发送计数；已进入汇总的贡献无法按个人定位删除。您可在此查看完整告知并选择是否参与，已有关闭选择不会因查看或确认协议而自动恢复。"}
+        {installationMode
+          ? INSTALLATION_TERMS[4]
+          : "关闭立即停止统计并丢弃未发送计数；已进入汇总的贡献无法按个人定位删除。您可在此查看完整告知并选择是否参与，已有关闭选择不会因查看或确认协议而自动恢复。"}
       </p>
       <div className="usage-policy-links">
         {embedded ? (
@@ -209,7 +222,9 @@ export function UsageStatisticsSettings({ embedded = false }: { embedded?: boole
               </p>
               <p>
                 接收方：{state.disclosure.recipient}；存储地域：{state.disclosure.region}。
-                {installationMode ? '安装明细保留 90 天。' : `汇总数据保留 ${state.disclosure.retentionMonths} 个月。`}
+                {installationMode
+                  ? "安装明细保留 90 天。"
+                  : `汇总数据保留 ${state.disclosure.retentionMonths} 个月。`}
               </p>
               <p>{state.disclosure.securityLogNotice}</p>
             </>
@@ -219,7 +234,8 @@ export function UsageStatisticsSettings({ embedded = false }: { embedded?: boole
             </p>
           )}
           <p>
-            本机保存选择、告知版本、当前日计数、7 天待补发日报、已结算日期及最近尝试结果。{installationMode ? "参与时也会保存随机安装编号。" : ""} 告知范围更新后需重新确认。
+            本机保存选择、告知版本、当前日计数、7 天待补发日报、已结算日期及最近尝试结果。
+            {installationMode ? "参与时也会保存随机安装编号。" : ""} 告知范围更新后需重新确认。
           </p>
           <div className="usage-policy-links">
             {notice === "choice" ? (

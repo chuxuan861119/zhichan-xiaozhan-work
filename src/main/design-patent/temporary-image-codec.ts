@@ -1,19 +1,15 @@
 import { fileTypeFromBuffer } from "file-type";
 import sharp from "sharp";
-import type { TemporaryRasterExport } from "../../shared/ipc/temporary-images.js";
+import {
+  type TemporaryRasterExport,
+  TemporaryRasterFormatSchema,
+} from "../../shared/ipc/temporary-images.js";
 import { decodeBmpToBgra } from "../assets/image-importer.js";
+import { encodeTemporaryImagePdf } from "./temporary-image-pdf.js";
 
 export const TEMPORARY_IMAGE_MAX_BYTES = 50 * 1024 * 1024;
 export const TEMPORARY_IMAGE_MAX_PIXELS = 40_000_000;
-export const TEMPORARY_EXPORT_FORMATS = [
-  "png",
-  "jpeg",
-  "webp",
-  "avif",
-  "tiff",
-  "gif",
-  "bmp",
-] as const;
+export const TEMPORARY_EXPORT_FORMATS = TemporaryRasterFormatSchema.options;
 export type TemporaryExportFormat = (typeof TEMPORARY_EXPORT_FORMATS)[number];
 export type TemporaryRasterOptions = TemporaryRasterExport["options"];
 const inputOptions = {
@@ -120,6 +116,21 @@ export async function encodeTemporaryRaster(
   let pipeline = sharp(bytes, inputOptions)
     .resize({ width, height, fit: "inside" })
     .toColourspace("srgb");
+  if (options.format === "pdf") {
+    const density = bounded(options.density ?? 72, 1200);
+    const { data, info } = await pipeline
+      .flatten({ background: options.background ?? "#ffffff" })
+      .removeAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    return encodeTemporaryImagePdf(
+      data,
+      info.width,
+      info.height,
+      density,
+      TEMPORARY_IMAGE_MAX_BYTES,
+    );
+  }
   if (options.density !== undefined) {
     const density = bounded(options.density, 1200);
     // withMetadata preserves source EXIF; first strip it rather than carrying GPS into output.

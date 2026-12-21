@@ -59,7 +59,6 @@ export function AiCorrectionSettingsDialog({
   const [credentialProfileIds, setCredentialProfileIds] = useState<string[]>([]);
   const [credentialStatusUnknown, setCredentialStatusUnknown] = useState(false);
   const [editor, setEditor] = useState<AiModelEditorState | null>(null);
-  const [discoveredModels, setDiscoveredModels] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [discoveringModels, setDiscoveringModels] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -75,7 +74,6 @@ export function AiCorrectionSettingsDialog({
   useEffect(() => {
     if (!open) return;
     setEditor(null);
-    setDiscoveredModels([]);
     setDiscoveringModels(false);
     setMessage(null);
     setError(null);
@@ -128,11 +126,14 @@ export function AiCorrectionSettingsDialog({
     if (!editor) return;
     const wasNew = editor.isNew;
     const preset = presetFor(editor.providerId);
-    const modelLabel = preset?.models.find((model) => model.id === editor.model)?.label;
+    const modelLabel =
+      editor.catalog?.find((item) => item.id === editor.model)?.name ??
+      preset?.models.find((model) => model.id === editor.model)?.label;
     const profile: AiModelProfile = {
       profileId: editor.profileId,
       providerId: "deepseek",
-      displayName: `${preset?.label.split(" /")[0]} · ${modelLabel ?? editor.model}`,
+      displayName: `${preset?.label.split(" /")[0]} · ${modelLabel ?? editor.model}`.slice(0, 120),
+      ...(editor.catalog?.length ? { catalog: editor.catalog } : {}),
       baseUrl: preset?.baseUrl ?? editor.baseUrl.trim(),
       model: editor.model.trim(),
     };
@@ -147,25 +148,22 @@ export function AiCorrectionSettingsDialog({
       : settings.profiles.map((candidate) =>
           candidate.profileId === profile.profileId ? profile : candidate,
         );
-    const updated = await window.patentApi.aiCorrection.updateSettings({
+    const nextSettings = {
       ...settings,
       profiles,
       activeProfileId: settings.activeProfileId ?? profile.profileId,
-    });
+    };
+    const updated = editor.apiKey.trim()
+      ? await window.patentApi.aiCorrection.setApiKey({
+          profileId: profile.profileId,
+          apiKey: editor.apiKey,
+          settings: nextSettings,
+          ...(resetUnavailable ? { resetUnavailable: true } : {}),
+        })
+      : await window.patentApi.aiCorrection.updateSettings(nextSettings);
     if (!updated.ok) throw new Error(updated.error.message);
     applyState(updated.value);
     onSettingsChanged();
-    if (wasNew) setEditor({ ...editor, isNew: false });
-    if (editor.apiKey.trim()) {
-      const keyed = await window.patentApi.aiCorrection.setApiKey({
-        profileId: profile.profileId,
-        apiKey: editor.apiKey,
-        ...(resetUnavailable ? { resetUnavailable: true } : {}),
-      });
-      if (!keyed.ok) throw new Error(keyed.error.message);
-      applyState(keyed.value);
-      onSettingsChanged();
-    }
     if (embedded && onBack) {
       setEditor(null);
       onBack();
@@ -204,19 +202,28 @@ export function AiCorrectionSettingsDialog({
     const preset = presetFor(editor.providerId);
     const baseUrl = preset?.baseUrl ?? editor.baseUrl.trim();
     if (!baseUrl) throw new Error("请先填写服务地址。");
-    if (!editor.apiKey.trim()) {
+    if (!editor.apiKey.trim() && editor.isNew) {
       throw new Error("请先输入 API Key。");
     }
     const result = await window.patentApi.aiCorrection.discoverModels({
       providerId: "deepseek",
       baseUrl: "https://api.deepseek.com",
-      apiKey: editor.apiKey,
+      ...(editor.apiKey.trim() ? { apiKey: editor.apiKey } : { profileId: editor.profileId }),
     });
     if (!result.ok) throw new Error(result.error.message);
-    setDiscoveredModels(result.value.models);
-    if (result.value.models.length > 0 && !result.value.models.includes(editor.model)) {
-      setEditor({ ...editor, model: result.value.models[0] ?? editor.model });
-    }
+    const catalog = result.value.catalog ?? result.value.models.map((id) => ({ id, levels: [] }));
+    if (!catalog.length) throw new Error("未读取到可用的文字模型，原配置已保留。");
+    setEditor((current) =>
+      current?.profileId === editor.profileId && current.apiKey === editor.apiKey
+        ? {
+            ...current,
+            catalog,
+            model: catalog.some((item) => item.id === current.model)
+              ? current.model
+              : catalog[0]!.id,
+          }
+        : current,
+    );
     setMessage(`连接验证成功，已读取 ${result.value.models.length} 个可用模型。`);
   };
 
@@ -311,7 +318,6 @@ export function AiCorrectionSettingsDialog({
         "aria-label": editor?.isNew ? "添加模型" : "编辑模型",
       };
   const openNewModelEditor = () => {
-    setDiscoveredModels([]);
     setDiscoveringModels(false);
     setMessage(null);
     setError(null);
@@ -403,6 +409,9 @@ export function AiCorrectionSettingsDialog({
                       {isDefault ? <span className="ai-model-badge">默认</span> : null}
                     </div>
                     <code>{profile.model}</code>
+                    {profile.catalog?.length && hasCredential ? (
+                      <span>助手可选 {profile.catalog.length} 个模型</span>
+                    ) : null}
                     <span
                       className={
                         hasCredential || profile.providerId === "ollama" ? "is-ready" : "is-warning"
@@ -460,7 +469,6 @@ export function AiCorrectionSettingsDialog({
                     <button
                       type="button"
                       onClick={() => {
-                        setDiscoveredModels([]);
                         setDiscoveringModels(false);
                         setMessage(null);
                         setError(null);
@@ -598,7 +606,6 @@ export function AiCorrectionSettingsDialog({
                     const providerId = event.target.value as AiProviderId;
                     const preset = presetFor(providerId);
                     const model = preset?.models[0];
-                    setDiscoveredModels([]);
                     setDiscoveringModels(false);
                     setMessage(null);
                     setError(null);
@@ -648,37 +655,32 @@ export function AiCorrectionSettingsDialog({
                     </button>
                   </div>
                   <label className="ai-model-field">
-                    模型
+                    默认模型
                     <select
                       aria-label="模型"
+                      disabled={busy}
                       value={editor.model}
                       onChange={(event) => setEditor({ ...editor, model: event.target.value })}
                     >
-                      {presetFor(editor.providerId)?.models.map((model) => (
-                        <option key={model.id} value={model.id}>
-                          {model.label}
-                          {"recommended" in model && model.recommended ? "（推荐）" : ""}
-                        </option>
-                      ))}
-                      {discoveredModels.filter(
-                        (modelId) =>
-                          !presetFor(editor.providerId)?.models.some(({ id }) => id === modelId),
-                      ).length > 0 ? (
-                        <optgroup label="账户可用的其他模型">
-                          {discoveredModels
-                            .filter(
-                              (modelId) =>
-                                !presetFor(editor.providerId)?.models.some(
-                                  ({ id }) => id === modelId,
-                                ),
-                            )
-                            .map((modelId) => (
-                              <option key={modelId} value={modelId}>
-                                {modelId}
-                              </option>
-                            ))}
-                        </optgroup>
-                      ) : null}
+                      {editor.catalog?.length ? (
+                        editor.catalog.map(({ id, name }) => (
+                          <option key={id} value={id}>
+                            {name ?? id}
+                          </option>
+                        ))
+                      ) : (
+                        <>
+                          {presetFor(editor.providerId)?.models.map((model) => (
+                            <option key={model.id} value={model.id}>
+                              {model.label}
+                              {"recommended" in model && model.recommended ? "（推荐）" : ""}
+                            </option>
+                          ))}
+                          {!presetFor(editor.providerId)?.models.some(
+                            (item) => item.id === editor.model,
+                          ) && <option value={editor.model}>{editor.model}</option>}
+                        </>
+                      )}
                     </select>
                   </label>
                 </>
@@ -690,10 +692,18 @@ export function AiCorrectionSettingsDialog({
                   <input
                     aria-label="API Key"
                     type="password"
+                    disabled={busy}
                     autoComplete="new-password"
                     value={editor.apiKey}
                     placeholder={editor.isNew ? "输入 API Key" : "留空则保留已保存的密钥"}
-                    onChange={(event) => setEditor({ ...editor, apiKey: event.target.value })}
+                    onChange={(event) => {
+                      setMessage(null);
+                      setEditor({
+                        ...editor,
+                        apiKey: event.target.value,
+                        catalog: event.target.value.trim() ? undefined : savedEditor?.catalog,
+                      });
+                    }}
                   />
                   <small>
                     Key 在本机加密保存，调用时在本机解密并直连
@@ -704,12 +714,21 @@ export function AiCorrectionSettingsDialog({
               <div className="ai-model-discovery-row">
                 <button
                   type="button"
-                  disabled={busy || !editor.baseUrl.trim() || !editor.apiKey.trim()}
+                  disabled={
+                    busy ||
+                    !editor.baseUrl.trim() ||
+                    (!editor.apiKey.trim() &&
+                      (editor.isNew ||
+                        (!credentialStatusUnknown &&
+                          !credentialProfileIds.includes(editor.profileId))))
+                  }
                   onClick={() => void runModelDiscovery()}
                 >
                   {discoveringModels ? "正在验证…" : "验证并读取模型"}
                 </button>
-                <span>读取结果只用于当前配置，API Key 不会因此保存。</span>
+                <span>
+                  读取并保存后，助手可用同一把 Key 切换模型。默认模型用于 AI 纠错和新对话。
+                </span>
               </div>
               <SpatialPresence>
                 {discoveringModels ? (

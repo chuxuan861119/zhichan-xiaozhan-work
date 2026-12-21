@@ -1,6 +1,9 @@
 import { request } from "node:https";
+import {
+  type InstallationUsage,
+  InstallationUsageSchema,
+} from "../../shared/usage-statistics/installation.js";
 import { type DailyAggregate, DailyAggregateSchema } from "../../shared/usage-statistics/model.js";
-import { InstallationUsageSchema, type InstallationUsage } from "../../shared/usage-statistics/installation.js";
 import { secureUsageEndpoint } from "./usage-statistics-config.js";
 
 /** Separate Node TLS request: no browser session, cookies, credentials or redirects. */
@@ -9,7 +12,11 @@ export function sendUsageAggregate(
   payload: DailyAggregate | InstallationUsage,
   signal: AbortSignal,
 ): Promise<number> {
-  const body = JSON.stringify(payload.schema_version === 6 ? InstallationUsageSchema.parse(payload) : DailyAggregateSchema.parse(payload));
+  const body = JSON.stringify(
+    payload.schema_version === 6
+      ? InstallationUsageSchema.parse(payload)
+      : DailyAggregateSchema.parse(payload),
+  );
   if (Buffer.byteLength(body) > 2048)
     return Promise.reject(new Error("Statistics payload too large"));
   return new Promise((resolve, reject) => {

@@ -7,6 +7,10 @@ import type { ApplicationBuildInfo } from "./src/shared/build-info.js";
 const fromRoot = (relativePath: string) => fileURLToPath(new URL(relativePath, import.meta.url));
 
 export default defineConfig(async ({ command }) => {
+  const require = createRequire(import.meta.url);
+  const { retouchPdfAssets } = require("./build/retouch-pdf-assets.cjs") as {
+    retouchPdfAssets: () => import("vite").Plugin;
+  };
   if (command === "serve") {
     const { prepareDevelopment } = createRequire(import.meta.url)(
       "./build/prepare-development.cjs",
@@ -30,7 +34,13 @@ export default defineConfig(async ({ command }) => {
     };
   };
   const rendererDevelopment = rendererDevelopmentOptions(fromRoot("."));
-  const define = { __APPLICATION_BUILD_INFO__: JSON.stringify(info) };
+  const { harnessWorker } = require("./build/harness-worker.cjs") as {
+    harnessWorker: () => import("vite").Plugin;
+  };
+  const define = {
+    __APPLICATION_BUILD_INFO__: JSON.stringify(info),
+    __HARNESS_PREVIEW__: JSON.stringify(true),
+  };
   const buildInfoAsset = () => ({
     name: "application-build-info",
     generateBundle(this: {
@@ -45,8 +55,11 @@ export default defineConfig(async ({ command }) => {
   });
   return {
     main: {
-      define,
-      plugins: [buildInfoAsset()],
+      define: {
+        ...define,
+        __HARNESS_DEV_NODE__: JSON.stringify(command === "serve" ? process.execPath : null),
+      },
+      plugins: [buildInfoAsset(), harnessWorker()],
       build: {
         rollupOptions: {
           input: {
@@ -81,7 +94,7 @@ export default defineConfig(async ({ command }) => {
         host: "127.0.0.1",
       },
       define,
-      plugins: [react(), buildInfoAsset()],
+      plugins: [react(), buildInfoAsset(), retouchPdfAssets()],
       resolve: {
         dedupe: rendererDevelopment.resolve.dedupe,
         alias: {

@@ -60,12 +60,14 @@ export function TemporaryExportDialog({
       <label>
         格式
         <select value={format} onChange={(event) => setFormat(event.target.value as typeof format)}>
-          {(["png", "jpeg", "webp", "avif", "tiff", "bmp", "gif", "psd"] as const).map((value) => (
-            <option key={value} value={value}>
-              {value.toUpperCase()}
-              {value === "gif" ? "（静态）" : ""}
-            </option>
-          ))}
+          {(["png", "jpeg", "webp", "avif", "tiff", "bmp", "gif", "psd", "pdf"] as const).map(
+            (value) => (
+              <option key={value} value={value}>
+                {value.toUpperCase()}
+                {value === "gif" ? "（静态）" : ""}
+              </option>
+            ),
+          )}
         </select>
       </label>
       <label>
@@ -128,7 +130,7 @@ export function TemporaryExportDialog({
           />
         </label>
       ) : null}
-      {["jpeg", "bmp"].includes(format) ? (
+      {["jpeg", "bmp", "pdf"].includes(format) ? (
         <label>
           透明区域底色
           <input
@@ -141,7 +143,9 @@ export function TemporaryExportDialog({
       <p>
         {format === "psd"
           ? "PSD保留基础栅格图层、图层蒙版和画布外像素，不包含操作历史、选区和Photoshop高级功能。"
-          : "平面图片不保留可继续编辑的图层。"}
+          : format === "pdf"
+            ? "每张图片导出为一个单页 PDF。页面实际尺寸由像素尺寸和分辨率决定。"
+            : "平面图片不保留可继续编辑的图层。"}
         导出时移除原始隐私元数据。
       </p>
       <div className="dialog-actions">
@@ -216,6 +220,84 @@ export function TemporaryFrameDialog({
           取消
         </button>
         <button type="button" className="primary-button" onClick={() => onFinish(page)}>
+          打开
+        </button>
+      </div>
+    </dialog>
+  );
+}
+
+export type TemporaryPdfImportOptions = { page: number; density: number };
+
+export function TemporaryPdfImportDialog({
+  count,
+  name,
+  onFinish,
+}: {
+  count: number;
+  name: string;
+  onFinish(options: TemporaryPdfImportOptions | null): void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [page, setPage] = useState(1);
+  const [density, setDensity] = useState(300);
+  useEffect(() => {
+    const element = dialog.current;
+    element?.showModal();
+    return () => element?.close();
+  }, []);
+  const valid =
+    Number.isInteger(page) &&
+    page >= 1 &&
+    page <= count &&
+    Number.isInteger(density) &&
+    density >= 1 &&
+    density <= 1200;
+  return (
+    <dialog
+      ref={dialog}
+      className="klecks-size-dialog"
+      aria-label="导入 PDF"
+      onCancel={(event) => {
+        event.preventDefault();
+        onFinish(null);
+      }}
+    >
+      <h2>导入 PDF</h2>
+      <p>
+        {name} · 共 {count} 页。所选页面将转换为一张图片。
+      </p>
+      <label>
+        页码
+        <input
+          type="number"
+          min={1}
+          max={count}
+          value={page}
+          disabled={count === 1}
+          onChange={(event) => setPage(Number(event.target.value))}
+        />
+      </label>
+      <label>
+        分辨率（PPI）
+        <input
+          type="number"
+          min={1}
+          max={1200}
+          value={density}
+          onChange={(event) => setDensity(Number(event.target.value))}
+        />
+      </label>
+      <div className="dialog-actions">
+        <button type="button" onClick={() => onFinish(null)}>
+          取消
+        </button>
+        <button
+          type="button"
+          className="primary-button"
+          disabled={!valid}
+          onClick={() => onFinish({ page, density })}
+        >
           打开
         </button>
       </div>

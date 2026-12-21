@@ -1,3 +1,4 @@
+import { isDeletedAiRevision } from "../document/ai-revisions.js";
 import type { BlockNode, InlineNode, PatentBookDocument } from "../document/model.js";
 import { visibleTableAnnotations } from "../document/table-annotations.js";
 
@@ -45,7 +46,7 @@ export function visibleBlockText(block: BlockNode): string {
 export function visibleInlineText(content: readonly InlineNode[]): string {
   return content
     .map((inline) => {
-      if (inline.type === "text") return inline.text;
+      if (inline.type === "text") return isDeletedAiRevision(inline) ? "" : inline.text;
       if (inline.type === "hard-break") return "\n";
       if (inline.type === "inline-formula") return inline.source;
       return "";

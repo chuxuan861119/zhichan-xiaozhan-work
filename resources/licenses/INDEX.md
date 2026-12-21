@@ -1,11 +1,12 @@
 # 开源许可证与第三方声明索引
 
-项目源码采用 [GPL-3.0-only](../../LICENSE)。2.2.1 依赖版本见[锁文件](../../package-lock.json)，随包运行的修图组件保留原许可。
+项目源码采用 [GPL-3.0-only](../../LICENSE)。2.3.0 依赖版本见[锁文件](../../package-lock.json)，随包运行的修图组件保留原许可。
 
 完整汇总：[THIRD_PARTY_NOTICES.txt](../THIRD_PARTY_NOTICES.txt)。其中保留原始许可、版权和 NOTICE；界面中的组件说明是摘要。
 
 - [产品署名](PRODUCT_ATTRIBUTIONS.txt)；[选区光标 xbitmaps](xbitmaps/LICENSE.txt)。
 - [npm 许可材料](npm/)：React、Tiptap/ProseMirror、Lucide、DOCX、PDF.js、DOMPurify 及其生产依赖，逐项版本与文本见完整汇总。
+- [DeepSeek Harness 依赖](../../tools/harness-p0/package-lock.json)按独立锁文件安装，构建时核验打包组件的 MIT 许可证并生成 harness/THIRD_PARTY_NOTICES.txt。
 - [Klecks（MIT）](klecks/LICENSE.txt)：[上游来源与适配记录](../../vendor/klecks/UPSTREAM.md)。构建时许可随修图页面一起放入应用。
 - [draw.io](drawio/)：LICENSE、NOTICE、内嵌依赖原始许可与版本来源。
 - [Ketcher / Indigo](ketcher/)：原始 LICENSE、NOTICE；WASM 来源及哈希见完整汇总。

@@ -148,7 +148,7 @@ const expectedMutatingChannels = [
   IPC_CHANNELS.dataTransferCommitImport,
   IPC_CHANNELS.updatesDownload,
   IPC_CHANNELS.updatesCancelDownload,
-  IPC_CHANNELS.updatesInstall,
+  IPC_CHANNELS.updatesShowInstaller,
 ] as const satisfies readonly IpcChannel[];
 
 const readOnlyOrTransferIndependentChannels = [
@@ -164,6 +164,8 @@ const readOnlyOrTransferIndependentChannels = [
   IPC_CHANNELS.drawingsCancelImport,
   IPC_CHANNELS.formulaDrawingsRender,
   IPC_CHANNELS.clipboardReadText,
+  IPC_CHANNELS.clipboardReadImage,
+  IPC_CHANNELS.clipboardWriteImage,
   IPC_CHANNELS.clipboardWriteText,
   IPC_CHANNELS.backupOperationStatus,
   IPC_CHANNELS.documentsActivate,
@@ -171,23 +173,23 @@ const readOnlyOrTransferIndependentChannels = [
   IPC_CHANNELS.documentsOpenPath,
   IPC_CHANNELS.documentsRelease,
   IPC_CHANNELS.assetsGetPreview,
-  IPC_CHANNELS.assetsProcessDesignImage,
-  IPC_CHANNELS.clipboardReadImage,
-  IPC_CHANNELS.clipboardWriteImage,
+  // These decode, read, or stage transient images; only commit/stage-project writes to the managed library.
   IPC_CHANNELS.assetsChooseDesignFiles,
+  IPC_CHANNELS.assetsProcessDesignImage,
   IPC_CHANNELS.assetsPrepareDesignEditorSource,
   IPC_CHANNELS.assetsReadDesignEditorProject,
   IPC_CHANNELS.assetsAcquireDesignEditorWorkspace,
   IPC_CHANNELS.assetsReleaseDesignEditorWorkspace,
+  IPC_CHANNELS.exportsChooseDesignPatentDestination,
+  // Standalone editor output uses user-chosen destinations outside the managed library.
   IPC_CHANNELS.imageEditorDecodeRaster,
-  IPC_CHANNELS.imageEditorExportRaster,
   IPC_CHANNELS.imageEditorDecodePsd,
+  IPC_CHANNELS.imageEditorExportRaster,
   IPC_CHANNELS.imageEditorExportPsd,
   IPC_CHANNELS.imageEditorBeginBatch,
   IPC_CHANNELS.imageEditorWriteBatchRaster,
   IPC_CHANNELS.imageEditorWriteBatchPsd,
   IPC_CHANNELS.imageEditorFinishBatch,
-  IPC_CHANNELS.exportsChooseDesignPatentDestination,
   IPC_CHANNELS.assetsCopyImages,
   IPC_CHANNELS.assetsSaveImage,
   IPC_CHANNELS.assetsSaveImages,
@@ -285,6 +287,8 @@ const readOnlyOrTransferIndependentChannels = [
   IPC_CHANNELS.menuCommand,
   IPC_CHANNELS.backupStatus,
   IPC_CHANNELS.backupList,
+  IPC_CHANNELS.backupOverview,
+  IPC_CHANNELS.backupInspectEntry,
   IPC_CHANNELS.backupDelete,
   IPC_CHANNELS.backupSelectFolder,
   IPC_CHANNELS.snapshotStatus,
@@ -299,6 +303,7 @@ const readOnlyOrTransferIndependentChannels = [
   IPC_CHANNELS.drawingsImportProgress,
   IPC_CHANNELS.patentsGetDocxImportPreviewAsset,
   IPC_CHANNELS.patentsGetLibraryPreview,
+  IPC_CHANNELS.patentsInspectFormatting,
   IPC_CHANNELS.ipcDataSaveReport,
   // AutomationHub gates library writes internally; ACK/revoke/cancel must remain available
   // while an existing admitted operation is draining or an exclusive operation is reserved.

@@ -1,4 +1,5 @@
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
+import { isAIRevisionDeletion } from "./extensions/ai-revision";
 
 function visibleText(doc: ProseMirrorNode, from = 0, to = doc.content.size): string {
   let text = "";
@@ -7,7 +8,7 @@ function visibleText(doc: ProseMirrorNode, from = 0, to = doc.content.size): str
       if (typeof node.attrs.latex === "string") text += node.attrs.latex;
       return false;
     }
-    if (node.isText && node.text) {
+    if (node.isText && node.text && !isAIRevisionDeletion(node)) {
       const start = Math.max(0, from - position);
       const end = Math.min(node.text.length, to - position);
       text += node.text.slice(start, end);
@@ -44,7 +45,7 @@ export function countDocumentText(doc: ProseMirrorNode): TextCounts {
   if (cached) return cached;
   let counts: TextCounts;
   if (doc.isText) {
-    counts = countText(doc.text ?? "");
+    counts = countText(isAIRevisionDeletion(doc) ? "" : (doc.text ?? ""));
   } else if (doc.type.name === "inlineMath" || doc.type.name === "blockMath") {
     counts = countText(typeof doc.attrs.latex === "string" ? doc.attrs.latex : "");
   } else {

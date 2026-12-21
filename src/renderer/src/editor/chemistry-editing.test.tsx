@@ -4,6 +4,14 @@ import { EditorCommandBus } from "../app/command-bus";
 import { canonicalToTiptap, tiptapToCanonical } from "./model-adapter";
 import { RichTextEditorCore } from "./rich-text-editor-core";
 
+vi.mock("../chemistry/ketcher-editor", () => ({
+  KetcherEditor: ({ onCanvasChange }: { onCanvasChange(): void }) => (
+    <button type="button" onClick={onCanvasChange}>
+      模拟画布修改
+    </button>
+  ),
+}));
+
 async function setup() {
   const bus = new EditorCommandBus();
   const document = createBlankDocument("化学式编辑回归");
@@ -70,6 +78,32 @@ async function setup() {
   };
 }
 
+test("protects an unsaved structure on changing targets, even before debounced KET readback", async () => {
+  const fixture = await setup();
+  try {
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    act(() => {
+      fixture.bus.openChemistryEditor("chemistry-edit", "structure");
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "模拟画布修改" }));
+    fireEvent.click(screen.getByRole("button", { name: /^关闭$/u }));
+    const formula = fixture.editor.view.dom.querySelector('[data-type="inline-math"]');
+    if (!formula) throw new Error("Missing chemical formula");
+    fireEvent.doubleClick(formula);
+    fireEvent.click(await screen.findByRole("button", { name: "保留草稿" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "保留草稿" })).toBeNull());
+    act(() => {
+      fixture.bus.openChemistryEditor("chemistry-edit", "structure");
+    });
+    expect(await screen.findByRole("button", { name: "模拟画布修改" })).toBeDefined();
+    fireEvent.doubleClick(formula);
+    fireEvent.click(await screen.findByRole("button", { name: "放弃并切换" }));
+    expect(await screen.findByRole("textbox", { name: "化学方程式编辑器" })).toBeDefined();
+  } finally {
+    fixture.close();
+  }
+});
+
 test.each(["inline", "block"])(
   "new %s chemical equation inherits the chosen font size",
   async (mode) => {
@@ -80,7 +114,7 @@ test.each(["inline", "block"])(
       fireEvent.click(screen.getByRole("button", { name: "取消" }));
       act(() => {
         fixture.editor.commands.setContent("<p>前文后文</p>");
-        fixture.editor.commands.setTextSelection(3);
+        fixture.editor.commands.setTextSelection({ from: 3, to: 5 });
         fixture.bus.setFontSizePt("chemistry-edit", 12);
         fixture.bus.openChemistryEditor("chemistry-edit");
       });

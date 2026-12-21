@@ -79,6 +79,24 @@ function fixture() {
   };
 }
 
+test("declining whole-patent access does not save, send or discard the instruction", async () => {
+  const f = fixture(),
+    prepare = vi.fn(f.props.prepare);
+  const hook = renderHook(() =>
+    useTextPolish({ ...f.props, prepare, authorizePatentRead: async () => false }),
+  );
+  try {
+    await act(async () => {
+      await hook.result.current.start("请解释这份专利");
+    });
+    expect(prepare).not.toHaveBeenCalled();
+    expect(f.api.startConversation).not.toHaveBeenCalled();
+  } finally {
+    hook.unmount();
+    f.editor.destroy();
+  }
+});
+
 test.each(["prepare", "acknowledgement"] as const)(
   "does not revive a closed patent during start %s",
   async (stage) => {
@@ -95,7 +113,7 @@ test.each(["prepare", "acknowledgement"] as const)(
     const hook = renderHook((input: Parameters<typeof useTextPolish>[0]) => useTextPolish(input), {
       initialProps: props,
     });
-    let starting!: Promise<void>;
+    let starting!: ReturnType<typeof hook.result.current.start>;
     act(() => {
       starting = hook.result.current.start("起草背景技术");
     });
@@ -147,6 +165,9 @@ test("ignores an old history response after closing and reopening the patent", a
   act(() => {
     opening = hook.result.current.openHistory(f.snapshot.conversationId);
   });
+  await expect(hook.result.current.openHistory(f.snapshot.conversationId)).rejects.toThrow(
+    "请等待当前操作完成",
+  );
   hook.rerender({ ...f.props, patentId: null, sessionId: null, openSessionIds: [] });
   hook.rerender({ ...f.props, sessionId: freshSession, openSessionIds: [freshSession] });
   await act(async () => {
@@ -643,7 +664,7 @@ test("locks start immediately while saving", async () => {
   const f = fixture();
   const saved = deferred<Awaited<ReturnType<typeof f.props.prepare>>>();
   const hook = renderHook(() => useTextPolish({ ...f.props, prepare: () => saved.promise }));
-  let first!: Promise<void>, second!: Promise<void>;
+  let first!: ReturnType<typeof hook.result.current.start>, second!: typeof first;
   act(() => {
     first = hook.result.current.start("起草");
     second = hook.result.current.start("起草");
@@ -653,7 +674,7 @@ test("locks start immediately while saving", async () => {
   expect(hook.result.current.status).toBe("preparing");
   await act(async () => {
     saved.resolve(await f.props.prepare());
-    await Promise.all([first, second]);
+    expect(await Promise.all([first, second])).toEqual([true, false]);
   });
   expect(f.api.startConversation).toHaveBeenCalledTimes(1);
   hook.unmount();
@@ -687,6 +708,80 @@ test("failed restoration stops loading and explicit recovery restores the worksp
   expect(workspace.mock.calls.filter(([request]) => request.action === "recover")).toHaveLength(1);
   hook.unmount();
   f.editor.destroy();
+});
+
+test.each(["不要插入新内容", "只修改第2句", "将『甲』换成『乙』"])(
+  "historical edit retries cannot reuse a broader grant: %s",
+  async (text) => {
+    const f = fixture();
+    const turnId = randomUUID();
+    f.snapshot.messages = [
+      {
+        role: "user",
+        messageId: randomUUID(),
+        turnId,
+        text,
+        replyMode: "edit",
+        document: { bookKind: "description", scope: "document", focus: [], expectedRevision: 1 },
+      },
+    ];
+    f.snapshot.lastTurnOutcome = { status: "failed", turnId, message: "请求失败", retryable: true };
+    Object.assign(f.api, {
+      polishWorkspace: async () => ({
+        ok: true,
+        value: { snapshot: f.snapshot, draft: { text: "", presets: [] }, history: [] },
+      }),
+    });
+    const hook = renderHook(() => useTextPolish(f.props));
+    try {
+      await waitFor(() => expect(hook.result.current.canRetry).toBe(true));
+      await act(async () => {
+        await hook.result.current.retry();
+      });
+      expect(f.api.sendConversation).not.toHaveBeenCalled();
+      expect(f.editor.state.doc.textContent).toBe("测试");
+    } finally {
+      hook.unmount();
+      f.editor.destroy();
+    }
+  },
+);
+
+test("a new running or cancelled turn never displays the previous failure", async () => {
+  const f = fixture();
+  const turnId = randomUUID();
+  f.snapshot.lastTurnOutcome = {
+    status: "failed",
+    turnId: randomUUID(),
+    message: "上轮失败",
+    retryable: true,
+  };
+  f.snapshot.activeTurn = {
+    turnId,
+    clientRequestId: randomUUID(),
+    instruction: "继续编辑",
+    status: "running",
+  };
+  const hook = renderHook(() => useTextPolish(f.props));
+  try {
+    await act(async () => hook.result.current.start("继续编辑"));
+    expect(hook.result.current.status).toBe("running");
+    expect(hook.result.current.error).toBeNull();
+    expect(hook.result.current.canRetry).toBe(false);
+    act(() =>
+      f.emit({
+        type: "turn-cancelled",
+        conversationId: f.snapshot.conversationId,
+        conversationRevision: 2,
+        turnId,
+      }),
+    );
+    expect(hook.result.current.status).toBe("cancelled");
+    expect(hook.result.current.error).toBeNull();
+  } finally {
+    hook.unmount();
+    f.editor.destroy();
+  }
 });
 
 test("does not revive old reasoning while a retry acknowledgement is pending", async () => {
@@ -835,7 +930,7 @@ test.each(["accepted", "failed", "edited"] as const)(
     const hook = renderHook(() => useTextPolish({ ...f.props, prepare: () => saved.promise }));
     await waitFor(() => expect(hook.result.current.historyLoading).toBe(false));
     act(() => hook.result.current.saveInputDraft({ text: "起草", presets: [] }));
-    let pending!: Promise<void>;
+    let pending!: ReturnType<typeof hook.result.current.start>;
     act(() => {
       pending = hook.result.current.start("起草");
     });
@@ -893,7 +988,7 @@ test.each(["failed", "superseded"] as const)(
     const hook = renderHook(() => useTextPolish({ ...f.props, prepare: () => saved.promise }));
     await waitFor(() => expect(hook.result.current.historyLoading).toBe(false));
     act(() => hook.result.current.saveInputDraft({ text: "起草", presets: [] }));
-    let pending!: Promise<void>;
+    let pending!: ReturnType<typeof hook.result.current.start>;
     act(() => {
       pending = hook.result.current.start("起草");
     });

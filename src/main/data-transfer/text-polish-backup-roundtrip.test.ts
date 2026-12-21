@@ -38,6 +38,8 @@ test.each([false, true])(
     const source = await new LibraryMigrationService(sourceLibrary).prepare();
     if (source.status !== "ready") throw new Error("fixture source unavailable");
     const sourceHistory = new TextPolishHistoryStore(join(sourceUser, "text-polish-history"));
+    const archivedId = randomUUID(),
+      trashedId = randomUUID();
     if (withHistory) {
       sourceHistory.saveDraft(id, null, { text: "未发送的新草稿", presets: [] });
       sourceHistory.saveDraft(id, id, {
@@ -75,6 +77,12 @@ test.each([false, true])(
         lastTurnOutcome: null,
       });
       sourceHistory.rename(id, id, "需保留的会话名称");
+      const saved = sourceHistory.snapshot(id, id);
+      if (!saved) throw Error("Missing history fixture");
+      sourceHistory.save({ ...saved, conversationId: archivedId });
+      sourceHistory.move(id, archivedId, "archive");
+      sourceHistory.save({ ...saved, conversationId: trashedId });
+      sourceHistory.move(id, trashedId, "trash");
       await writeFile(
         join(sourceUser, "text-polish-history", id, `active.json.unreadable-${id}`),
         "unreadable original",
@@ -189,7 +197,13 @@ test.each([false, true])(
         });
         expect(restored.active(id)).toBe(id);
         expect(restored.snapshot(id, id)?.latestValidDraft).toBe("已保存的修改稿");
-        expect((await restored.list(id))[0]?.title).toBe("需保留的会话名称");
+        expect((await restored.list(id)).find((item) => item.conversationId === id)?.title).toBe(
+          "需保留的会话名称",
+        );
+        expect(restored.folder(id, archivedId)).toBe("archive");
+        expect(restored.folder(id, trashedId)).toBe("trash");
+        restored.move(id, trashedId, "restore");
+        expect(restored.snapshot(id, trashedId)?.latestValidDraft).toBe("已保存的修改稿");
         expect(
           await readFile(join(targetHistoryRoot, id, `active.json.unreadable-${id}`), "utf8"),
         ).toBe("unreadable original");

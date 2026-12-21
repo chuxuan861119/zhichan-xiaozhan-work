@@ -50,6 +50,8 @@ function isDiagramDownloadUrl(url: string): boolean {
 function isDesignEditorNavigation(url: string): boolean {
   try {
     const frame = new URL(url);
+    const rawBudget = frame.searchParams.get("budget");
+    const budget = Number(rawBudget);
     return (
       frame.protocol === "patent-app:" &&
       frame.hostname === "editor" &&
@@ -60,7 +62,9 @@ function isDesignEditorNavigation(url: string): boolean {
       frame.searchParams.size === 3 &&
       /^[a-f0-9-]{36}$/i.test(frame.searchParams.get("session") ?? "") &&
       /^(windows|mac|harmony)$/.test(frame.searchParams.get("platform") ?? "") &&
-      /^\d{9,10}$/.test(frame.searchParams.get("budget") ?? "") &&
+      Number.isSafeInteger(budget) &&
+      budget >= 512 * 1024 ** 2 &&
+      rawBudget === String(budget) &&
       /^#[a-f0-9]{64}$/.test(frame.hash)
     );
   } catch {
@@ -726,6 +730,7 @@ export async function createMainWindow(
   logger: SafeLogger,
   options: CloseProtectionOptions & {
     hidden?: boolean;
+    beforeShow?(): void;
     tutorial?: boolean;
     isolatedSession?: Electron.Session;
     initializeWindow?(window: BrowserWindow): void | Promise<void>;
@@ -789,6 +794,7 @@ export async function createMainWindow(
   installRendererResilience(mainWindow, logger, closeProtection);
 
   if (!options.hidden && shouldShowMainWindow() && !mainWindow.isDestroyed()) {
+    options.beforeShow?.();
     if (!options.tutorial) mainWindow.maximize();
     mainWindow.show();
   }

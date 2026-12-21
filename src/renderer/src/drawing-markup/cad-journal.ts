@@ -6,6 +6,22 @@ type Kernel = {
   execute(command: string, params: string): unknown;
   paste_dxf(bytes: Uint8Array, params: string): unknown;
 };
+function sameCheckpointSource(before: CadCheckpoint, next: CadCheckpoint) {
+  return before.sourceId && next.sourceId
+    ? before.sourceId === next.sourceId
+    : before.source === next.source ||
+        (before.source.length === next.source.length &&
+          before.source.every((v, i) => v === next.source[i]));
+}
+
+export function sameCadCheckpoint(before: CadCheckpoint, next: CadCheckpoint) {
+  return (
+    before.edits.length === next.edits.length &&
+    sameCheckpointSource(before, next) &&
+    before.edits.every((edit, i) => drawingEditEqual(edit, next.edits[i]))
+  );
+}
+
 export class CadJournal {
   private current: CadCheckpoint | undefined;
   constructor(private kernel: Kernel) {}
@@ -17,14 +33,9 @@ export class CadJournal {
   }
   load(next: CadCheckpoint) {
     const before = this.current;
-    const sameSource =
-      before &&
-      (before.sourceId && next.sourceId
-        ? before.sourceId === next.sourceId
-        : before.source.length === next.source.length &&
-          before.source.every((v, i) => v === next.source[i]));
     const append =
-      sameSource &&
+      before &&
+      sameCheckpointSource(before, next) &&
       before.edits.length <= next.edits.length &&
       before.edits.every((edit, i) => drawingEditEqual(edit, next.edits[i]));
     try {

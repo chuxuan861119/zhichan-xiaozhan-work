@@ -199,7 +199,7 @@ test("hidden Electron: selection polish, continuation, icon copying and new conv
     await page.screenshot({ path: testInfo.outputPath("polish-copy-only.png") });
     await panel.getByRole("button", { name: "返回对话" }).click();
     await panel.getByRole("button", { name: "新对话" }).click();
-    await expect(panel.getByRole("heading", { name: "从一个想法，到一段好文字。" })).toBeVisible();
+    await expect(panel.getByText("从一个想法，到一段好文字。", { exact: true })).toBeVisible();
     await panel.getByRole("button", { name: "历史对话" }).click();
     await panel.locator("button.polish-history__item").first().click();
     await expect(panel.getByText("本装置包括主体和连接件。", { exact: true })).toBeVisible();
