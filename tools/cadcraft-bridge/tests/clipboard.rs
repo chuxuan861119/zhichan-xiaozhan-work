@@ -25,6 +25,34 @@ fn line(y: f64) -> EntityKind {
     })
 }
 
+#[test]
+fn paste_as_block_remaps_hatch_boundaries_and_detaches_missing_sources() {
+    let mut source = CadcraftSession::new();
+    let boundary = run(&mut source, "circle", json!({"center":[0,0],"radius":10}))["handle"].clone();
+    let fill = run(&mut source, "hatch", json!({"handles":[boundary],"pattern":"ANSI31","scale":1}))["handle"].clone();
+    let snapshot = source.export_dxf().unwrap();
+    for include_boundary in [true, false] {
+        let mut target = CadcraftSession::new();
+        let handles = if include_boundary { json!([boundary, fill]) } else { json!([fill]) };
+        let result = paste(&mut target, &snapshot, json!({"handles":handles,"delta":[20,30],"asBlock":true,"compact":true}));
+        assert_eq!(result["handles"].as_array().unwrap().len(), 1);
+        assert_eq!(result["scene"]["partial"], true);
+        let doc = cadcraft_io::read(&target.export_dxf().unwrap(), "block.dxf").unwrap();
+        let block = doc.block(result["block"].as_str().unwrap()).unwrap();
+        let hatch = block.entities.iter().find_map(|e| match &e.kind { EntityKind::Hatch(h) => Some(h), _ => None }).unwrap();
+        if include_boundary {
+            let circle = block.entities.iter().find(|e| matches!(e.kind, EntityKind::Circle(_))).unwrap();
+            assert!(hatch.associative);
+            assert_eq!(hatch.loops[0].sources, vec![circle.handle]);
+        } else {
+            assert!(!hatch.associative);
+            assert!(hatch.loops.iter().all(|boundary| boundary.sources.is_empty()));
+        }
+        run(&mut target, "undo", json!({}));
+        assert_eq!(scene(&target)["entityCount"], 0);
+    }
+}
+
 fn insert(name: &str) -> EntityKind {
     EntityKind::Insert(Insert {
         block: name.into(),

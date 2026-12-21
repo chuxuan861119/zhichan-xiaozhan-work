@@ -213,6 +213,30 @@ impl CadcraftSession {
         }
         Ok(())
     }
+    pub(crate) fn paste_block_relationships(&mut self, name: &str, old: &[Handle]) -> Result<(), String> {
+        let doc = Arc::make_mut(&mut self.session.state_mut().map_err(|e| e.to_string())?.doc);
+        let block = Arc::make_mut(doc.blocks.get_mut(name).ok_or("粘贴块缺失")?);
+        if block.entities.len() != old.len() { return Err("粘贴块对象不完整".into()); }
+        let remap: HashMap<_, _> = old.iter().copied().zip(block.entities.iter().map(|e| e.handle)).collect();
+        // Ordinary lines/curves are already adopted by the engine. Only hatches
+        // carry boundary handles that need rewriting; do not clone all geometry again.
+        let entities: Vec<_> = block.entities.iter()
+            .filter(|e| matches!(e.kind, EntityKind::Hatch(_)))
+            .map(|e| e.as_ref().clone()).collect();
+        for mut entity in entities {
+            if let EntityKind::Hatch(hatch) = &mut entity.kind {
+                let mut complete = true;
+                for boundary in &mut hatch.loops {
+                    complete &= boundary.sources.iter().all(|h| remap.contains_key(h));
+                    boundary.sources = boundary.sources.iter().filter_map(|h| remap.get(h).copied()).collect();
+                }
+                if !complete { hatch.associative = false; }
+            }
+            block.entities.replace(entity);
+        }
+        Ok(())
+    }
+
     pub(crate) fn paste_relationships(
         &mut self,
         source: &Drawing,
