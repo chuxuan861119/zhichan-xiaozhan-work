@@ -6,7 +6,7 @@
   "bundles": [
     {
       "path": "app/js/app.min.js",
-      "sha256": "b5ee385679b095cc171c31253440b8a7bb2ee77b875225b472ae3779544fd163"
+      "sha256": "13cd1a37a60567ea2d5e275805d790bec1e1cd3ca7de8c1b3134187b9e69e60e"
     },
     {
       "path": "app/js/extensions.min.js",
