@@ -157,6 +157,26 @@ const PACKAGE_POLICIES = new Map(
       ],
     ],
     [
+      "pako@2.1.0",
+      "(MIT AND Zlib)",
+      "MIT AND Zlib",
+      [
+        material(
+          "npm/pako-1.0.11-MIT.txt",
+          "A04665B3B2DE56C66730C1F720F528175739E4104F79073614AA611DA1E85539",
+          "https://registry.npmjs.org/pako/-/pako-2.1.0.tgz#package/LICENSE",
+          "npm 2.1.0 MIT text, identical to the existing curated text",
+        ),
+        material(
+          "npm/zlib-1.2.8-README.txt",
+          "53A466B504371DCDDA1504C90D8121D4823921F03554C3526995FB2BAE7159F9",
+          "https://raw.githubusercontent.com/madler/zlib/v1.2.8/README",
+          "zlib 1.2.8 license notice; pako 2.1.0 README identifies this ported version",
+          "The zlib License",
+        ),
+      ],
+    ],
+    [
       "sax@1.6.1",
       "BlueOak-1.0.0",
       "BlueOak-1.0.0",
@@ -443,7 +463,9 @@ export async function generateThirdPartyNotices(
           .map((item) => item.text)
           .join("\n\n")
           .split(policy.extractBefore ?? "\u0000", 1)[0]
-      : await readLicenseText(packageDirectory, manifest.licenseText);
+      : identity === "splaytree@3.1.2"
+        ? await readSplaytreeLicense(packageDirectory)
+        : await readLicenseText(packageDirectory, manifest.licenseText);
     if (!licenseText) throw new Error(`${identity}: license text is missing`);
     if (identity === "@arnog/colors@0.5.0" || identity === "remark-parse@9.0.0") {
       licenseText = licenseText.replace(/^Copyright \(c\) <year> <copyright holders>\r?\n?/mu, "");
@@ -900,6 +922,18 @@ export async function auditLicenses(
     "utf8",
   );
   return outputPath;
+}
+
+async function readSplaytreeLicense(packageDirectory) {
+  // The locked npm artifact carries its MIT grant in the README, not a LICENSE file.
+  const readme = await readFile(join(packageDirectory, "Readme.md"));
+  if (
+    createHash("sha256").update(readme).digest("hex") !==
+    "0d50691c114e24b277aafbb860b29c68020faa23316582a1cd4d67b15321e12a"
+  ) {
+    throw new Error("splaytree@3.1.2 README license material changed");
+  }
+  return readme.toString("utf8").replaceAll("\r\n", "\n").split("\n## License\n")[1]?.trim();
 }
 
 async function readLicenseText(packageDirectory, manifestLicenseText) {

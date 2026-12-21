@@ -16,7 +16,7 @@
 ```powershell
 git clone https://github.com/chuxuan861119/zhichan-xiaozhan-work.git
 cd zhichan-xiaozhan-work
-git checkout v2.3.0
+git switch main
 npm ci
 npm ci --prefix vendor/klecks
 node node_modules/electron/install.js
@@ -67,7 +67,15 @@ typecheck 与完整 CAD 测试需要先准备 CAD WASM。dev 还会核验本工�
 
 自行分发二进制时，除应用源码外，还需满足第三方组件的对应源码、声明及动态库替换等要求。原 build/open-source-distribution.cjs 会验证官方源码托管地址；自行改变组件后，该地址不会自动提供你的新材料，须为自己的发行配置对应源码托管及校验流程，不能把旧官网地址当作自有构建的源码证明。请勿仅关闭这些检查后分发。
 
-本次 GitHub 发布是源码发布，不新增或替换官网二进制。完整构建材料与独立发行校验的改造，应针对具体发行目标另行完成。
+v2.3.0 标签保留首次发布时的源码。该快照缺少 CAD 图块粘贴所需的方法。要构建包含补正的 2.3.0，请使用包含 `7ab6d5a` 的提交，记录 `git rev-parse HEAD` 的完整结果。
+
+### GitHub 上的 Windows 构建
+
+在 [Windows open-source build](../.github/workflows/windows-oss.yml) 手动运行，默认只生成未签名的 x64 安装包，保留 7 天。构建摘要列出提交、文件名和 SHA-256，可用 `Get-FileHash -Algorithm SHA256` 核对解压后的 EXE。工作流不会改动官网或创建 Release。
+
+仅公开仓库的 GitHub Actions 采用 `WORK_SOURCE_CHANNEL=github`。打包时从 GitHub 下载本次提交的公开 ZIP，另从 crates.io 下载 Cargo.lock 锁定的 acadrust 源码。逐文件比对安装目录中拟移出的材料，缺失、重复、大小或摘要不符都会中止打包。获取地址和校验值记录在安装目录的 OPEN_SOURCE_DOWNLOADS.txt 和 JSON 清单里。核对重新生成的 GitHub ZIP 时应以提交和文件内容为准，ZIP 容器的摘要可能随压缩方式改变。
+
+签名测试需要独立的测试环境、受限令牌、证书指纹和维护者批准。只有在主分支手动勾选测试且开关已开启时才会请求测试签名。测试输出不上传。详见 [Code signing policy](CODE_SIGNING.md)。
 
 ## 更新与匿名统计
 

@@ -1,4 +1,5 @@
 const { getRawHeader } = require("@electron/asar");
+const { execFileSync } = require("node:child_process");
 const { join } = require("node:path");
 const { accessSync, constants, readFileSync, statSync } = require("node:fs");
 const { createHash } = require("node:crypto");
@@ -14,7 +15,8 @@ function auditHeader(header, target) {
       else {
         entries.add(path);
         if (
-          (path.startsWith("out/") && !/^out\/(main|preload|renderer|design-editor)\//u.test(path)) ||
+          (path.startsWith("out/") &&
+            !/^out\/(main|preload|renderer|design-editor)\//u.test(path)) ||
           path.endsWith(".map") ||
           path.includes(".hidden-test-") ||
           /(^|\/)(user-data|Cache_Data)(\/|$)/u.test(path)
@@ -26,7 +28,14 @@ function auditHeader(header, target) {
   visit(header);
   if (forbidden.length)
     throw new Error(`Unexpected development files in package (${forbidden.length})`);
-  for (const path of ["out/main/index.js", "out/preload/index.cjs", "out/renderer/index.html"]) {
+  for (const path of [
+    "out/main/index.js",
+    "out/preload/index.cjs",
+    "out/renderer/index.html",
+    "out/design-editor/index.html",
+    "out/design-editor/editor.js",
+    "out/design-editor/Klecks-LICENSE.txt",
+  ]) {
     if (!entries.has(path)) throw new Error(`Missing application entry: ${path}`);
   }
   if (["win32", "darwin"].includes(target?.platform)) {
@@ -55,7 +64,14 @@ function auditHeader(header, target) {
   }
 }
 
-function auditCli(directory, platform = "win32", arch = "x64") {
+function auditHarness(directory) {
+  for (const name of ["worker.mjs", "THIRD_PARTY_NOTICES.txt"]) {
+    const entry = statSync(join(directory, name), { throwIfNoEntry: false });
+    if (!entry?.isFile() || !entry.size) throw new Error(`Missing Harness resource: ${name}`);
+  }
+}
+
+function auditCli(directory, platform = "win32", arch = "x64", release) {
   const mac = platform === "darwin";
   const runtime = mac ? "runtime/node" : "runtime/node.exe";
   for (const name of [
@@ -90,6 +106,52 @@ function auditCli(directory, platform = "win32", arch = "x64") {
     accessSync(join(directory, "zxw"), constants.X_OK);
     accessSync(join(directory, runtime), constants.X_OK);
   }
+  if (platform === "win32" && process.platform === "win32" && release) {
+    // Run the distributed launcher, with no access to a developer's Node on PATH.
+    const windows = process.env.SystemRoot ?? process.env.WINDIR;
+    if (!windows) throw new Error("Cannot check CLI launcher: Windows system directory not set");
+    const system32 = join(windows, "System32");
+    const run = (command) => {
+      try {
+        const stdout = execFileSync(
+          join(system32, "cmd.exe"),
+          ["/d", "/s", "/c", `.\\zxw.cmd ${command} --json`],
+          {
+            cwd: directory,
+            env: { SystemRoot: windows, PATH: system32 },
+            encoding: "utf8",
+            stdio: ["ignore", "pipe", "pipe"],
+            timeout: 15000,
+            windowsHide: true,
+          },
+        );
+        const reply = JSON.parse(stdout);
+        if (
+          reply?.ok !== true ||
+          !Number.isSafeInteger(reply.protocolVersion) ||
+          reply.protocolVersion < 1
+        )
+          throw new Error("CLI command did not return a successful protocol response");
+        return reply;
+      } catch (error) {
+        throw new Error(`CLI launcher check failed for ${command} --json`, { cause: error });
+      }
+    };
+    const version = run("version");
+    if (
+      version.value?.version !== release.version ||
+      version.value?.protocolVersion !== version.protocolVersion
+    )
+      throw new Error("CLI version mismatch: rebuild the app and bundled CLI together");
+    const manual = run("manual");
+    if (
+      manual.protocolVersion !== version.protocolVersion ||
+      manual.value?.markdown !== release.manual
+    )
+      throw new Error("CLI embedded manual mismatch: rebuild the bundled CLI");
+    if (readFileSync(join(directory, "manual.md"), "utf8") !== release.manual)
+      throw new Error("CLI packaged manual mismatch: rebuild the bundled CLI");
+  }
 }
 
 module.exports = async ({ appOutDir, packager, electronPlatformName, arch }) => {
@@ -102,12 +164,23 @@ module.exports = async ({ appOutDir, packager, electronPlatformName, arch }) => 
     platform: electronPlatformName,
     arch: require("builder-util").Arch[arch],
   });
-  if (["win32", "darwin"].includes(electronPlatformName))
+  const version = JSON.parse(
+    readFileSync(join(packager.projectDir, "package.json"), "utf8"),
+  ).version;
+  if (["win32", "darwin"].includes(electronPlatformName)) {
+    auditHarness(join(packager.getResourcesDir(appOutDir), "harness"));
     auditCli(
       join(packager.getResourcesDir(appOutDir), "cli"),
       electronPlatformName,
       require("builder-util").Arch[arch],
+      electronPlatformName === "win32" && process.platform === "win32"
+        ? {
+            version,
+            manual: readFileSync(join(packager.projectDir, "docs/agent-cli-manual.md"), "utf8"),
+          }
+        : undefined,
     );
+  }
   const sharpMaterials = await prunePackagedSharpMaterials(
     packager.getResourcesDir(appOutDir),
     electronPlatformName,
@@ -120,9 +193,6 @@ module.exports = async ({ appOutDir, packager, electronPlatformName, arch }) => 
     createSourceBundle,
     externalizePackagedSources,
   } = require("./open-source-distribution.cjs");
-  const version = JSON.parse(
-    readFileSync(join(packager.projectDir, "package.json"), "utf8"),
-  ).version;
   const bundle = await createSourceBundle(packager.projectDir, {
     version,
     platform: electronPlatformName,
@@ -150,6 +220,7 @@ async function auditPackagedDrawing(resources, platform, arch) {
   );
 }
 module.exports.auditHeader = auditHeader;
+module.exports.auditHarness = auditHarness;
 module.exports.auditCli = auditCli;
 module.exports.auditPackagedDrawing = auditPackagedDrawing;
 module.exports.prunePackagedSharpMaterials = prunePackagedSharpMaterials;

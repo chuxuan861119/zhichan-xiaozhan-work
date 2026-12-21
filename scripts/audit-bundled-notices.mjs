@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { mkdir, readdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
+import { isAbsolute, join, relative, sep } from "node:path";
 import { gzipSync } from "node:zlib";
 import { generateDrawioEmbeddedNotices } from "./audit-drawio-licenses.mjs";
 
@@ -19,20 +19,40 @@ const FIXED_MATERIALS = [
   ],
 ];
 
-async function licenseFiles(root, prefix = "") {
+export async function collectLicenseFiles(root) {
+  const canonicalRoot = await realpath(root);
   const files = [];
-  for (const entry of await readdir(join(root, prefix), { withFileTypes: true })) {
-    const path = prefix ? `${prefix}/${entry.name}` : entry.name;
-    if (entry.isSymbolicLink()) throw new Error(`License material is a symbolic link: ${path}`);
-    if (entry.isDirectory()) files.push(...(await licenseFiles(root, path)));
-    else if (
-      entry.isFile() &&
-      /^(license|licence|copying|copyright|notice|third[-_]party|dotnet-|acadsharp-|csutilities-|python-license)/iu.test(
-        entry.name,
+  const visit = async (prefix = "") => {
+    for (const entry of await readdir(join(root, prefix), { withFileTypes: true })) {
+      const path = prefix ? `${prefix}/${entry.name}` : entry.name;
+      const fullPath = join(root, path);
+      if (entry.isSymbolicLink()) {
+        const target = await realpath(fullPath);
+        const targetPath = relative(canonicalRoot, target);
+        if (
+          targetPath === ".." ||
+          targetPath.startsWith(`..${sep}`) ||
+          isAbsolute(targetPath) ||
+          !(await stat(target)).isFile()
+        )
+          throw new Error(`License material symlink escapes or is not a file: ${path}`);
+        if (
+          /^(license|licence|copying|copyright|notice|third[-_]party|dotnet-|acadsharp-|csutilities-|python-license)/iu.test(
+            entry.name,
+          )
+        )
+          files.push(path);
+      } else if (entry.isDirectory()) await visit(path);
+      else if (
+        entry.isFile() &&
+        /^(license|licence|copying|copyright|notice|third[-_]party|dotnet-|acadsharp-|csutilities-|python-license)/iu.test(
+          entry.name,
+        )
       )
-    )
-      files.push(path);
-  }
+        files.push(path);
+    }
+  };
+  await visit();
   return files.sort();
 }
 
@@ -75,15 +95,20 @@ export async function generateBundledResourceNotices(
     const source = await readFile(join(cadRoot, "sources/acadrust-0.6.3.crate"));
     const sourceHash = createHash("sha256").update(source).digest("hex");
     const lock = await readFile(join(cadRoot, "sources/Cargo.lock"), "utf8");
-    const dependency = lock.split("[[package]]").find(section =>
-      section.includes('name = "acadrust"') && section.includes('version = "0.6.3"'));
+    const dependency = lock
+      .split("[[package]]")
+      .find(
+        (section) => section.includes('name = "acadrust"') && section.includes('version = "0.6.3"'),
+      );
     const notice = await readFile(join(cadRoot, "NOTICE.txt"), "utf8");
     if (!dependency?.includes(`checksum = "${sourceHash}"`) || !notice.includes(sourceHash))
-      throw new Error("CAD MPL corresponding source does not match the locked dependency and NOTICE");
+      throw new Error(
+        "CAD MPL corresponding source does not match the locked dependency and NOTICE",
+      );
     await readFile(join(cadRoot, "licenses/LICENSE-MIT"));
     await readFile(join(cadRoot, "licenses/acadrust-0.6.3/LICENSE"));
     materials.push(["Cadcraft and acadrust source availability", "cadcraft/NOTICE.txt"]);
-    for (const path of await licenseFiles(join(cadRoot, "licenses")))
+    for (const path of await collectLicenseFiles(join(cadRoot, "licenses")))
       materials.push([`CAD editor: ${path}`, `cadcraft/licenses/${path}`]);
   }
   if (includeElectron) {
@@ -114,7 +139,7 @@ export async function generateBundledResourceNotices(
       ]) {
         await readFile(join(converter, "reader/licenses", name));
       }
-      const paths = await licenseFiles(converter);
+      const paths = await collectLicenseFiles(converter);
       if (!paths.some((path) => /(?:PYTHON-LICENSE\.txt|python\/LICENSE\.txt)$/iu.test(path)))
         throw new Error("Drawing converter: Python license is missing");
       for (const path of paths)
