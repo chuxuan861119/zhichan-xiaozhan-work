@@ -427,4 +427,4 @@ IPC 数据中心使用内置离线资源，可查看分类详情、设置地区�
 
 ## Code signing policy
 
-Windows 发行包的签名申请状态、审核职责和隐私说明见[代码签名政策](docs/CODE_SIGNING.md)。
+Windows 发行包的签名申请状态、审核职责和隐私说明见[代码签名政策（Code signing policy）](docs/CODE_SIGNING.md)。

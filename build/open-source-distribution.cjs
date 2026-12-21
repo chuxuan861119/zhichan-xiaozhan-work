@@ -142,7 +142,7 @@ async function createSourceBundle(root, { version, platform, arch }) {
   );
   zip.addBuffer(
     Buffer.from(
-      "Corresponding source for 知产小栈Work\n\nSee SOURCE_RELEASE.json for the exact application version, platform and checksums.\nThe resources/ tree contains component sources, original licenses, patches and build recipes.\nSharp replacement instructions: resources/licenses/sharp-libvips/LGPL_COMPLIANCE*.md.\nCAD source: resources/cadcraft/sources/acadrust-0.6.3.crate (tar -xzf).\nThis is not the proprietary Work application source. Component rights are governed by their original licenses, not the application personal/enterprise license.\n",
+      "Corresponding source for 知产小栈Work\n\nSee SOURCE_RELEASE.json for the exact application version, platform and checksums.\nThe resources/ tree contains component sources, original licenses, patches and build recipes.\nSharp replacement instructions: resources/licenses/sharp-libvips/LGPL_COMPLIANCE*.md.\nCAD source: resources/cadcraft/sources/acadrust-0.6.3.crate (tar -xzf).\nWork application source: https://github.com/chuxuan861119/zhichan-xiaozhan-work (GPL-3.0-only). Third-party components retain their original licenses.\n",
     ),
     "README.txt",
     options,
@@ -253,13 +253,17 @@ async function externalizePackagedSources(resources, bundle, request = fetch) {
     )
       throw new Error(`Packaged source mismatch: ${file.path}`);
   }
-  await verifyPublishedBundle(bundle, request);
-  const { archivePath: ignored, ...record } = bundle;
+  const { archivePath: ignored, ...published } = bundle;
+  const github = process.env.WORK_SOURCE_CHANNEL === "github";
+  const record = github ? await require("./github-sources.cjs").githubSources(bundle, remove) : published;
+  if (!github) await verifyPublishedBundle(bundle, request);
   await writeFile(
     join(resources, "resources/OPEN_SOURCE_DOWNLOADS.json"),
     `${JSON.stringify(record, null, 2)}\n`,
   );
-  const notice = `Corresponding source / 对应源码\nWork ${bundle.version} (${bundle.target})\n${PAGE}\n${bundle.url}\nSHA-256: ${bundle.sha256}\nBytes: ${bundle.bytes}\nFree access without registration. Ordinary offline use does not require this download. Original component licenses remain included; application terms do not restrict these source rights.\n`;
+  const notice = github
+    ? `Work ${record.version} / 对应源码 (GPL-3.0-only)\nCommit: ${record.commit}\n${record.url}\nBuild-time ZIP SHA-256: ${record.sha256}\nSharp: resources/licenses/sharp-libvips/sources/\nCAD: scripts/ and tools/cadcraft-bridge/Cargo.lock\nacadrust (MPL-2.0): ${record.crateUrl}\nSHA-256: ${record.crateSha256}\n`
+    : `Corresponding source / 对应源码\nWork ${bundle.version} (${bundle.target})\n${PAGE}\n${bundle.url}\nSHA-256: ${bundle.sha256}\nBytes: ${bundle.bytes}\nFree access without registration. Ordinary offline use does not require this download. Original component licenses remain included; application terms do not restrict these source rights.\n`;
   // Keep the notice beside the component licenses and at the app resources root,
   // matching the path printed in the LGPL/CAD notices.
   await writeFile(join(resources, "resources/OPEN_SOURCE_DOWNLOADS.txt"), notice);
@@ -269,7 +273,7 @@ async function externalizePackagedSources(resources, bundle, request = fetch) {
     await unlink(join(resources, file.path));
     removedBytes += file.bytes;
   }
-  return { removedFiles: remove.length, removedBytes };
+  return { removedFiles: remove.length, removedBytes, url: record.url };
 }
 module.exports = {
   collectSourceFiles,

@@ -133,7 +133,7 @@ module.exports = async ({ appOutDir, packager, electronPlatformName, arch }) => 
     bundle,
   );
   console.info(
-    `Published corresponding source verified: ${bundle.url}; removed ${externalized.removedBytes} bytes of source archives.`,
+    `Published corresponding source verified: ${externalized.url}; removed ${externalized.removedBytes} bytes of source archives.`,
   );
   await auditPackagedDrawing(
     packager.getResourcesDir(appOutDir),
