@@ -50,14 +50,14 @@
     width: 16px;
     height: 16px;
   }
-  .ipc-data-center-trigger {
+  :is(.ipc-data-center-trigger, .work-policy-trigger) {
     height: 24px;
     margin-inline: 4px;
     padding-inline: 7px;
     gap: 5px;
     font-size: 11px;
   }
-  .ipc-data-center-trigger svg {
+  :is(.ipc-data-center-trigger, .work-policy-trigger) svg {
     width: 14px;
     height: 14px;
   }

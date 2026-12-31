@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="医生器械箱［容器］" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="82.7" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.18" stroke-linejoin="round" stroke-linecap="round" transform="translate(51.72 -0.57) scale(2.16552)">
+<path fill="url(#edge)" d="M31 35V17Q50 8 69 17V35H63V22Q50 15 37 22V35Z"/>
+<rect x="11" y="30" width="78" height="55" rx="12"/>
+<rect fill="url(#edge)" x="23" y="29" width="8" height="56" rx="2"/>
+<g transform="translate(100 0) scale(-1 1)">
+<rect fill="url(#edge)" x="23" y="29" width="8" height="56" rx="2"/>
+</g>
+<path fill="url(#edge)" d="M45 43H55V53H65V63H55V73H45V63H35V53H45Z"/>
+</g>
+</svg>

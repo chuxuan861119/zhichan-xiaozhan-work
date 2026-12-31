@@ -253,17 +253,43 @@ function calculatePriorityResults(searchInput, exactMatch = false) {
             return Object.values(mergedResults);
         }
 
+function preExamCoverage(database) {
+    const entries = Object.values(database).flatMap(centers => Object.entries(centers));
+    const protection = entries.filter(([name]) => name.endsWith('保护中心')).length;
+    const fast = entries.filter(([name]) => name.endsWith('快速维权中心')).length;
+    const ipc = entries.filter(([, center]) => center.ipc?.length).length;
+    const other = entries.length - protection - fast;
+    const kinds = [
+        protection && protection + ' 家保护中心',
+        fast && fast + ' 家快速维权中心',
+        other && other + ' 家其他机构',
+    ].filter(Boolean);
+    const breakdown = kinds.length ? '，包括 ' + kinds.join('、') : '';
+    return `预审库已收录 ${entries.length} 家机构${breakdown}。其中 ${ipc} 家收录了 IPC 分类号。`;
+}
+
+// Only the base dictionary supports class-prefix matches. Historical titles
+// can describe an exact local entry, but cannot add a new eligible subclass.
+function matchesPreExamCode(code, listed) {
+    if (code.length >= 4 && !Object.hasOwn(ipcDictionary, code.slice(0, 4))) {
+        return listed.includes(code);
+    }
+    return listed.some(item => code.startsWith(item) || item.startsWith(code));
+}
+
+function canQueryPreExamSubclass(code) {
+    if (Object.hasOwn(ipcDictionary, code)) return true;
+    return !!ipcLookup(code) && Object.values(protectionCenterDatabase).some(centers =>
+        Object.values(centers).some(center => center.ipc?.includes(code)));
+}
+
 function findCentersByCode(targetCode) {
             const centers = [];
-            const targetLower = targetCode.toLowerCase();
+            const target = targetCode.toUpperCase();
             for (const [province, provinceCenters] of Object.entries(protectionCenterDatabase)) {
-                for (const [centerName, centerData] of Object.entries(provinceCenters)) {
-                    const ipcClassifications = centerData.ipc || [];
-                    for (const code of ipcClassifications) {
-                        if (code.toLowerCase() === targetLower || targetLower.startsWith(code.toLowerCase()) || code.toLowerCase().startsWith(targetLower)) {
-                            centers.push({ province: province, name: centerName, isProvinceCenter: centerName.includes('省保护中心') });
-                            break;
-                        }
+                for (const [name, center] of Object.entries(provinceCenters)) {
+                    if (matchesPreExamCode(target, center.ipc || [])) {
+                        centers.push({ province, name, isProvinceCenter: name.includes('省保护中心') });
                     }
                 }
             }
@@ -280,24 +306,49 @@ function findCentersByCode(targetCode) {
             return centers;
         }
 
+// Keep historical terms separate from the dictionaries used for eligibility.
+function ipcLookup(code) {
+    if (Object.hasOwn(window.ipcHistory?.titles || {}, code)) return window.ipcHistory.titles[code];
+    return Object.hasOwn(ipcDictionary, code) ? ipcDictionary[code] : undefined;
+}
+
+function* ipcSearchEntries() {
+    for (const code of Object.keys(ipcDictionary)) yield [code, ipcLookup(code)];
+    for (const [code, title] of Object.entries(window.ipcHistory?.titles || {})) {
+        if (!Object.hasOwn(ipcDictionary, code)) yield [code, title];
+    }
+}
+
 function findRelatedMatches(query, isKeywordSearch = false, searchPattern = null) {
             const pattern = searchPattern || query;
+            const keyword = query.toLowerCase();
             const relatedClasses = [];
             
-            for (const [code, title] of Object.entries(ipcDictionary)) {
+            for (const [code, title] of ipcSearchEntries()) {
                 const titleInfo = parseDeletedIpcTitle(title, code);
                 let isMatch = false;
                 if (isKeywordSearch) {
-                    isMatch = code.startsWith(query) || code.includes(query) || titleInfo.searchableTitle.includes(query);
+                    isMatch = code.startsWith(query) || code.includes(query) || titleInfo.searchableTitle.toLowerCase().includes(keyword);
                 } else {
                     const cleanPattern = pattern.replace(/\*/g, '');
                     if (code === pattern) isMatch = true;
                     else if (code.startsWith(cleanPattern)) {
                         if (classificationRangeContains(cleanPattern, code)) isMatch = true;
                     } else if (!query.includes('*') && code.includes(query)) isMatch = true;
-                    else if (titleInfo.searchableTitle.includes(query)) isMatch = true;
+                    else if (titleInfo.searchableTitle.toLowerCase().includes(keyword)) isMatch = true;
                 }
                 if (isMatch) relatedClasses.push({ code, title, type: getClassificationType(code) });
+                else if (!query.includes('*')) {
+                    const previous = window.ipcRevision?.previousTitles[code];
+                    if (previous && parseDeletedIpcTitle(previous, code).searchableTitle.toLowerCase().includes(keyword)) {
+                        relatedClasses.push({ code, title, type: getClassificationType(code), previous });
+                    } else {
+                        const alias = window.ipcHistory?.aliases[code];
+                        if (alias && alias.toLowerCase().includes(keyword)) {
+                            relatedClasses.push({ code, title, type: getClassificationType(code), alias });
+                        }
+                    }
+                }
             }
             
             const uniqueResults = [...new Map(relatedClasses.map(item => [item.code, item])).values()];
@@ -325,7 +376,7 @@ function findPreExamByKeyword(keyword) {
                 for (const [centerName, centerData] of Object.entries(centers)) {
                     const ipcClassifications = centerData.ipc || [];
                     for (const code of ipcClassifications) {
-                        const title = ipcDictionary[code] || '';
+                        const title = ipcLookup(code) || '';
                         const titleLower = parseDeletedIpcTitle(title, code).searchableTitle.toLowerCase();
                         if (code.toLowerCase().includes(searchLower) || titleLower.includes(searchLower)) {
                             if (!processedCodes.has(code)) {
@@ -339,7 +390,8 @@ function findPreExamByKeyword(keyword) {
             }
             
             // Subclass hits must not suppress matching groups elsewhere in the dictionary.
-            for (const [code, title] of Object.entries(ipcDictionary)) {
+            for (const code of Object.keys(ipcDictionary)) {
+                const title = ipcLookup(code);
                 if (parseDeletedIpcTitle(title, code).searchableTitle.toLowerCase().includes(searchLower) && !processedCodes.has(code)) {
                     const matchedCenters = findCentersByCode(code);
                     if (matchedCenters.length > 0) {

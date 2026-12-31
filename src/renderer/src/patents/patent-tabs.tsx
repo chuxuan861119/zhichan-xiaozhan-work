@@ -40,7 +40,11 @@ function PatentTabStateBadge({ session }: { session: PatentSession }) {
         <SaveStateBadge state={state} lastSavedAt={session.lastSavedAt} />
       ) : (
         <span className={`patent-type-badge patent-type-badge--${session.patent.patentType}`}>
-          {{ invention: "发明", "utility-model": "实用新型", design: "外观设计" }[session.patent.patentType]}
+          {session.patent.patentType === "invention"
+            ? "发明"
+            : session.patent.patentType === "design"
+              ? "外观设计"
+              : "实用新型"}
         </span>
       )}
     </span>
@@ -205,7 +209,6 @@ export function PatentTabs({
             </span>
           </button>
         )}
-        {windowActions}
         <div ref={patentViewportRef} className="patent-tabs__patent-viewport">
           <div ref={tabListRef} className="patent-tabs__patent-list">
             {sessions.map((session, index) => {
@@ -296,6 +299,7 @@ export function PatentTabs({
         <div className="patent-tabs__spacer" aria-hidden="true" />
         {guidance}
         {!tutorialMode && <IpcDataCenter />}
+        {windowActions}
       </div>
       <SpatialPresence>
         {patentMenuOpen ? (

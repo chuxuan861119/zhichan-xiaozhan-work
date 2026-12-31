@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="剪裁用测量工具" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="72.53" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.25" stroke-linejoin="round" stroke-linecap="round" transform="translate(49.9 4.07) scale(2.03896)">
+<path d="M18 88L22 11H53Q33 73 86 60L90 84Z"/>
+<path fill="none" d="M22 19h9M22 27h9M22 35h9M22 43h9M22 51h9M22 59h9M22 67h9M22 75h9"/>
+<path fill="none" d="M32 74v10M40 74v10M48 74v10M56 74v10M64 74v10M72 74v10M80 74v10"/>
+</g>
+</svg>

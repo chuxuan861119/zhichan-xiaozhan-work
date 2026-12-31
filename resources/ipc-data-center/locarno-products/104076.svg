@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="自行车棚" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="175.15" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.27" stroke-linejoin="round" stroke-linecap="round" transform="translate(60 4.68) scale(2.0)">
+<rect x="12" y="33" width="6" height="52" rx="1"/>
+<g transform="translate(100 0) scale(-1 1)">
+<rect x="12" y="33" width="6" height="52" rx="1"/>
+</g>
+<path fill="#f6faff" d="M5 21 15 14.5 93 14.5 83 21Z"/>
+<path fill="url(#edge)" d="M83 21 93 14.5 93 25.5 83 32Z"/>
+<rect x="5" y="21" width="78" height="11" rx="0"/>
+<path fill="none" d="M3 85 97 85"/>
+<g transform="translate(16 35) scale(0.59)">
+<circle fill="url(#edge)" cx="24" cy="65" r="21"/>
+<circle fill="#f6faff" cx="24" cy="65" r="18"/>
+<g transform="rotate(0 24 65)">
+<path fill="none" d="M24 65 24 47"/>
+</g>
+<g transform="rotate(36 24 65)">
+<path fill="none" d="M24 65 24 47"/>
+</g>
+<g transform="rotate(72 24 65)">
+<path fill="none" d="M24 65 24 47"/>
+</g>
+<g transform="rotate(108 24 65)">
+<path fill="none" d="M24 65 24 47"/>
+</g>
+<g transform="rotate(144 24 65)">
+<path fill="none" d="M24 65 24 47"/>
+</g>
+<g transform="rotate(180 24 65)">
+<path fill="none" d="M24 65 24 47"/>
+</g>
+<g transform="rotate(216 24 65)">
+<path fill="none" d="M24 65 24 47"/>
+</g>
+<g transform="rotate(252 24 65)">
+<path fill="none" d="M24 65 24 47"/>
+</g>
+<g transform="rotate(288 24 65)">
+<path fill="none" d="M24 65 24 47"/>
+</g>
+<g transform="rotate(324 24 65)">
+<path fill="none" d="M24 65 24 47"/>
+</g>
+<circle cx="24" cy="65" r="3"/>
+<circle fill="url(#edge)" cx="77" cy="65" r="21"/>
+<circle fill="#f6faff" cx="77" cy="65" r="18"/>
+<g transform="rotate(0 77 65)">
+<path fill="none" d="M77 65 77 47"/>
+</g>
+<g transform="rotate(36 77 65)">
+<path fill="none" d="M77 65 77 47"/>
+</g>
+<g transform="rotate(72 77 65)">
+<path fill="none" d="M77 65 77 47"/>
+</g>
+<g transform="rotate(108 77 65)">
+<path fill="none" d="M77 65 77 47"/>
+</g>
+<g transform="rotate(144 77 65)">
+<path fill="none" d="M77 65 77 47"/>
+</g>
+<g transform="rotate(180 77 65)">
+<path fill="none" d="M77 65 77 47"/>
+</g>
+<g transform="rotate(216 77 65)">
+<path fill="none" d="M77 65 77 47"/>
+</g>
+<g transform="rotate(252 77 65)">
+<path fill="none" d="M77 65 77 47"/>
+</g>
+<g transform="rotate(288 77 65)">
+<path fill="none" d="M77 65 77 47"/>
+</g>
+<g transform="rotate(324 77 65)">
+<path fill="none" d="M77 65 77 47"/>
+</g>
+<circle cx="77" cy="65" r="3"/>
+<path fill="none" d="M24 65L40 35H66L48 65Z"/>
+<path fill="none" d="M35 26L48 65M77 65L61 22H71L78 26Q80 33 73 33M24 65L40 35M48 65L58 73H63"/>
+<rect fill="url(#edge)" x="26" y="23" width="19" height="5" rx="2"/>
+<circle cx="48" cy="65" r="6"/>
+<circle fill="#f6faff" cx="48" cy="65" r="3.84"/>
+</g>
+</g>
+</svg>

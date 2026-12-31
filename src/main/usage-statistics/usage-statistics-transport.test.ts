@@ -61,6 +61,24 @@ test("actual TLS request contains only the fixed daily fields, fixed UA and no c
     expect(received[0]?.headers["user-agent"]).toBe("UsageStatistics/1");
     expect(await sendUsageAggregate(endpoint, payload, new AbortController().signal)).toBe(302);
     expect(received).toHaveLength(2);
+    const snapshot = {
+      schema_version: 6 as const,
+      live: { starts: 1, revision: 1 },
+      notice_version: "installation-v1" as const,
+      day: payload.day,
+      platform: "windows" as const,
+      app_version: "2.3.0",
+      release_channel: "stable" as const,
+      foreground_ms: 1,
+      opened_ms: 2,
+      install_id: crypto.randomUUID(),
+      report_id: crypto.randomUUID(),
+    };
+    for (const enabled of [false, true, false]) {
+      await sendUsageAggregate(endpoint, snapshot, new AbortController().signal, enabled);
+      expect(received.at(-1)?.headers["x-usage-region"]).toBe(enabled ? "province-v1" : undefined);
+      expect(JSON.parse(received.at(-1)?.body ?? "")).toEqual(snapshot);
+    }
     for (const platform of ["windows", "macos", "harmonyos"] as const) {
       const v2 = {
         schema_version: 2 as const,

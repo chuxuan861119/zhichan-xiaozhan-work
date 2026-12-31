@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="装订机" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="86.03" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.33" stroke-linejoin="round" stroke-linecap="round" transform="translate(60.44 16.93) scale(1.91463)">
+<path fill="#f6faff" d="M6 43 14 37.8 94 37.8 86 43Z"/>
+<path fill="url(#edge)" d="M86 43 94 37.8 94 59.8 86 65Z"/>
+<rect x="6" y="43" width="80" height="22" rx="0"/>
+<rect x="17" y="25" width="58" height="18" rx="1"/>
+<path fill="#f6faff" d="M21 56H78L70 87H11Z"/>
+<circle cx="23" cy="56" r="3"/>
+<circle fill="#f6faff" cx="23" cy="56" r="1"/>
+<circle cx="29" cy="56" r="3"/>
+<circle fill="#f6faff" cx="29" cy="56" r="1"/>
+<circle cx="35" cy="56" r="3"/>
+<circle fill="#f6faff" cx="35" cy="56" r="1"/>
+<circle cx="41" cy="56" r="3"/>
+<circle fill="#f6faff" cx="41" cy="56" r="1"/>
+<circle cx="47" cy="56" r="3"/>
+<circle fill="#f6faff" cx="47" cy="56" r="1"/>
+<circle cx="53" cy="56" r="3"/>
+<circle fill="#f6faff" cx="53" cy="56" r="1"/>
+<circle cx="59" cy="56" r="3"/>
+<circle fill="#f6faff" cx="59" cy="56" r="1"/>
+<circle cx="65" cy="56" r="3"/>
+<circle fill="#f6faff" cx="65" cy="56" r="1"/>
+<circle cx="71" cy="56" r="3"/>
+<circle fill="#f6faff" cx="71" cy="56" r="1"/>
+<path fill="none" d="M94 48 94 8"/>
+<circle fill="url(#edge)" cx="94" cy="9" r="4"/>
+</g>
+</svg>

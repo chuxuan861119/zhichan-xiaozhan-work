@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="家畜用睡篮" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="158.22" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.09" stroke-linejoin="round" stroke-linecap="round" transform="translate(42.5 -6.62) scale(2.35)">
+<path d="M10 33H90L80 71H20Z"/>
+<ellipse cx="50" cy="33" rx="40" ry="9"/>
+<path fill="none" d="M25 43v26M35 43v26M45 43v26M55 43v26M65 43v26M75 43v26"/>
+<path fill="none" d="M21 50h59M21 57h59M21 64h59"/>
+</g>
+</svg>

@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="航空邮简" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="162.31" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.14" stroke-linejoin="round" stroke-linecap="round" transform="translate(48.1 -8.02) scale(2.2381)">
+<rect x="8" y="24" width="84" height="53" rx="2"/>
+<path fill="none" d="M8 24 50 58 92 24"/>
+<path fill="none" d="M8 77 40 50"/>
+<g transform="translate(100 0) scale(-1 1)">
+<path fill="none" d="M8 77 40 50"/>
+</g>
+<path fill="none" d="M11 26v3M16 26v3M21 26v3M26 26v3M31 26v3M36 26v3M41 26v3M46 26v3M51 26v3M56 26v3M61 26v3M66 26v3M71 26v3M76 26v3M81 26v3M86 26v3M91 26v3"/>
+<path fill="none" d="M11 70v5M16 70v5M21 70v5M26 70v5M31 70v5M36 70v5M41 70v5M46 70v5M51 70v5M56 70v5M61 70v5M66 70v5M71 70v5M76 70v5M81 70v5M86 70v5M91 70v5"/>
+<path fill="url(#edge)" d="M34 37L46 41L56 35L50 44L61 50L32 45Z"/>
+</g>
+</svg>

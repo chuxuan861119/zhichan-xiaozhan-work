@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="马桶座盖" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="67.41" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round" transform="translate(65.42 11.37) scale(1.89157)">
+<path d="M17 64Q4 8 50 8T83 64Q74 86 50 86T17 64Z"/>
+<path fill="none" d="M24 60Q13 17 50 17T76 60"/>
+<rect fill="url(#edge)" x="27" y="77" width="14" height="14" rx="5"/>
+<g transform="translate(100 0) scale(-1 1)">
+<rect fill="url(#edge)" x="27" y="77" width="14" height="14" rx="5"/>
+</g>
+</g>
+</svg>

@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="绞肉机［机械］" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="89.28" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.14" stroke-linejoin="round" stroke-linecap="round" transform="translate(48.29 -1.94) scale(2.23424)">
+<path fill="#f6faff" d="M24 65 32 59.8 78 59.8 70 65Z"/>
+<path fill="url(#edge)" d="M70 65 78 59.8 78 77.8 70 83Z"/>
+<rect x="24" y="65" width="46" height="18" rx="0"/>
+<circle fill="#638ec8" cx="34" cy="74" r="4"/>
+<circle fill="#638ec8" cx="49" cy="74" r="1.4"/>
+<circle fill="#638ec8" cx="55" cy="74" r="1.4"/>
+<circle fill="#638ec8" cx="61" cy="74" r="1.4"/>
+<rect x="18" y="31" width="54" height="25" rx="4"/>
+<path d="M9 17v16a15 4.27 0 0 0 30 0V17"/>
+<ellipse fill="#f6faff" cx="24" cy="17" rx="15" ry="4.27"/>
+<circle cx="75" cy="44" r="16"/>
+<circle fill="#f6faff" cx="75" cy="44" r="10.24"/>
+<circle fill="#638ec8" cx="69" cy="44" r="1.4"/>
+<circle fill="#638ec8" cx="75" cy="44" r="1.4"/>
+<circle fill="#638ec8" cx="81" cy="44" r="1.4"/>
+</g>
+</svg>

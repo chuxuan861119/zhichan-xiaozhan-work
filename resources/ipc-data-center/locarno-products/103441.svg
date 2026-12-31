@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="攀登用冰爪" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="171.6" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.21" stroke-linejoin="round" stroke-linecap="round" transform="translate(54.9 25.06) scale(2.10107)">
+<g transform="translate(10.8 -3) skewY(-7.2) skewX(-12)">
+<rect x="10" y="39" width="78" height="14" rx="1"/>
+<rect x="19" y="19" width="12" height="25" rx="1"/>
+<rect x="64" y="20" width="14" height="22" rx="1"/>
+<g transform="translate(0 0)">
+<path d="M15 53 24 53 18 73Z"/>
+</g>
+<g transform="translate(12 0)">
+<path d="M15 53 24 53 18 73Z"/>
+</g>
+<g transform="translate(24 0)">
+<path d="M15 53 24 53 18 73Z"/>
+</g>
+<g transform="translate(36 0)">
+<path d="M15 53 24 53 18 73Z"/>
+</g>
+<g transform="translate(48 0)">
+<path d="M15 53 24 53 18 73Z"/>
+</g>
+<g transform="translate(60 0)">
+<path d="M15 53 24 53 18 73Z"/>
+</g>
+</g>
+</g>
+</svg>

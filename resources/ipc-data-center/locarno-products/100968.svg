@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 224" aria-label="熨斗，电熨斗" role="img">
+<defs>
+<pattern id="grid" width="17" height="17" patternUnits="userSpaceOnUse">
+<path d="M17 0H0v17" stroke="#d9e7fa" fill="none" stroke-width=".85"/>
+</pattern>
+</defs>
+<rect width="320" y="10" height="204" fill="url(#grid)"/>
+<g stroke="#8caee1" fill="none" stroke-width="1">
+<path d="M46 34h84M46 175h47M174 196l69-32M76 181l96 21" stroke-dasharray="3 4"/>
+<path d="M54 34v141m-4-137 8-8m-8 149 8-8m15 11 8-4m87 27 8-6m-6 1 76-34m-6-3 7 7M76 180l97 22M241 42h33m-17-16v32" />
+</g>
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+</defs>
+<ellipse cx="160" cy="163.93" rx="91.48" ry="8" fill="#dfeafc"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width=".96" stroke-linejoin="round" stroke-linecap="round" transform="translate(57.88 13.61) scale(2.03086)">
+<path d="M4 69Q11 50 57 47L84 28L96 75H4Z"/>
+<path fill="url(#edge)" d="M18 53C46 16 67 25 84 28L89 49L77 51Q77 28 36 50Z"/>
+<rect x="42" y="42" width="14" height="6" rx="2"/>
+<path fill="url(#edge)" d="M4 68H95L96 75H4Z"/>
+<circle fill="#638ec8" cx="19" cy="61" r="1.4"/>
+<circle fill="#638ec8" cx="26" cy="61" r="1.4"/>
+<circle fill="#638ec8" cx="33" cy="61" r="1.4"/>
+<circle fill="#638ec8" cx="40" cy="61" r="1.4"/>
+<circle fill="#638ec8" cx="47" cy="61" r="1.4"/>
+<path fill="none" d="M85 33Q103 27 93 15"/>
+</g>
+</svg>

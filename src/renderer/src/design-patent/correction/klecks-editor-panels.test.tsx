@@ -168,6 +168,9 @@ it("shows assigned view names instead of filenames and keeps temporary filenames
     />,
   );
   const tabs = screen.getByRole("tablist", { name: "已导入图片" });
+  fireEvent.click(screen.getByRole("button", { name: "专注修图" }));
+  expect(screen.queryByRole("complementary", { name: "图层面板" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "退出专注修图" }));
   expect(within(tabs).getByRole("tab", { name: "主视图" }).querySelector("small")).toBeNull();
   expect(within(tabs).getByRole("tab", { name: "后视图" }).getAttribute("title")).toBe("后视图");
   expect(tabs.textContent).not.toMatch(/主视图.jpg|产品.png/);
@@ -434,6 +437,10 @@ const state: KlecksEditorState = {
     },
   ],
 };
+it("shows fit zoom to one decimal", () => {
+  layerPanel({ ...state, zoom: 0.65333333 });
+  expect(screen.getByRole<HTMLInputElement>("spinbutton", { name: "缩放 %" }).value).toBe("65.3");
+});
 function wandState(pending = false): KlecksEditorState {
   const { mode: _mode, ...magicWand } = editorDefaults.magicWand;
   return {

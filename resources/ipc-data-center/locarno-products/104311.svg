@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="按摩用手套" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="62.94" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.34" stroke-linejoin="round" stroke-linecap="round" transform="translate(76.03 11.74) scale(1.90843)">
+<path d="M32 90V74L11 49Q12 33 30 50V19Q31 9 40 16V11Q44 4 51 12Q59 5 64 19Q77 8 77 27L70 90Z"/>
+<path fill="none" d="M40 17v22M52 17v22M64 17v22"/>
+<rect fill="url(#edge)" x="30" y="80" width="42" height="10" rx="2"/>
+<g transform="translate(0 0)">
+<circle fill="#638ec8" cx="36" cy="49" r="1.4"/>
+<circle fill="#638ec8" cx="45" cy="49" r="1.4"/>
+<circle fill="#638ec8" cx="54" cy="49" r="1.4"/>
+<circle fill="#638ec8" cx="63" cy="49" r="1.4"/>
+</g>
+<g transform="translate(0 8)">
+<circle fill="#638ec8" cx="36" cy="49" r="1.4"/>
+<circle fill="#638ec8" cx="45" cy="49" r="1.4"/>
+<circle fill="#638ec8" cx="54" cy="49" r="1.4"/>
+<circle fill="#638ec8" cx="63" cy="49" r="1.4"/>
+</g>
+<g transform="translate(0 16)">
+<circle fill="#638ec8" cx="36" cy="49" r="1.4"/>
+<circle fill="#638ec8" cx="45" cy="49" r="1.4"/>
+<circle fill="#638ec8" cx="54" cy="49" r="1.4"/>
+<circle fill="#638ec8" cx="63" cy="49" r="1.4"/>
+</g>
+<g transform="translate(0 24)">
+<circle fill="#638ec8" cx="36" cy="49" r="1.4"/>
+<circle fill="#638ec8" cx="45" cy="49" r="1.4"/>
+<circle fill="#638ec8" cx="54" cy="49" r="1.4"/>
+<circle fill="#638ec8" cx="63" cy="49" r="1.4"/>
+</g>
+</g>
+</svg>

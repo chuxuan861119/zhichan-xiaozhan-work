@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="医疗或实验室诊断用器械和器具" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="69.66" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round" transform="translate(37.06 6.9) scale(2.12162)">
+<g transform="translate(21 0) scale(0.77)">
+<circle cx="44" cy="41" r="29"/>
+<circle fill="#f6faff" cx="44" cy="41" r="18.56"/>
+<circle cx="44" cy="41" r="19"/>
+<circle fill="#f6faff" cx="44" cy="41" r="12.16"/>
+<circle fill="url(#edge)" cx="44" cy="41" r="10"/>
+<circle fill="#f6faff" cx="39" cy="37" r="3"/>
+<path fill="none" d="M63 62 85 84"/>
+<path fill="none" d="M68 57 91 79"/>
+</g>
+<g transform="translate(0 19) scale(0.73)">
+<path d="M38 12H62V76A12 12 0 0 1 38 76Z"/>
+<path fill="url(#edge)" d="M39 50H61V75A11 11 0 0 1 39 75Z"/>
+<rect x="34" y="11" width="32" height="6" rx="1"/>
+<path fill="none" d="M40 22h9M40 28h9M40 34h9M40 40h9M40 46h9"/>
+</g>
+</g>
+</svg>

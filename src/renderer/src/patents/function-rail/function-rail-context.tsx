@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { expandedFunctionRailWidth } from "./function-rail-dimensions";
 import {
   type FunctionRailPresentation,
   type FunctionRailSpace,
@@ -220,6 +221,7 @@ export function PatentFunctionRailScope({
   const toolRequestCount = externalToolIds.length + localToolRequestCount;
 
   const presentation = resolveFunctionRailPresentation({
+    expandedWidth: expandedFunctionRailWidth(),
     space,
     userIntent,
     hovered,

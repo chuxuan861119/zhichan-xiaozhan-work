@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="空气清新剂气雾分配器" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="34.52" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.46" stroke-linejoin="round" stroke-linecap="round" transform="translate(72.72 18.45) scale(1.74615)">
+<path d="M32 30v59a18 5.13 0 0 0 36 0V30"/>
+<ellipse fill="#f6faff" cx="50" cy="30" rx="18" ry="5.13"/>
+<path fill="url(#edge)" d="M32 29v5a18 5.13 0 0 0 36 0V29"/>
+<ellipse fill="#f6faff" cx="50" cy="29" rx="18" ry="5.13"/>
+<ellipse cx="50" cy="29" rx="14.4" ry="3.42"/>
+<rect x="32" y="5" width="36" height="25" rx="10"/>
+<circle fill="#638ec8" cx="42" cy="15" r="4"/>
+<g transform="rotate(0 50 60)">
+<ellipse cx="50" cy="53.28" rx="2.52" ry="5.64"/>
+</g>
+<g transform="rotate(60 50 60)">
+<ellipse cx="50" cy="53.28" rx="2.52" ry="5.64"/>
+</g>
+<g transform="rotate(120 50 60)">
+<ellipse cx="50" cy="53.28" rx="2.52" ry="5.64"/>
+</g>
+<g transform="rotate(180 50 60)">
+<ellipse cx="50" cy="53.28" rx="2.52" ry="5.64"/>
+</g>
+<g transform="rotate(240 50 60)">
+<ellipse cx="50" cy="53.28" rx="2.52" ry="5.64"/>
+</g>
+<g transform="rotate(300 50 60)">
+<ellipse cx="50" cy="53.28" rx="2.52" ry="5.64"/>
+</g>
+<circle fill="url(#edge)" cx="50" cy="60" r="2.88"/>
+</g>
+</svg>

@@ -17,6 +17,7 @@ export function KlecksDocumentTabs({
     name: string;
     label: string;
     temporary?: boolean;
+    holding?: boolean;
     dirty?: boolean;
   }[];
   standalone?: boolean;
@@ -72,9 +73,10 @@ export function KlecksDocumentTabs({
               aria-selected={document.viewId === activeId}
               disabled={disabled}
               onClick={() => onActivate(document.viewId)}
-              title={document.temporary ? document.name : document.label}
+              title={document.temporary || document.holding ? document.name : document.label}
             >
-              <span>{document.temporary ? document.name : document.label}</span>
+              <span>{document.temporary || document.holding ? document.name : document.label}</span>
+              {document.holding ? <small className="klecks-temporary-badge">待分配</small> : null}
               {document.temporary && !standalone ? (
                 <small className="klecks-temporary-badge">临时</small>
               ) : null}
@@ -115,7 +117,9 @@ export function KlecksDocumentTabs({
                   ? standalone
                     ? document.name
                     : `${document.name} · 临时`
-                  : document.label}
+                  : document.holding
+                    ? `${document.name} · 待分配`
+                    : document.label}
               </option>
             ))}
           </select>

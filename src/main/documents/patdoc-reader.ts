@@ -687,7 +687,7 @@ async function readPatdocPayload(
     canonicalPatentFormatVersion <= 14;
   const migrated = migrateCanonicalPatent({
     ...patentMetadata,
-    ...(metadata.patentType === "design"
+    ...(legacyDesign
       ? {
           designPatent: normalizeDesignPatentMeasurementStatus(patentMetadata.designPatent),
         }

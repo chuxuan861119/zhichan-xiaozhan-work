@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="比较仪" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="180.93" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round" transform="translate(53.5 0.18) scale(2.12999)">
+<path fill="#f6faff" d="M7 73 17 66.5 93 66.5 83 73Z"/>
+<path fill="url(#edge)" d="M83 73 93 66.5 93 78.5 83 85Z"/>
+<rect x="7" y="73" width="76" height="12" rx="0"/>
+<rect x="18" y="13" width="6" height="61" rx="1"/>
+<rect x="20" y="19" width="40" height="6" rx="5"/>
+<g transform="translate(29 13) scale(0.5)">
+<circle cx="50" cy="50" r="38"/>
+<circle fill="#f6faff" cx="50" cy="50" r="35"/>
+<g transform="rotate(0 50 50)">
+<path fill="none" d="M50 18 50 22"/>
+</g>
+<g transform="rotate(22.5 50 50)">
+<path fill="none" d="M50 18 50 22"/>
+</g>
+<g transform="rotate(45 50 50)">
+<path fill="none" d="M50 18 50 22"/>
+</g>
+<g transform="rotate(67.5 50 50)">
+<path fill="none" d="M50 18 50 22"/>
+</g>
+<g transform="rotate(90 50 50)">
+<path fill="none" d="M50 18 50 22"/>
+</g>
+<g transform="rotate(112.5 50 50)">
+<path fill="none" d="M50 18 50 22"/>
+</g>
+<g transform="rotate(135 50 50)">
+<path fill="none" d="M50 18 50 22"/>
+</g>
+<g transform="rotate(157.5 50 50)">
+<path fill="none" d="M50 18 50 22"/>
+</g>
+<g transform="rotate(180 50 50)">
+<path fill="none" d="M50 18 50 22"/>
+</g>
+<g transform="rotate(202.5 50 50)">
+<path fill="none" d="M50 18 50 22"/>
+</g>
+<g transform="rotate(225 50 50)">
+<path fill="none" d="M50 18 50 22"/>
+</g>
+<g transform="rotate(247.5 50 50)">
+<path fill="none" d="M50 18 50 22"/>
+</g>
+<g transform="rotate(270 50 50)">
+<path fill="none" d="M50 18 50 22"/>
+</g>
+<g transform="rotate(292.5 50 50)">
+<path fill="none" d="M50 18 50 22"/>
+</g>
+<g transform="rotate(315 50 50)">
+<path fill="none" d="M50 18 50 22"/>
+</g>
+<g transform="rotate(337.5 50 50)">
+<path fill="none" d="M50 18 50 22"/>
+</g>
+<path fill="url(#edge)" d="M46 51L69 28L53 54Z"/>
+<circle fill="#638ec8" cx="50" cy="51" r="4"/>
+</g>
+<path fill="none" d="M54 55 54 72"/>
+</g>
+</svg>

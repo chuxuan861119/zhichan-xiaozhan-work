@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="发光体［照明］" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="60.11" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.19" stroke-linejoin="round" stroke-linecap="round" transform="translate(53.02 5.96) scale(2.13955)">
+<path d="M22 47v28a28 7.98 0 0 0 56 0V47"/>
+<ellipse fill="#f6faff" cx="50" cy="47" rx="28" ry="7.98"/>
+<path fill="none" d="M31 55v17M38 55v17M45 55v17M52 55v17M59 55v17M66 55v17"/>
+<g transform="translate(-30 8) scale(1.6)">
+<path d="M49 1C48 11 38 13 44 20C54 28 62 12 49 1Z"/>
+<path fill="none" d="M50 20 50 26"/>
+</g>
+</g>
+</svg>

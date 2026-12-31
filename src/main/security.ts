@@ -1,4 +1,8 @@
 import type { Session } from "electron";
+import {
+  HARMONY_DEVELOPMENT_RENDERER_URL,
+  harmonyDevelopmentRendererUrl,
+} from "./platform/harmony-development.js";
 import { usesInstalledResources } from "./platform/resource-layout.js";
 
 const DEVELOPMENT_RENDERER_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
@@ -40,10 +44,24 @@ export function isAllowedRendererUrl(candidate: string, isPackaged: boolean): bo
   }
 }
 
-export function shouldCancelOutboundRequest(candidate: string, isPackaged: boolean): boolean {
+export function shouldCancelOutboundRequest(
+  candidate: string,
+  isPackaged: boolean,
+  developmentRendererUrl?: string,
+): boolean {
   if (!isPackaged) return false;
   try {
-    return OUTBOUND_PROTOCOLS.has(new URL(candidate).protocol);
+    const url = new URL(candidate);
+    if (
+      developmentRendererUrl === HARMONY_DEVELOPMENT_RENDERER_URL &&
+      ["http:", "ws:"].includes(url.protocol) &&
+      url.hostname === "127.0.0.1" &&
+      url.port === "5179" &&
+      !url.username &&
+      !url.password
+    )
+      return false;
+    return OUTBOUND_PROTOCOLS.has(url.protocol);
   } catch {
     return false;
   }
@@ -102,8 +120,11 @@ export function installOfflinePolicy(
   target: Pick<Session, "setPermissionRequestHandler" | "webRequest">,
   isPackaged: boolean,
 ): void {
+  const developmentRendererUrl = harmonyDevelopmentRendererUrl();
   target.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false));
   target.webRequest.onBeforeRequest({ urls: [...OUTBOUND_URL_PATTERNS] }, (details, callback) =>
-    callback({ cancel: shouldCancelOutboundRequest(details.url, isPackaged) }),
+    callback({
+      cancel: shouldCancelOutboundRequest(details.url, isPackaged, developmentRendererUrl),
+    }),
   );
 }

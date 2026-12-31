@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="交通工具油门踏板" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="45.12" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.23" stroke-linejoin="round" stroke-linecap="round" transform="translate(56.21 1.03) scale(2.07941)">
+<g transform="rotate(18 50 50)">
+<rect x="38" y="12" width="24" height="76" rx="10"/>
+<path fill="none" d="M41 19h18M41 26h18M41 33h18M41 40h18M41 47h18M41 54h18M41 61h18M41 68h18M41 75h18M41 82h18"/>
+</g>
+</g>
+</svg>

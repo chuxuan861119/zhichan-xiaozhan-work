@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="填隙工具" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="163.28" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.25" stroke-linejoin="round" stroke-linecap="round" transform="translate(82.35 1.8) scale(2.04348)">
+<path d="M22 26H84V47H60L67 80H46L40 47H22Z"/>
+<rect x="9" y="31" width="13" height="11" rx="1"/>
+<path fill="none" d="M35 47 36 61 43 61"/>
+<path fill="none" d="M66 31v10M71 31v10M76 31v10"/>
+<rect fill="url(#edge)" x="5" y="21" width="65" height="20" rx="6"/>
+<path d="M6 22 -8 31 6 39Z"/>
+</g>
+</svg>

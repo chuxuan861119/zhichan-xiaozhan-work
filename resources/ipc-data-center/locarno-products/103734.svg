@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="烤箱，炉［工业用］" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="86.49" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.25" stroke-linejoin="round" stroke-linecap="round" transform="translate(57.17 8.38) scale(2.03632)">
+<path fill="#f6faff" d="M7 18 21 8.9 94 8.9 80 18Z"/>
+<path fill="url(#edge)" d="M80 18 94 8.9 94 76.9 80 86Z"/>
+<rect x="7" y="18" width="73" height="68" rx="0"/>
+<rect fill="url(#edge)" x="13" y="26" width="47" height="50" rx="3"/>
+<rect x="18" y="31" width="37" height="39" rx="1"/>
+<path fill="none" d="M19 39h35M19 47h35M19 55h35M19 63h35"/>
+<rect fill="#638ec8" x="62" y="32" width="15" height="21" rx="3"/>
+<rect x="65" y="35" width="9" height="15" rx="1"/>
+<circle fill="#638ec8" cx="66" cy="62" r="1.4"/>
+<circle fill="#638ec8" cx="72" cy="62" r="1.4"/>
+</g>
+</svg>

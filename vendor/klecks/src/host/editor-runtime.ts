@@ -139,7 +139,10 @@ export class HostEditorRuntime {
             const bounds=await scanTrimEdges({width:composite.width,height:composite.height,data:composite.getContext('2d')!.getImageData(0,0,composite.width,composite.height).data},options);
             if(!bounds)throw new KlecksOperationRejected('没有识别到需要保留的图像内容，图片未改变。');
             const plan=planWhitespace(composite.width,composite.height,bounds,{...DEFAULT_WHITESPACE,trim:true,pad:false});
-            if(!plan.changed)return;
+            if(!plan.changed)throw new KlecksOperationRejected(options.mode==='transparent'
+                ?'未检测到可裁的透明边缘。白底图片请在一键裁剪设置中选择“自动”。'
+                :options.mode==='auto'?'未检测到可裁的透明边或白边。彩色背景可选择“纯色边缘”。'
+                :'未检测到可裁的纯色边缘，请检查边缘内容或调整颜色容差。');
             const budget=this.reserveImageWork(6,plan.rect.width,plan.rect.height);
             try{await image.adjustWhitespace(plan,'transparent');}finally{budget();}
             if(view){const origin=imageToScreen(view,{x:bounds.left,y:bounds.top});this.workspace.setViewport({...view,...origin});}
@@ -249,7 +252,10 @@ export class HostEditorRuntime {
 
     constructor(container: HTMLElement, platform: 'windows' | 'mac' | 'harmony', private readonly callbacks: Callbacks, resourcePolicy?: KlecksResourcePolicy) {
         this.resources = new KlecksResourceBudget(() => this.workspace.resourceUsage().minimumKnownPixelBytes, resourcePolicy);
-        this.display = new HostCanvasSurface(container, this.workspace, () => this.refreshCropExpansion());
+        this.display = new HostCanvasSurface(container, this.workspace, () => {
+            // The first visible layout can establish the viewport after document activation.
+            if (this.workspace.viewport) this.emit();
+        });
         const canvas = this.display.canvas;
         this.cursor = bindKlecksToolCursor(canvas, () => ({ tool: this.colorRange&&!this.inputPending?(this.colorRangeSpace?'hand':'eyedropper'):this.activePointerTool??this.tool, size: this.stroke.size, viewport: this.workspace.viewport,
             drawingSelection: this.inputPending && ['rectangle', 'ellipse'].includes(this.tool),
@@ -285,7 +291,7 @@ export class HostEditorRuntime {
             onSelectionMode:mode=>{this.pointerSelectionMode=mode;this.cursor.refresh();},
             onPolygonDraftChange:active=>{this.polygonNavigable=active;this.cursor.refresh();},
             onPolygonCloseHint:close=>{this.polygonClose=close;this.cursor.refresh();},
-            previewPolygon:(points,mode)=>this.display.previewPolygon(points,mode),
+            previewPolygon:(points,mode)=>this.display.previewPolygon(points,mode,false),
             prepareMove:(point,toggle)=>{const image=this.requireDocument();if(this.autoSelect!==toggle&&!image.canvas.getSelection()){const id=image.pickLayer(point[0],point[1]);if(id&&!image.selectedLayerIds().includes(id))image.setActiveLayer(id);this.emit();}},
             getNavigation: () => this.navigation,
             getSelectionOptions:()=>this.selectionOptions,
@@ -293,7 +299,7 @@ export class HostEditorRuntime {
             bucket:point=>this.bucketAt(point),
             hasSelection:()=>!!this.workspace.document?.canvas.getSelection(),
             deselect:()=>{this.requireDocument().deselect();this.emit();},
-            previewZoom: rect => this.display.previewZoom(rect),
+            previewZoom: rect => this.display.previewZoom(rect,false),
             getViewport: () => this.workspace.viewport ?? { zoom: 1, pixelRatio: window.devicePixelRatio || 1, x: 0, y: 0 },
             setViewport: view => { this.workspace.setViewport(view); this.emit(); }, getTool: () => this.tool,
             onPendingChange: pending => {
@@ -302,13 +308,14 @@ export class HostEditorRuntime {
                     (this.activePointerTool === 'hand' || this.activePointerTool === 'zoom');
                 this.inputPending = pending; this.pending = pending || !!this.tone || !!this.whitespace || !!this.fillState || !!this.cropDraft || !!this.transformDraft || !!this.wandAbort || !!this.colorRange; this.emit();
             },
-            previewSelection: region => this.display.previewSelection(region),
+            // Pointer input redraws after updating all overlays for the event.
+            previewSelection: region => this.display.previewSelection(region, false),
             selectionContains: point => this.requireDocument().selectionContains(point[0], point[1]),
             moveSelection: (dx, dy, phase) => {
                 const image = this.requireDocument();
                 if (phase === 'preview') {
                     const region = image.canvas.getSelection();
-                    this.display.previewSelection(region ? translateMultiPolygon(region, dx, dy) : null);
+                    this.display.previewSelection(region ? translateMultiPolygon(region, dx, dy) : null, false);
                 } else {
                     try { if (phase === 'commit' && (dx !== 0 || dy !== 0)) image.moveSelection(dx, dy); }
                     finally { this.display.previewSelection(null); }
@@ -321,7 +328,7 @@ export class HostEditorRuntime {
                 const points = region.flat(2);
                 const left = Math.floor(Math.min(...points.map(point => point[0]))), top = Math.floor(Math.min(...points.map(point => point[1])));
                 const right = Math.ceil(Math.max(...points.map(point => point[0]))), bottom = Math.ceil(Math.max(...points.map(point => point[1])));
-                this.previewCrop({ left, top, width: right - left, height: bottom - top });
+                this.previewCrop({ left, top, width: right - left, height: bottom - top }, false);
             },
             sampleColor: point => {
                 const image = this.requireDocument();
@@ -337,7 +344,7 @@ export class HostEditorRuntime {
                     this.requireDocument().assertMoveAllowed(copy);
                     this.gestureRelease ??= this.reserveImageWork(8);
                     const preview = this.requireDocument().previewPixelMove(dx, dy,copy);
-                    this.display.previewComposite(preview.canvas,false); this.display.previewSelection(preview.selection ?? null);
+                    this.display.previewComposite(preview.canvas,false); this.display.previewSelection(preview.selection ?? null, false);
                 } else {
                     try { if (phase === 'commit') this.requireDocument().movePixels(dx, dy,copy); }
                     finally { this.display.previewComposite(null,false); this.display.previewSelection(null); this.releaseGesture(); }
@@ -601,7 +608,7 @@ export class HostEditorRuntime {
         await this.workspace.parkSuspended(); return true;
         } finally { cachedRelease(); }
     }
-    previewCrop(rect: { left: number; top: number; width: number; height: number }): void {
+    previewCrop(rect: { left: number; top: number; width: number; height: number }, redraw = true): void {
         this.assertOpen(); this.requireDocument();
         if (this.transformDraft) throw new Error('Finish or cancel the transform first');
         if (this.inputLock) throw new Error('Editor input is locked for checkpoint');
@@ -609,9 +616,10 @@ export class HostEditorRuntime {
         this.cropDraft = { id: this.workspace.activeId!, rect: { ...rect } }; this.pending = true;
         this.display.previewControlBox(this.activeControlBox(),false);
         const { left: x, top: y, width: w, height: h } = rect;
-        this.display.previewSelection([[[[x, y], [x + w, y], [x + w, y + h], [x, y + h], [x, y]]]]); this.emit();
+        this.display.previewSelection([[[[x, y], [x + w, y], [x + w, y + h], [x, y + h], [x, y]]]], false);
+        this.emit(redraw ? 'redraw' : 'auto');
     }
-    cancelCrop(): void { this.assertOpen(); this.cropDraft = null; this.boxCursor=null; this.pending = this.inputPending || !!this.transformDraft; this.display.previewControlBox(this.activeControlBox(),false); this.display.previewSelection(null); this.emit(); }
+    cancelCrop(): void { this.assertOpen(); this.cropDraft = null; this.boxCursor=null; this.pending = this.inputPending || !!this.transformDraft; this.display.previewControlBox(this.activeControlBox(),false); this.display.previewSelection(null, false); this.emit('redraw'); }
     applyCrop(): void {
         this.assertOpen();
         if (this.inputLock) throw new Error('Editor input is locked for checkpoint');
@@ -619,7 +627,7 @@ export class HostEditorRuntime {
         const release = this.reserveImageWork(6, this.cropDraft.rect.width, this.cropDraft.rect.height);
         try { this.requireDocument().crop(this.cropDraft.rect, this.deleteCroppedPixels, this.stroke.backgroundColor); }
         finally { release(); }
-        this.cancelCrop(); this.display.redraw();
+        this.cancelCrop();
     }
     setDeleteCroppedPixels(value: boolean): void {
         this.assertOpen();
@@ -962,8 +970,8 @@ export class HostEditorRuntime {
             if(target==='pixels')this.withTransformBudget(admit => this.display.previewComposite(image.previewPixelTransform(matrix, admit),false));
             this.transformDraft = { id: this.workspace.activeId!, layerId: image.layerState().activeLayerId,
                 target,identity: image.contentIdentity(), bounds, matrix, past:[], future:[], release };
-            this.display.previewControlBox(this.activeControlBox());
-            this.pending = true; this.emit();
+            this.display.previewControlBox(this.activeControlBox(), false);
+            this.pending = true; this.emit('redraw');
         } catch (error) { release(); throw error; }
     }
 
@@ -972,7 +980,7 @@ export class HostEditorRuntime {
         if(draft.target==='pixels')this.withTransformBudget(admit => this.display.previewComposite(image.previewPixelTransform(matrix, admit),false));
         this.display.previewSelection(image.previewTransformedSelection(matrix)??null,false);
         if (record) this.recordTransformStep(draft.matrix, matrix);
-        draft.matrix = { ...matrix }; this.display.previewControlBox(this.activeControlBox()); this.emit();
+        draft.matrix = { ...matrix }; this.display.previewControlBox(this.activeControlBox(), false); this.emit('redraw');
     }
 
     private recordTransformStep(previous: KlecksTransformMatrix, next: KlecksTransformMatrix): void {
@@ -1011,7 +1019,7 @@ export class HostEditorRuntime {
         this.display.previewControlBox(this.activeControlBox(),false);
         this.display.previewComposite(null,false); draft?.release();
         this.display.previewSelection(null,false);
-        this.pending = this.inputPending || !!this.cropDraft; this.display.redraw(); this.emit();
+        this.pending = this.inputPending || !!this.cropDraft; this.emit('redraw');
     }
 
     private activeControlBox() {
@@ -1274,13 +1282,14 @@ export class HostEditorRuntime {
         if(mask!==this.paletteMask){const current={foreground:{...this.stroke.color},background:{...(this.stroke.backgroundColor??{r:255,g:255,b:255})}};if(this.paletteMask)this.maskPalette=current;else this.imagePalette=current;const next=mask?this.maskPalette:this.imagePalette;this.stroke={...this.stroke,color:{...next.foreground},backgroundColor:{...next.background}};this.paletteMask=mask;}
         if(mask){const gray=(color:TStrokeOptions['color'])=>{const n=Math.round(.299*color.r+.587*color.g+.114*color.b);return{r:n,g:n,b:n};};this.stroke={...this.stroke,color:gray(this.stroke.color),backgroundColor:gray(this.stroke.backgroundColor??{r:0,g:0,b:0})};}
     }
-    private emit(): void {
+    private emit(frame: 'auto' | 'redraw' = 'auto'): void {
         if (this.closed) return;
         this.syncMaskPalette();
         const controls = this.idleControlBox();
         if (!controls && !this.activeControlBox()) this.boxCursor = null;
-        this.display.showIdleControls(controls);
+        this.display.showIdleControls(controls, frame === 'auto');
         this.refreshCropExpansion();
+        if (frame === 'redraw') this.display.redraw();
         this.cursor.refresh();
         this.updateContent();
         this.callbacks.changed();

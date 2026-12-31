@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="实验室用点滴板" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="176.11" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.29" stroke-linejoin="round" stroke-linecap="round" transform="translate(60.9 21.99) scale(1.97524)">
+<g transform="translate(10.8 -3) skewY(-7.2) skewX(-12)">
+<rect x="9" y="19" width="82" height="62" rx="8"/>
+<circle fill="url(#edge)" cx="22" cy="31" r="8"/>
+<circle fill="url(#edge)" cx="41" cy="31" r="8"/>
+<circle fill="url(#edge)" cx="60" cy="31" r="8"/>
+<circle fill="url(#edge)" cx="79" cy="31" r="8"/>
+<circle fill="url(#edge)" cx="22" cy="50" r="8"/>
+<circle fill="url(#edge)" cx="41" cy="50" r="8"/>
+<circle fill="url(#edge)" cx="60" cy="50" r="8"/>
+<circle fill="url(#edge)" cx="79" cy="50" r="8"/>
+<circle fill="url(#edge)" cx="22" cy="69" r="8"/>
+<circle fill="url(#edge)" cx="41" cy="69" r="8"/>
+<circle fill="url(#edge)" cx="60" cy="69" r="8"/>
+<circle fill="url(#edge)" cx="79" cy="69" r="8"/>
+</g>
+</g>
+</svg>

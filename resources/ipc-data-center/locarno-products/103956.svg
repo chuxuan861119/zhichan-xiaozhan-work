@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="建筑材料" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="145.3" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round" transform="translate(56.21 12.18) scale(1.95833)">
+<g transform="translate(0 0)">
+<path fill="#f6faff" d="M5 51 13 45.8 41 45.8 33 51Z"/>
+<path fill="url(#edge)" d="M33 51 41 45.8 41 63.8 33 69Z"/>
+<rect x="5" y="51" width="28" height="18" rx="0"/>
+</g>
+<g transform="translate(30 0)">
+<path fill="#f6faff" d="M5 51 13 45.8 41 45.8 33 51Z"/>
+<path fill="url(#edge)" d="M33 51 41 45.8 41 63.8 33 69Z"/>
+<rect x="5" y="51" width="28" height="18" rx="0"/>
+</g>
+<g transform="translate(60 0)">
+<path fill="#f6faff" d="M5 51 13 45.8 41 45.8 33 51Z"/>
+<path fill="url(#edge)" d="M33 51 41 45.8 41 63.8 33 69Z"/>
+<rect x="5" y="51" width="28" height="18" rx="0"/>
+</g>
+<g transform="translate(0 0)">
+<path fill="#f6faff" d="M19 31 27 25.8 55 25.8 47 31Z"/>
+<path fill="url(#edge)" d="M47 31 55 25.8 55 43.8 47 49Z"/>
+<rect x="19" y="31" width="28" height="18" rx="0"/>
+</g>
+<g transform="translate(30 0)">
+<path fill="#f6faff" d="M19 31 27 25.8 55 25.8 47 31Z"/>
+<path fill="url(#edge)" d="M47 31 55 25.8 55 43.8 47 49Z"/>
+<rect x="19" y="31" width="28" height="18" rx="0"/>
+</g>
+</g>
+</svg>

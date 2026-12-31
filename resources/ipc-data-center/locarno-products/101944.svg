@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="耶稣诞生马槽造型装饰" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="75.54" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round" transform="translate(68.72 22.85) scale(1.82558)">
+<path fill="none" d="M17 48L76 88M83 48L24 88"/>
+<path d="M8 42 92 42 77 63 23 63Z"/>
+<path fill="none" d="M27 43v20M36 43v20M45 43v20M54 43v20M63 43v20M72 43v20"/>
+<ellipse cx="51" cy="35" rx="23" ry="9"/>
+<circle cx="29" cy="32" r="8"/>
+<path fill="url(#edge)" d="M68 2 71.17 9.63 79.41 10.29 73.14 15.67 75.05 23.71 68 19.4 60.95 23.71 62.86 15.67 56.59 10.29 64.83 9.63Z"/>
+</g>
+</svg>

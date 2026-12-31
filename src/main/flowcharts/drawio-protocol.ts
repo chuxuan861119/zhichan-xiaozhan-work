@@ -1,8 +1,9 @@
 import { createReadStream } from "node:fs";
-import { realpath, stat } from "node:fs/promises";
+import { readFile, realpath, stat } from "node:fs/promises";
 import { extname, relative, resolve } from "node:path";
 import { Readable } from "node:stream";
 import { app, protocol } from "electron";
+import { harmonyDevelopmentRendererUrl } from "../platform/harmony-development.js";
 import { usesInstalledResources } from "../platform/resource-layout.js";
 
 import { workbenchUiResource } from "../workbench-ui-resources.js";
@@ -68,8 +69,16 @@ export function createDrawioProtocolHandler(
       if (!isChildPath(resolvedRoot, resolvedFile)) return notFound();
       const fileStat = await stat(resolvedFile);
       if (!fileStat.isFile()) return notFound();
+      // Static scripts cross the protocol bridge hundreds of times when streamed
+      // in 64 KiB chunks on Harmony. Bound the batch to avoid unbounded buffering.
+      const batchScript =
+        [".js", ".mjs"].includes(extname(resolvedFile).toLowerCase()) &&
+        fileStat.size >= 128 * 1024 &&
+        fileStat.size <= 8 * 1024 * 1024;
       return new Response(
-        Readable.toWeb(createReadStream(resolvedFile)) as unknown as ReadableStream,
+        batchScript
+          ? new Uint8Array(await readFile(resolvedFile))
+          : (Readable.toWeb(createReadStream(resolvedFile)) as unknown as ReadableStream),
         {
           headers: {
             "Content-Type": mime,
@@ -94,6 +103,7 @@ export function registerDrawioProtocolScheme(
       privileges: {
         standard: true,
         secure: true,
+        codeCache: true,
         supportFetchAPI: true,
         corsEnabled: false,
         allowServiceWorkers: false,
@@ -125,7 +135,9 @@ export function installDrawioProtocol(
   protocol.handle(
     DRAWIO_EDITOR_SCHEME,
     createDrawioProtocolHandler(editorRoot, {
-      allowDevelopmentFrameAncestors: !usesInstalledResources(app.isPackaged, process.platform),
+      allowDevelopmentFrameAncestors:
+        !usesInstalledResources(app.isPackaged, process.platform) ||
+        !!harmonyDevelopmentRendererUrl(),
     }),
   );
 }

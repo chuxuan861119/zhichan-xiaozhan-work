@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="烘焙纸" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="164.55" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.14" stroke-linejoin="round" stroke-linecap="round" transform="translate(48.1 -5.79) scale(2.2381)">
+<path fill="#f6faff" d="M8 34 21 25.55 91 25.55 78 34Z"/>
+<path fill="url(#edge)" d="M78 34 91 25.55 91 68.55 78 77Z"/>
+<rect x="8" y="34" width="70" height="43" rx="0"/>
+<path fill="#f6faff" d="M12 32 26 22 92 24 76 70 13 70Z"/>
+<circle fill="#638ec8" cx="26" cy="44" r="7"/>
+<circle fill="#638ec8" cx="44" cy="44" r="7"/>
+<circle fill="#638ec8" cx="62" cy="44" r="7"/>
+<circle fill="#638ec8" cx="34" cy="60" r="7"/>
+<circle fill="#638ec8" cx="52" cy="60" r="7"/>
+<circle fill="#638ec8" cx="70" cy="60" r="7"/>
+</g>
+</svg>

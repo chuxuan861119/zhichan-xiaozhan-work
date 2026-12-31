@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="交通工具进风口格栅" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="150.61" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.04" stroke-linejoin="round" stroke-linecap="round" transform="translate(37.92 -17.08) scale(2.44156)">
+<rect x="11.5" y="30.5" width="77" height="39" rx="11"/>
+<path fill="none" d="M17 35v30M23 35v30M29 35v30M35 35v30M41 35v30M47 35v30M53 35v30M59 35v30M65 35v30M71 35v30M77 35v30M83 35v30"/>
+<rect fill="url(#edge)" x="13" y="46" width="74" height="8" rx="2"/>
+</g>
+</svg>

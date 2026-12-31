@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="狗链" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="67.37" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.26" stroke-linejoin="round" stroke-linecap="round" transform="translate(50.9 13.04) scale(2.02489)">
+<g transform="rotate(35 50 50)">
+<g transform="translate(0 0)">
+<rect x="38" y="7" width="20" height="31" rx="9"/>
+<rect fill="#f6faff" x="44" y="10" width="8" height="20" rx="4"/>
+</g>
+<g transform="translate(0 26)">
+<rect x="38" y="7" width="20" height="31" rx="9"/>
+<rect fill="#f6faff" x="44" y="10" width="8" height="20" rx="4"/>
+</g>
+<g transform="translate(0 52)">
+<rect x="38" y="7" width="20" height="31" rx="9"/>
+<rect fill="#f6faff" x="44" y="10" width="8" height="20" rx="4"/>
+</g>
+<g transform="translate(0 0)">
+<rect fill="url(#edge)" x="47" y="26" width="5" height="15" rx="2"/>
+</g>
+<g transform="translate(0 26)">
+<rect fill="url(#edge)" x="47" y="26" width="5" height="15" rx="2"/>
+</g>
+</g>
+<circle cx="75" cy="19" r="12"/>
+<circle fill="#f6faff" cx="75" cy="19" r="7.68"/>
+</g>
+</svg>

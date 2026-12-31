@@ -105,17 +105,19 @@ export function createKlecksSessionStore(): KlecksSessionStore & { close(): void
         await key,
         packKlecksHistory(value),
       );
-      await transact("readwrite", (store) => store.put({ iv, cipher }, id));
+      // Blob storage keeps large ciphertext out of IndexedDB's size-limited inline record.
+      const payload = new Blob([cipher]);
+      await transact("readwrite", (store) => store.put({ iv, cipher: payload }, id));
     },
     get: async (id) => {
       const encrypted = (await transact("readonly", (store) => store.get(id))) as
-        | { iv: Uint8Array<ArrayBuffer>; cipher: ArrayBuffer }
+        | { iv: Uint8Array<ArrayBuffer>; cipher: Blob }
         | undefined;
       if (!encrypted) return undefined;
       const plain = await crypto.subtle.decrypt(
         { name: "AES-GCM", iv: encrypted.iv, additionalData: new TextEncoder().encode(id) },
         await key,
-        encrypted.cipher,
+        await encrypted.cipher.arrayBuffer(),
       );
       return unpackKlecksHistory(new Uint8Array(plain));
     },

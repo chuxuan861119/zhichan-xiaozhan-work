@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="窥器，子宫镜" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="176.09" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="0.99" stroke-linejoin="round" stroke-linecap="round" transform="translate(29.95 -30.51) scale(2.57534)">
+<path d="M14 30Q58 18 87 31V38H28L43 81H27Z"/>
+<path d="M23 47L87 44V52L39 60Z"/>
+<circle cx="28" cy="44" r="7"/>
+<circle fill="#f6faff" cx="28" cy="44" r="4.48"/>
+<path fill="none" d="M48 38 48 68"/>
+<rect x="42" y="63" width="12" height="5" rx="1"/>
+</g>
+</svg>

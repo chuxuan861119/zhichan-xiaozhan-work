@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="提花织物" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="77.22" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.17" stroke-linejoin="round" stroke-linecap="round" transform="translate(50.97 -4.03) scale(2.18056)">
+<rect x="14" y="14" width="72" height="72" rx="1"/>
+<rect fill="none" x="18" y="18" width="64" height="64" rx="0"/>
+<path fill="url(#edge)" d="M30 20 40 30 30 40 20 30Z"/>
+<circle cx="30" cy="30" r="3"/>
+<path fill="url(#edge)" d="M50 20 60 30 50 40 40 30Z"/>
+<circle cx="50" cy="30" r="3"/>
+<path fill="url(#edge)" d="M70 20 80 30 70 40 60 30Z"/>
+<circle cx="70" cy="30" r="3"/>
+<path fill="url(#edge)" d="M30 40 40 50 30 60 20 50Z"/>
+<circle cx="30" cy="50" r="3"/>
+<path fill="url(#edge)" d="M50 40 60 50 50 60 40 50Z"/>
+<circle cx="50" cy="50" r="3"/>
+<path fill="url(#edge)" d="M70 40 80 50 70 60 60 50Z"/>
+<circle cx="70" cy="50" r="3"/>
+<path fill="url(#edge)" d="M30 60 40 70 30 80 20 70Z"/>
+<circle cx="30" cy="70" r="3"/>
+<path fill="url(#edge)" d="M50 60 60 70 50 80 40 70Z"/>
+<circle cx="50" cy="70" r="3"/>
+<path fill="url(#edge)" d="M70 60 80 70 70 80 60 70Z"/>
+<circle cx="70" cy="70" r="3"/>
+</g>
+</svg>

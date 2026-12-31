@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="地板［预装配］" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="156.13" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.25" stroke-linejoin="round" stroke-linecap="round" transform="translate(57.83 4.87) scale(2.04348)">
+<path d="M24 23 76 23 96 75 4 75Z"/>
+<path fill="none" d="M28 23 15 75"/>
+<path fill="none" d="M39 23 33 75"/>
+<path fill="none" d="M50 23 51 75"/>
+<path fill="none" d="M61 23 69 75"/>
+<path fill="none" d="M72 23 87 75"/>
+<path fill="none" d="M22 36h56M22 48h56M22 60h56"/>
+</g>
+</svg>

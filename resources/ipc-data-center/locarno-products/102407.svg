@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="自动换片器" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="85.89" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.22" stroke-linejoin="round" stroke-linecap="round" transform="translate(53.24 -2.81) scale(2.09333)">
+<path fill="#f6faff" d="M9 69 23 59.9 93 59.9 79 69Z"/>
+<path fill="url(#edge)" d="M79 69 93 59.9 93 79.9 79 89Z"/>
+<rect x="9" y="69" width="70" height="20" rx="0"/>
+<g transform="translate(0 0)">
+<ellipse fill="url(#edge)" cx="46" cy="57" rx="30" ry="7"/>
+</g>
+<g transform="translate(0 -6)">
+<ellipse fill="url(#edge)" cx="46" cy="57" rx="30" ry="7"/>
+</g>
+<g transform="translate(0 -12)">
+<ellipse fill="url(#edge)" cx="46" cy="57" rx="30" ry="7"/>
+</g>
+<g transform="translate(0 -18)">
+<ellipse fill="url(#edge)" cx="46" cy="57" rx="30" ry="7"/>
+</g>
+<path fill="none" d="M46 36V16M78 66V18H41"/>
+<rect x="36" y="14" width="16" height="6" rx="5"/>
+</g>
+</svg>

@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 224" aria-label="心电图仪" role="img">
+<defs>
+<pattern id="grid" width="17" height="17" patternUnits="userSpaceOnUse">
+<path d="M17 0H0v17" stroke="#d9e7fa" fill="none" stroke-width=".85"/>
+</pattern>
+</defs>
+<rect width="320" y="10" height="204" fill="url(#grid)"/>
+<g stroke="#8caee1" fill="none" stroke-width="1">
+<path d="M46 34h84M46 175h47M174 196l69-32M76 181l96 21" stroke-dasharray="3 4"/>
+<path d="M54 34v141m-4-137 8-8m-8 149 8-8m15 11 8-4m87 27 8-6m-6 1 76-34m-6-3 7 7M76 180l97 22M241 42h33m-17-16v32" />
+</g>
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+</defs>
+<ellipse cx="160" cy="175.14" rx="91.48" ry="8" fill="#dfeafc"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width=".96" stroke-linejoin="round" stroke-linecap="round" transform="translate(50.7 11) scale(2.18605)">
+<rect fill="none" x="31" y="10" width="38" height="18" rx="5"/>
+<path fill="#f6faff" d="M7 23 16 17.15 93 17.15 84 23Z"/>
+<path fill="url(#edge)" d="M84 23 93 17.15 93 70.15 84 76Z"/>
+<rect x="7" y="23" width="77" height="53" rx="0"/>
+<rect fill="#638ec8" x="12" y="29" width="55" height="40" rx="3"/>
+<rect x="15" y="32" width="49" height="34" rx="1"/>
+<path fill="none" d="M14 51H24L30 43L36 60L43 34L50 54L55 48H65"/>
+<circle fill="url(#edge)" cx="75" cy="60" r="5"/>
+<circle fill="#638ec8" cx="75" cy="33" r="2"/>
+<circle fill="#638ec8" cx="75" cy="40" r="2"/>
+<circle fill="#638ec8" cx="75" cy="47" r="2"/>
+</g>
+</svg>

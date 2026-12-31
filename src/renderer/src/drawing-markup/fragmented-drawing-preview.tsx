@@ -70,8 +70,9 @@ function FragmentedDrawingPreviewContent({
   if (
     size.width > 0 &&
     size.height > 0 &&
-    ((project.sourceKind === "pdf" && geometry.scale !== renderFrame.current.scale) || (!hasViewportSize &&
-      (renderFrame.current.width !== size.width || renderFrame.current.height !== size.height)) ||
+    ((project.sourceKind === "pdf" && geometry.scale !== renderFrame.current.scale) ||
+      (!hasViewportSize &&
+        (renderFrame.current.width !== size.width || renderFrame.current.height !== size.height)) ||
       geometry.scale / renderFrame.current.scale > 4 ||
       geometry.scale / renderFrame.current.scale < 0.25)
   ) {
@@ -134,7 +135,9 @@ function FragmentedDrawingPreviewContent({
           cached &&
           ((full && cached.key === key) ||
             interactiveTransform ||
-            (!full && cached.placement === placement && containsVisible &&
+            (!full &&
+              cached.placement === placement &&
+              containsVisible &&
               (project.sourceKind !== "pdf" || cached.key === key)))
         )
           return { fragment, view: cached.view };

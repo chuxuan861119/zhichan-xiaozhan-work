@@ -19,7 +19,11 @@ export function KlecksAutoTrimButton({
   onRun(): void;
   onSettings(): void;
 }) {
-  const mode = options.mode === "transparent" ? "透明边缘" : "纯色边缘（自动识别）";
+  const mode = {
+    auto: "自动识别透明边或白边",
+    transparent: "仅透明边缘",
+    solid: "纯色边缘（自动识别）",
+  }[options.mode];
   return (
     <span className={`klecks-auto-trim ${compact ? "klecks-auto-trim--compact" : ""}`}>
       <button
@@ -37,7 +41,7 @@ export function KlecksAutoTrimButton({
         className="klecks-auto-trim__settings"
         disabled={disabled}
         aria-label="一键裁剪设置"
-        title="设置透明或自动识别纯色边缘"
+        title="设置裁剪边缘和颜色容差"
         onClick={onSettings}
       >
         <ChevronDown size={compact ? 9 : 13} />
@@ -107,11 +111,13 @@ export function KlecksAutoTrimSettings({
               setDraft({
                 ...draft,
                 mode: e.currentTarget.value as AutoTrimOptions["mode"],
+                tolerance: Number.isNaN(draft.tolerance) ? options.tolerance : draft.tolerance,
               })
             }
           >
-            <option value="transparent">透明（默认）</option>
-            <option value="solid">纯色</option>
+            <option value="auto">自动（透明边或白边）</option>
+            <option value="transparent">仅透明边缘</option>
+            <option value="solid">纯色边缘</option>
           </select>
         </label>
         <label>
@@ -127,8 +133,11 @@ export function KlecksAutoTrimSettings({
           />
         </label>
         <p>
-          自动识别白色或其他纯色边缘，无需选色。仅裁去四周边缘，不缩放图像。容差为 0
-          时精确匹配颜色；提高容差可处理压缩产生的近似颜色。
+          {draft.mode === "transparent"
+            ? "只裁去完全透明的边缘。白底图片请选择自动模式。"
+            : draft.mode === "auto"
+              ? "含透明像素时只裁透明边，否则裁白边。提高容差可识别近白色，也可能裁去浅色细节。"
+              : "从图像四角识别背景色。容差为 0 时精确匹配，提高容差可识别近似颜色。"}
         </p>
       </div>
       <footer>

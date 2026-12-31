@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="有盖篮子" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="72.76" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.32" stroke-linejoin="round" stroke-linecap="round" transform="translate(63.09 12.93) scale(1.93827)">
+<path d="M15 25H85L76 83Q50 93 24 83Z"/>
+<ellipse fill="url(#edge)" cx="50" cy="25" rx="35" ry="8"/>
+<path fill="none" d="M25 43h50M25 50h50M25 57h50M25 64h50M25 71h50"/>
+<path fill="none" d="M25 33v46M32 33v46M39 33v46M46 33v46M53 33v46M60 33v46M67 33v46M74 33v46"/>
+<path fill="url(#edge)" d="M12 20v5a38 10.83 0 0 0 76 0V20"/>
+<ellipse fill="#f6faff" cx="50" cy="20" rx="38" ry="10.83"/>
+<ellipse cx="50" cy="20" rx="30.4" ry="7.22"/>
+<path d="M34 17v-10h32v10h-5v-5H39v5Z"/>
+</g>
+</svg>

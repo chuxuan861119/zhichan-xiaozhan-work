@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="卷尺，皮尺" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="152.09" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.03" stroke-linejoin="round" stroke-linecap="round" transform="translate(26.42 3.2) scale(2.47368)">
+<path d="M16 31v18a34 9.69 0 0 0 68 0V31"/>
+<ellipse fill="#f6faff" cx="50" cy="31" rx="34" ry="9.69"/>
+<ellipse fill="url(#edge)" cx="50" cy="31" rx="22" ry="6"/>
+<rect x="16" y="49" width="76" height="12" rx="1"/>
+<path fill="none" d="M20 54v7M27 54v7M34 54v7M41 54v7M48 54v7M55 54v7M62 54v7M69 54v7M76 54v7M83 54v7"/>
+</g>
+</svg>

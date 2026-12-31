@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="笔芯研磨器［铅笔］" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="69.18" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.24" stroke-linejoin="round" stroke-linecap="round" transform="translate(57.41 1.24) scale(2.05183)">
+<path d="M19 28v52a31 8.83 0 0 0 62 0V28"/>
+<ellipse fill="#f6faff" cx="50" cy="28" rx="31" ry="8.83"/>
+<path fill="url(#edge)" d="M16 22v12a34 9.69 0 0 0 68 0V22"/>
+<ellipse fill="#f6faff" cx="50" cy="22" rx="34" ry="9.69"/>
+<ellipse fill="#638ec8" cx="50" cy="22" rx="9" ry="4"/>
+<path fill="none" d="M29 46h42M29 53h42M29 60h42M29 67h42"/>
+</g>
+</svg>

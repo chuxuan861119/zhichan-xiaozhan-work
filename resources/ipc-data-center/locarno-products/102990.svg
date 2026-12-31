@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="印地址机" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="89.79" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.13" stroke-linejoin="round" stroke-linecap="round" transform="translate(49.85 -14.32) scale(2.248)">
+<path fill="#f6faff" d="M12 32 20 26.8 90 26.8 82 32Z"/>
+<path fill="url(#edge)" d="M82 32 90 26.8 90 68.8 82 74Z"/>
+<rect x="12" y="32" width="70" height="42" rx="0"/>
+<rect fill="#638ec8" x="18" y="56" width="58" height="8" rx="2"/>
+<path fill="#f6faff" d="M21 60H66L56 88H8Z"/>
+<path fill="none" d="M19 69h34M19 74h34M19 79h34"/>
+<path d="M14 23v16a17 4.84 0 0 0 34 0V23"/>
+<ellipse fill="#f6faff" cx="31" cy="23" rx="17" ry="4.84"/>
+<rect x="57" y="42" width="17" height="7" rx="1"/>
+<circle fill="#638ec8" cx="65" cy="37" r="1.4"/>
+<circle fill="#638ec8" cx="70" cy="37" r="1.4"/>
+<circle fill="#638ec8" cx="75" cy="37" r="1.4"/>
+</g>
+</svg>

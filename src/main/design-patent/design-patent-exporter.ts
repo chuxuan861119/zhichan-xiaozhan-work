@@ -1,14 +1,13 @@
-import { randomUUID } from "node:crypto";
-import { createWriteStream } from "node:fs";
-import { mkdir, mkdtemp, rename, rm, stat, writeFile } from "node:fs/promises";
+import { constants, createWriteStream } from "node:fs";
+import { copyFile, lstat, mkdir, mkdtemp, rename, rm, stat, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import type { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { AlignmentType, Document, Packer, Paragraph, TextRun } from "docx";
 import yazl from "yazl";
+import { designExportWarnings } from "../../shared/patent/design-export-warnings.js";
 import {
   type DesignPatentViewKind,
-  inspectDesignPatent,
   isAssignedDesignView,
   renderDesignPatentBriefLines,
 } from "../../shared/patent/design-patent.js";
@@ -77,18 +76,16 @@ async function exportDesignPatentBundle(input: {
   }
   const design = input.patent.designPatent;
   input.signal?.throwIfAborted();
-  if (inspectDesignPatent(design, input.patent.name).length > 0 && !input.confirmWarnings) {
+  if (!input.confirmWarnings && designExportWarnings(design, input.patent.name).length > 0) {
     throw new Error("存在导出前提示，请确认风险后继续导出。");
   }
   const assets = new Map(input.patent.assets.map((asset) => [asset.assetId, asset]));
   await mkdir(input.outputRoot, { recursive: true });
   const temporaryDirectory = await mkdtemp(join(input.outputRoot, ".design-export-"));
-  const outputDirectory = join(
-    input.outputRoot,
-    `${safeName(input.patent.name ?? "外观设计")}-导出-${new Date().toISOString().replace(/[:.]/g, "-")}-${randomUUID().slice(0, 8)}`,
-  );
+  const base = join(input.outputRoot, `${safeName(input.patent.name ?? "外观设计")}-外观`);
+  let outputDirectory: string | undefined;
+  let publishedZip: string | null = null;
   const temporaryZipPath = `${temporaryDirectory}.zip`;
-  const finalZipPath = `${outputDirectory}.zip`;
   try {
     const imagesDirectory = join(temporaryDirectory, "图片");
     await mkdir(imagesDirectory);
@@ -181,24 +178,46 @@ async function exportDesignPatentBundle(input: {
       );
     }
     input.signal?.throwIfAborted();
-    await rename(temporaryDirectory, outputDirectory);
-    if (input.zip) await rename(temporaryZipPath, finalZipPath);
+    for (let index = 1; ; index++) {
+      input.signal?.throwIfAborted();
+      const candidate = index === 1 ? base : `${base} (${index})`;
+      try {
+        await lstat(`${candidate}.zip`);
+        continue;
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      }
+      try {
+        await mkdir(candidate);
+        outputDirectory = candidate;
+        break;
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      }
+    }
+    const directory = outputDirectory;
+    await rename(imagesDirectory, join(directory, "图片"));
+    await rename(temporaryDocumentPath, join(directory, documentFilename));
+    await rm(temporaryDirectory, { recursive: true });
+    if (input.zip) {
+      await copyFile(temporaryZipPath, `${directory}.zip`, constants.COPYFILE_EXCL);
+      publishedZip = `${directory}.zip`;
+      await rm(temporaryZipPath);
+    }
     input.signal?.throwIfAborted();
     const documentPath = join(outputDirectory, documentFilename);
-    const imagePaths = temporaryImagePaths.map((path) =>
-      join(outputDirectory, "图片", basename(path)),
-    );
+    const imagePaths = temporaryImagePaths.map((path) => join(directory, "图片", basename(path)));
     return {
       outputDirectory,
       documentPath,
       imagePaths,
-      zipPath: input.zip ? finalZipPath : null,
+      zipPath: publishedZip,
     };
   } catch (error) {
     await rm(temporaryDirectory, { recursive: true, force: true });
     await rm(temporaryZipPath, { force: true });
-    await rm(outputDirectory, { recursive: true, force: true });
-    await rm(finalZipPath, { force: true });
+    if (outputDirectory) await rm(outputDirectory, { recursive: true, force: true });
+    if (publishedZip) await rm(publishedZip, { force: true });
     throw error;
   }
 }

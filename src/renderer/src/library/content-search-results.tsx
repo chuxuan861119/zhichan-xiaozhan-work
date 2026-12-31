@@ -204,7 +204,9 @@ function SearchResultsPage({
           after,
           searchId,
           ...(after && versionRef.current ? { indexVersion: versionRef.current } : {}),
-          ...(type === "invention" || type === "utility-model" ? { patentType: type } : {}),
+          ...(type === "invention" || type === "utility-model" || type === "design"
+            ? { patentType: type }
+            : {}),
         });
         if (cancelled) return;
         if (result?.ok && !result.value.cancelled) {
@@ -455,7 +457,11 @@ function SearchResultsPage({
               </button>
             </div>
             <div className="content-search-result-meta">
-              {p.patentType === "invention" ? "发明" : "实用新型"}
+              {p.patentType === "invention"
+                ? "发明"
+                : p.patentType === "design"
+                  ? "外观设计"
+                  : "实用新型"}
               {p.customer ? ` · ${p.customer}` : ""}
               {books.length
                 ? ` · 正文 ${books.reduce((n, b) => n + b.count, 0)} 处匹配`

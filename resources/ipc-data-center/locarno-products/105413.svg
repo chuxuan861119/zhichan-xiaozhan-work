@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="一次性除湿盒" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="173.97" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.09" stroke-linejoin="round" stroke-linecap="round" transform="translate(42.5 -9.68) scale(2.35)">
+<path d="M14 33H86L78 79H22Z"/>
+<path d="M10 30v10a40 11.4 0 0 0 80 0V30"/>
+<ellipse fill="#f6faff" cx="50" cy="30" rx="40" ry="11.4"/>
+<ellipse fill="url(#edge)" cx="50" cy="30" rx="33" ry="7"/>
+<path fill="none" d="M21 59 79 59"/>
+<circle fill="#638ec8" cx="29" cy="50" r="1.4"/>
+<circle fill="#638ec8" cx="36" cy="50" r="1.4"/>
+<circle fill="#638ec8" cx="43" cy="50" r="1.4"/>
+<circle fill="#638ec8" cx="50" cy="50" r="1.4"/>
+<circle fill="#638ec8" cx="57" cy="50" r="1.4"/>
+<circle fill="#638ec8" cx="64" cy="50" r="1.4"/>
+<circle fill="#638ec8" cx="71" cy="50" r="1.4"/>
+<circle fill="#638ec8" cx="34" cy="47" r="1.4"/>
+<circle fill="#638ec8" cx="40" cy="47" r="1.4"/>
+<circle fill="#638ec8" cx="46" cy="47" r="1.4"/>
+<circle fill="#638ec8" cx="52" cy="47" r="1.4"/>
+<circle fill="#638ec8" cx="58" cy="47" r="1.4"/>
+<circle fill="#638ec8" cx="64" cy="47" r="1.4"/>
+</g>
+</svg>

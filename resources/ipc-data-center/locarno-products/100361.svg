@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="刷子盒" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="53.15" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.32" stroke-linejoin="round" stroke-linecap="round" transform="translate(63.09 7.12) scale(1.93827)">
+<rect x="23" y="10" width="54" height="81" rx="6"/>
+<g transform="translate(0 0)">
+<rect fill="url(#edge)" x="31" y="38" width="5" height="44" rx="2"/>
+<ellipse cx="34" cy="29" rx="6" ry="12"/>
+</g>
+<g transform="translate(16 0)">
+<rect fill="url(#edge)" x="31" y="38" width="5" height="44" rx="2"/>
+<ellipse cx="34" cy="29" rx="6" ry="12"/>
+</g>
+<g transform="translate(32 0)">
+<rect fill="url(#edge)" x="31" y="38" width="5" height="44" rx="2"/>
+<ellipse cx="34" cy="29" rx="6" ry="12"/>
+</g>
+</g>
+</svg>

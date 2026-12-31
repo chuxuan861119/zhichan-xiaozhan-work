@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="残障、行动不便者用康复装置" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="88.93" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round" transform="translate(53.92 -3.2) scale(2.12162)">
+<path fill="url(#edge)" d="M9 82 35 57 65 57 91 82 91 88 9 88Z"/>
+<path fill="#f6faff" d="M9 82 35 57 65 57 91 82Z"/>
+<rect fill="url(#edge)" x="31" y="19" width="5" height="41" rx="2"/>
+<rect x="10" y="34" width="6" height="49" rx="2"/>
+<path fill="url(#edge)" d="M8 36 33 14 37 18 14 40Z"/>
+<rect x="7" y="32" width="11" height="6" rx="3"/>
+<rect x="29" y="14" width="9" height="6" rx="2"/>
+<rect fill="url(#edge)" x="8" y="78" width="10" height="5" rx="1"/>
+<g transform="translate(100 0) scale(-1 1)">
+<rect fill="url(#edge)" x="31" y="19" width="5" height="41" rx="2"/>
+<rect x="10" y="34" width="6" height="49" rx="2"/>
+<path fill="url(#edge)" d="M8 36 33 14 37 18 14 40Z"/>
+<rect x="7" y="32" width="11" height="6" rx="3"/>
+<rect x="29" y="14" width="9" height="6" rx="2"/>
+<rect fill="url(#edge)" x="8" y="78" width="10" height="5" rx="1"/>
+</g>
+<path fill="none" d="M44 62v13M50 62v13M56 62v13"/>
+</g>
+</svg>

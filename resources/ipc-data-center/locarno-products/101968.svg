@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="花园守护神石像" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="53.69" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.45" stroke-linejoin="round" stroke-linecap="round" transform="translate(71.8 24.74) scale(1.76404)">
+<circle cx="50" cy="22" r="13"/>
+<path d="M20 79Q28 49 40 39L60 39Q72 49 80 79Z"/>
+<rect fill="url(#edge)" x="20.5" y="82" width="59" height="8" rx="2"/>
+<path fill="url(#edge)" d="M26 23L55 1L75 23Z"/>
+<circle cx="50" cy="30" r="6"/>
+<path fill="#f6faff" d="M34 36L50 65L66 36Z"/>
+<rect x="29" y="72" width="19" height="9" rx="4"/>
+<g transform="translate(100 0) scale(-1 1)">
+<rect x="29" y="72" width="19" height="9" rx="4"/>
+</g>
+</g>
+</svg>

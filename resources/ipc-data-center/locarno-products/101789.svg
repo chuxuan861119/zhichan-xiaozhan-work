@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="量器［家用］" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="74.41" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.26" stroke-linejoin="round" stroke-linecap="round" transform="translate(42.03 6.77) scale(2.02528)">
+<path d="M21 18v61a29 8.26 0 0 0 58 0V18"/>
+<ellipse fill="#f6faff" cx="50" cy="18" rx="29" ry="8.26"/>
+<path fill="none" d="M79 30Q112 41 79 69"/>
+<path fill="none" d="M21 31h31M21 38h31M21 45h31M21 52h31M21 59h31M21 66h31"/>
+</g>
+</svg>

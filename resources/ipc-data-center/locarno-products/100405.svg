@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="拖把" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="63.13" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.33" stroke-linejoin="round" stroke-linecap="round" transform="translate(64.27 13.1) scale(1.91463)">
+<rect x="46" y="7" width="8" height="64" rx="4"/>
+<circle fill="#638ec8" cx="50" cy="13" r="1.5"/>
+<ellipse fill="url(#edge)" cx="50" cy="56" rx="17" ry="7"/>
+<path fill="none" d="M35 58 17 89"/>
+<path fill="none" d="M37.5 58 23 89"/>
+<path fill="none" d="M40 58 29 89"/>
+<path fill="none" d="M42.5 58 35 89"/>
+<path fill="none" d="M45 58 41 89"/>
+<path fill="none" d="M47.5 58 47 89"/>
+<path fill="none" d="M50 58 53 89"/>
+<path fill="none" d="M52.5 58 59 89"/>
+<path fill="none" d="M55 58 65 89"/>
+<path fill="none" d="M57.5 58 71 89"/>
+<path fill="none" d="M60 58 77 89"/>
+<path fill="none" d="M62.5 58 83 89"/>
+</g>
+</svg>

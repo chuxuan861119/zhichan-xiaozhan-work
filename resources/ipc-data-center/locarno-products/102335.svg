@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="蓄电池栅板" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="57.69" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.29" stroke-linejoin="round" stroke-linecap="round" transform="translate(61.26 14.65) scale(1.97484)">
+<rect x="21" y="14.5" width="58" height="71" rx="1"/>
+<rect x="59" y="6" width="11" height="9" rx="1"/>
+<path fill="none" d="M26 18v65M34 18v65M42 18v65M50 18v65M58 18v65M66 18v65M74 18v65"/>
+<path fill="none" d="M23 21h54M23 28h54M23 35h54M23 42h54M23 49h54M23 56h54M23 63h54M23 70h54M23 77h54"/>
+</g>
+</svg>

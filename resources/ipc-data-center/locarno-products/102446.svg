@@ -1,0 +1,134 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="微型计算机" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="90.88" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.24" stroke-linejoin="round" stroke-linecap="round" transform="translate(52.01 -1.95) scale(2.05691)">
+<g transform="translate(1 13) scale(0.68)">
+<rect fill="#638ec8" x="9" y="15" width="82" height="52" rx="3"/>
+<rect x="12" y="18" width="76" height="46" rx="1"/>
+<path d="M44 67H56L59 78H72V83H28V78H41Z"/>
+</g>
+<g transform="translate(41 8) scale(0.72)">
+<path fill="#f6faff" d="M27 18.5 43 8.1 79 8.1 63 18.5Z"/>
+<path fill="url(#edge)" d="M63 18.5 79 8.1 79 79.1 63 89.5Z"/>
+<rect x="27" y="18.5" width="36" height="71" rx="0"/>
+<path fill="none" d="M31 24h28M31 30h28M31 36h28M31 42h28"/>
+<circle fill="url(#edge)" cx="45" cy="53" r="4"/>
+<path fill="none" d="M33 68v14M38 68v14M43 68v14M48 68v14M53 68v14M58 68v14"/>
+</g>
+<g transform="translate(9 48) scale(0.62)">
+<rect x="7.5" y="32" width="85" height="36" rx="4"/>
+<g transform="translate(0 0)">
+<g transform="translate(0 0)">
+<rect fill="#f6faff" x="12" y="36" width="5" height="5" rx="1"/>
+</g>
+<g transform="translate(8 0)">
+<rect fill="#f6faff" x="12" y="36" width="5" height="5" rx="1"/>
+</g>
+<g transform="translate(16 0)">
+<rect fill="#f6faff" x="12" y="36" width="5" height="5" rx="1"/>
+</g>
+<g transform="translate(24 0)">
+<rect fill="#f6faff" x="12" y="36" width="5" height="5" rx="1"/>
+</g>
+<g transform="translate(32 0)">
+<rect fill="#f6faff" x="12" y="36" width="5" height="5" rx="1"/>
+</g>
+<g transform="translate(40 0)">
+<rect fill="#f6faff" x="12" y="36" width="5" height="5" rx="1"/>
+</g>
+<g transform="translate(48 0)">
+<rect fill="#f6faff" x="12" y="36" width="5" height="5" rx="1"/>
+</g>
+<g transform="translate(56 0)">
+<rect fill="#f6faff" x="12" y="36" width="5" height="5" rx="1"/>
+</g>
+<g transform="translate(64 0)">
+<rect fill="#f6faff" x="12" y="36" width="5" height="5" rx="1"/>
+</g>
+<g transform="translate(72 0)">
+<rect fill="#f6faff" x="12" y="36" width="5" height="5" rx="1"/>
+</g>
+</g>
+<g transform="translate(0 8)">
+<g transform="translate(0 0)">
+<rect fill="#f6faff" x="12" y="36" width="5" height="5" rx="1"/>
+</g>
+<g transform="translate(8 0)">
+<rect fill="#f6faff" x="12" y="36" width="5" height="5" rx="1"/>
+</g>
+<g transform="translate(16 0)">
+<rect fill="#f6faff" x="12" y="36" width="5" height="5" rx="1"/>
+</g>
+<g transform="translate(24 0)">
+<rect fill="#f6faff" x="12" y="36" width="5" height="5" rx="1"/>
+</g>
+<g transform="translate(32 0)">
+<rect fill="#f6faff" x="12" y="36" width="5" height="5" rx="1"/>
+</g>
+<g transform="translate(40 0)">
+<rect fill="#f6faff" x="12" y="36" width="5" height="5" rx="1"/>
+</g>
+<g transform="translate(48 0)">
+<rect fill="#f6faff" x="12" y="36" width="5" height="5" rx="1"/>
+</g>
+<g transform="translate(56 0)">
+<rect fill="#f6faff" x="12" y="36" width="5" height="5" rx="1"/>
+</g>
+<g transform="translate(64 0)">
+<rect fill="#f6faff" x="12" y="36" width="5" height="5" rx="1"/>
+</g>
+<g transform="translate(72 0)">
+<rect fill="#f6faff" x="12" y="36" width="5" height="5" rx="1"/>
+</g>
+</g>
+<g transform="translate(0 16)">
+<g transform="translate(0 0)">
+<rect fill="#f6faff" x="12" y="36" width="5" height="5" rx="1"/>
+</g>
+<g transform="translate(8 0)">
+<rect fill="#f6faff" x="12" y="36" width="5" height="5" rx="1"/>
+</g>
+<g transform="translate(16 0)">
+<rect fill="#f6faff" x="12" y="36" width="5" height="5" rx="1"/>
+</g>
+<g transform="translate(24 0)">
+<rect fill="#f6faff" x="12" y="36" width="5" height="5" rx="1"/>
+</g>
+<g transform="translate(32 0)">
+<rect fill="#f6faff" x="12" y="36" width="5" height="5" rx="1"/>
+</g>
+<g transform="translate(40 0)">
+<rect fill="#f6faff" x="12" y="36" width="5" height="5" rx="1"/>
+</g>
+<g transform="translate(48 0)">
+<rect fill="#f6faff" x="12" y="36" width="5" height="5" rx="1"/>
+</g>
+<g transform="translate(56 0)">
+<rect fill="#f6faff" x="12" y="36" width="5" height="5" rx="1"/>
+</g>
+<g transform="translate(64 0)">
+<rect fill="#f6faff" x="12" y="36" width="5" height="5" rx="1"/>
+</g>
+<g transform="translate(72 0)">
+<rect fill="#f6faff" x="12" y="36" width="5" height="5" rx="1"/>
+</g>
+</g>
+<rect x="32" y="60" width="36" height="4" rx="5"/>
+</g>
+</g>
+</svg>

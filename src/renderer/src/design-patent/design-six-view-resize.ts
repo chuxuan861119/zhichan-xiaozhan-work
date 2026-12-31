@@ -77,7 +77,10 @@ export function planSixViewResize(
       const change =
         width === after.width && height === after.height
           ? "same"
-          : width * after.height === height * after.width
+          : // Quantizing a common scale can round either target edge by half a pixel.
+            width !== after.width &&
+              height !== after.height &&
+              2 * Math.abs(width * after.height - height * after.width) < width + height
             ? "scale"
             : "stretch";
       return { viewId, kind, before, after, change };

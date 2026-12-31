@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="龙头的控制把手" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="173.03" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.01" stroke-linejoin="round" stroke-linecap="round" transform="translate(28.28 -27.9) scale(2.51465)">
+<path d="M15 53v22a20 5.7 0 0 0 40 0V53"/>
+<ellipse fill="#f6faff" cx="35" cy="53" rx="20" ry="5.7"/>
+<path fill="url(#edge)" d="M16 41v16a19 5.41 0 0 0 38 0V41"/>
+<ellipse fill="#f6faff" cx="35" cy="41" rx="19" ry="5.41"/>
+<path d="M16 43Q13 30 29 30L85 25Q95 30 84 38L51 47Z"/>
+<ellipse cx="33" cy="38" rx="7" ry="3"/>
+</g>
+</svg>

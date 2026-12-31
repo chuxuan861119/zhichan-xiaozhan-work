@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="影印设备，复印设备" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="83.39" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.12" stroke-linejoin="round" stroke-linecap="round" transform="translate(45.26 -14.17) scale(2.27207)">
+<path fill="#f6faff" d="M17 27 31 17.9 88 17.9 74 27Z"/>
+<path fill="url(#edge)" d="M74 27 88 17.9 88 77.9 74 87Z"/>
+<rect x="17" y="27" width="57" height="60" rx="0"/>
+<rect x="13" y="18" width="67" height="11" rx="1"/>
+<rect fill="#638ec8" x="28" y="32" width="21" height="10" rx="3"/>
+<rect x="31" y="35" width="15" height="4" rx="1"/>
+<circle fill="#638ec8" cx="55" cy="37" r="1.4"/>
+<circle fill="#638ec8" cx="61" cy="37" r="1.4"/>
+<circle fill="#638ec8" cx="67" cy="37" r="1.4"/>
+<rect fill="#638ec8" x="18" y="47" width="55" height="10" rx="1"/>
+<path fill="none" d="M22 65h48M22 76h48"/>
+</g>
+</svg>

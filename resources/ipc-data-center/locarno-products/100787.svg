@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 224" aria-label="保温瓶" role="img">
+<defs>
+<pattern id="grid" width="17" height="17" patternUnits="userSpaceOnUse">
+<path d="M17 0H0v17" stroke="#d9e7fa" fill="none" stroke-width=".85"/>
+</pattern>
+</defs>
+<rect width="320" y="10" height="204" fill="url(#grid)"/>
+<g stroke="#8caee1" fill="none" stroke-width="1">
+<path d="M46 34h84M46 175h47M174 196l69-32M76 181l96 21" stroke-dasharray="3 4"/>
+<path d="M54 34v141m-4-137 8-8m-8 149 8-8m15 11 8-4m87 27 8-6m-6 1 76-34m-6-3 7 7M76 180l97 22M241 42h33m-17-16v32" />
+</g>
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="60.89" ry="8" fill="#dfeafc"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width=".96" stroke-linejoin="round" stroke-linecap="round" transform="translate(59.9 13.9) scale(1.81944)">
+<path fill="url(#edge)" d="M69 36H80Q88 36 88 46V63Q88 70 70 74V67L81 62V43H69Z"/>
+<path d="M22 30v56a24 6.84 0 0 0 48 0V30"/>
+<ellipse fill="#f6faff" cx="46" cy="30" rx="24" ry="6.84"/>
+<path fill="url(#edge)" d="M22 79Q46 92 70 79V86Q46 99 22 86Z"/>
+<path fill="url(#edge)" d="M26 13v15a20 5.7 0 0 0 40 0V13"/>
+<ellipse fill="#f6faff" cx="46" cy="13" rx="20" ry="5.7"/>
+<ellipse cx="46" cy="13" rx="15" ry="3"/>
+<path fill="none" d="M22 36Q46 49 70 36"/>
+<path fill="none" stroke="#fff" stroke-width="2" d="M30 44V77M32 17V25"/>
+<rect fill="#f6faff" x="39" y="48" width="14" height="20" rx="7"/>
+<g transform="rotate(0 46 58)">
+<ellipse cx="46" cy="55.2" rx="1.05" ry="2.35"/>
+</g>
+<g transform="rotate(60 46 58)">
+<ellipse cx="46" cy="55.2" rx="1.05" ry="2.35"/>
+</g>
+<g transform="rotate(120 46 58)">
+<ellipse cx="46" cy="55.2" rx="1.05" ry="2.35"/>
+</g>
+<g transform="rotate(180 46 58)">
+<ellipse cx="46" cy="55.2" rx="1.05" ry="2.35"/>
+</g>
+<g transform="rotate(240 46 58)">
+<ellipse cx="46" cy="55.2" rx="1.05" ry="2.35"/>
+</g>
+<g transform="rotate(300 46 58)">
+<ellipse cx="46" cy="55.2" rx="1.05" ry="2.35"/>
+</g>
+<circle fill="url(#edge)" cx="46" cy="58" r="1.2"/>
+</g>
+</svg>

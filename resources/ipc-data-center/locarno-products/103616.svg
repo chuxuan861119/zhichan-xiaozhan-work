@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="管接头用配接器" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="157.36" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.13" stroke-linejoin="round" stroke-linecap="round" transform="translate(45.61 -8.25) scale(2.26506)">
+<rect x="9" y="31" width="35" height="38" rx="1"/>
+<ellipse fill="url(#edge)" cx="44" cy="50" rx="5" ry="19"/>
+<ellipse fill="#638ec8" cx="44" cy="50" rx="3" ry="15"/>
+<rect x="53" y="39" width="34" height="22" rx="1"/>
+<ellipse fill="url(#edge)" cx="87" cy="50" rx="5" ry="11"/>
+<ellipse fill="#638ec8" cx="87" cy="50" rx="3" ry="7"/>
+<path d="M31 33L40 26H59L64 34V66L59 74H40L31 65Z"/>
+<path fill="none" d="M32 34 63 34"/>
+<path fill="none" d="M32 65 63 65"/>
+<path fill="none" d="M68 39v22M72 39v22M76 39v22M80 39v22"/>
+</g>
+</svg>

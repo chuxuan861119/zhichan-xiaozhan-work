@@ -149,6 +149,9 @@ export function StatusBar({
         ) : null}
         <span className="status-spacer" />
         {zoom}
+        {patentSession.patent.patentType === "design" ? (
+          <div className="status-bar__design-editor" />
+        ) : null}
       </footer>
     );
   }

@@ -41,12 +41,12 @@
   display: flex;
   flex-direction: column;
   padding: 0;
-  overflow: hidden;
+  overflow: auto;
 }
 .consent-hero {
   position: relative;
-  flex: 1;
-  min-height: 160px;
+  flex: 1 0 320px;
+  min-height: 320px;
   overflow: hidden;
   background: #eaf3fb;
 }
@@ -55,7 +55,7 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center top;
+  object-position: center 35%;
   filter: saturate(1.18) contrast(1.025);
 }
 .consent-brand-copy {
@@ -383,8 +383,8 @@
     overflow: auto;
   }
   .consent-hero {
-    flex: 0 0 140px;
-    min-height: 140px;
+    flex: 0 0 300px;
+    min-height: 300px;
   }
   .consent-brand {
     margin-bottom: 9px;
@@ -397,4 +397,22 @@
     font-size: 22px;
     line-height: 1.25;
   }
+}
+
+/* The artwork lives in the lower half of the image. Keep room for it when
+   consent copy grows or the tablet's system bars reduce the available height. */
+:root[data-device-form="tablet"] .agreement-gate.standard-dialog {
+  --standard-dialog-width: 400px;
+  --standard-dialog-max-height: 690px;
+  height: 690px;
+}
+:root[data-device-form="tablet"] .agreement-gate .consent-brand-copy {
+  padding: 22px 24px;
+}
+:root[data-device-form="tablet"] .agreement-gate .consent-brand {
+  margin-bottom: 16px;
+  font-size: 18px;
+}
+:root[data-device-form="tablet"] .agreement-gate .consent-brand-copy h1 {
+  font-size: 26px;
 }

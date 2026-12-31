@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 224" aria-label="入场券" role="img">
+<defs>
+<pattern id="grid" width="17" height="17" patternUnits="userSpaceOnUse">
+<path d="M17 0H0v17" stroke="#d9e7fa" fill="none" stroke-width=".85"/>
+</pattern>
+</defs>
+<rect width="320" y="10" height="204" fill="url(#grid)"/>
+<g stroke="#8caee1" fill="none" stroke-width="1">
+<path d="M46 34h84M46 175h47M174 196l69-32M76 181l96 21" stroke-dasharray="3 4"/>
+<path d="M54 34v141m-4-137 8-8m-8 149 8-8m15 11 8-4m87 27 8-6m-6 1 76-34m-6-3 7 7M76 180l97 22M241 42h33m-17-16v32" />
+</g>
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+</defs>
+<ellipse cx="160" cy="173.58" rx="91.48" ry="8" fill="#dfeafc"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width=".96" stroke-linejoin="round" stroke-linecap="round" transform="translate(67.18 12.18) scale(1.85641)">
+<g transform="rotate(-17 50 50)">
+<path d="M5 24H95V42A8 8 0 0 0 95 58V76H5V58A8 8 0 0 0 5 42Z"/>
+<rect fill="#f6faff" x="13" y="30" width="44" height="40" rx="2"/>
+<path fill="url(#edge)" d="M35 34 40 44 51 45 43 53 45 65 35 59 25 65 27 53 19 45 30 44Z"/>
+<path fill="none" d="M64 27 64 30"/>
+<path fill="none" d="M64 34 64 37"/>
+<path fill="none" d="M64 41 64 44"/>
+<path fill="none" d="M64 48 64 51"/>
+<path fill="none" d="M64 55 64 58"/>
+<path fill="none" d="M64 62 64 65"/>
+<path fill="none" d="M64 69 64 72"/>
+<path fill="none" d="M71 35h13M71 39h13M71 43h13M71 47h13M71 51h13M71 55h13M71 59h13M71 63h13"/>
+</g>
+</g>
+</svg>

@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="实验室气泵" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="78.14" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.19" stroke-linejoin="round" stroke-linecap="round" transform="translate(52.57 -0.2) scale(2.14858)">
+<rect fill="url(#edge)" x="13" y="78.5" width="74" height="7" rx="1"/>
+<path fill="#f6faff" d="M18.5 38 30.5 30.2 73.5 30.2 61.5 38Z"/>
+<path fill="url(#edge)" d="M61.5 38 73.5 30.2 73.5 70.2 61.5 78Z"/>
+<rect x="18.5" y="38" width="43" height="40" rx="0"/>
+<circle fill="#f6faff" cx="40" cy="55" r="12"/>
+<path fill="none" d="M35 57q4 -12 10 0"/>
+<path fill="none" d="M40 59 42 53"/>
+<path fill="none" d="M24 38V17Q65 1 76 41"/>
+<path d="M65 42v32a11 3.13 0 0 0 22 0V42"/>
+<ellipse fill="#f6faff" cx="76" cy="42" rx="11" ry="3.13"/>
+</g>
+</svg>

@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="智能门禁装置" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="69.56" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.07" stroke-linejoin="round" stroke-linecap="round" transform="translate(41.06 -13.94) scale(2.37879)">
+<rect x="20.5" y="17" width="59" height="66" rx="8"/>
+<rect fill="#f6faff" x="29" y="25" width="42" height="27" rx="3"/>
+<circle fill="#638ec8" cx="34" cy="69" r="3"/>
+<circle fill="#638ec8" cx="44" cy="69" r="3"/>
+<circle fill="#638ec8" cx="54" cy="69" r="3"/>
+<circle fill="#638ec8" cx="64" cy="69" r="3"/>
+<g transform="translate(20 7) scale(0.6)">
+<ellipse cx="50" cy="47" rx="12" ry="16"/>
+<circle fill="#638ec8" cx="45" cy="44" r="1.4"/>
+<circle fill="#638ec8" cx="55" cy="44" r="1.4"/>
+<path fill="none" d="M44 53Q50 59 56 53"/>
+</g>
+<g transform="translate(0 0)">
+<g transform="translate(0 0)">
+<circle fill="#638ec8" cx="41" cy="58" r="2"/>
+</g>
+<g transform="translate(9 0)">
+<circle fill="#638ec8" cx="41" cy="58" r="2"/>
+</g>
+<g transform="translate(18 0)">
+<circle fill="#638ec8" cx="41" cy="58" r="2"/>
+</g>
+</g>
+<g transform="translate(0 7)">
+<g transform="translate(0 0)">
+<circle fill="#638ec8" cx="41" cy="58" r="2"/>
+</g>
+<g transform="translate(9 0)">
+<circle fill="#638ec8" cx="41" cy="58" r="2"/>
+</g>
+<g transform="translate(18 0)">
+<circle fill="#638ec8" cx="41" cy="58" r="2"/>
+</g>
+</g>
+</g>
+</svg>

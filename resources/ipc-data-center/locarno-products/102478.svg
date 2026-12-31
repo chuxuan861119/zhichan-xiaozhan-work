@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="频率转换器［收音机和电视］" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="170.81" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="0.95" stroke-linejoin="round" stroke-linecap="round" transform="translate(25.71 -47.41) scale(2.68571)">
+<path fill="#f6faff" d="M15 38 25 31.5 85 31.5 75 38Z"/>
+<path fill="url(#edge)" d="M75 38 85 31.5 85 63.5 75 70Z"/>
+<rect x="15" y="38" width="60" height="32" rx="0"/>
+<circle cx="31" cy="54" r="9"/>
+<path fill="none" d="M49 45v18M54 45v18M59 45v18M64 45v18M69 45v18"/>
+<rect x="38" y="71" width="9" height="11" rx="5"/>
+<g transform="translate(100 0) scale(-1 1)">
+<rect x="38" y="71" width="9" height="11" rx="5"/>
+</g>
+</g>
+</svg>

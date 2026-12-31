@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="眼睛检查仪器和设备" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="91.03" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.1" stroke-linejoin="round" stroke-linecap="round" transform="translate(48.02 -12.75) scale(2.30882)">
+<rect x="12" y="78" width="77" height="7" rx="1"/>
+<rect x="66" y="25" width="14" height="54" rx="1"/>
+<rect x="27" y="28" width="46" height="30" rx="8"/>
+<circle cx="39" cy="43" r="12"/>
+<circle fill="#f6faff" cx="39" cy="43" r="7.68"/>
+<circle cx="39" cy="43" r="6"/>
+<circle fill="#f6faff" cx="39" cy="43" r="3.84"/>
+<path fill="none" d="M16 76 16 17 36 17"/>
+<rect x="8" y="59" width="21" height="6" rx="1"/>
+<circle cx="74" cy="72" r="8"/>
+<circle fill="#f6faff" cx="74" cy="72" r="3"/>
+</g>
+</svg>

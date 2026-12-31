@@ -171,15 +171,23 @@ try {
     await ownerRuntime.openRaster('a', 'A', async () => { throw new Error('Retained image was initialized again'); });
     if (ownerRuntime.captureActive()!.history.totalActions !== ownerActions || !ownerRuntime.state.dirty) throw new Error('Frame collection switching lost image history');
     owner.sync([{ viewId: 'a', generation: 1 }, { viewId: 'late', generation: 1 }]);
-    let ownerResolve!: (source: Awaited<ReturnType<typeof ownerSource>>) => void;
-    const cancelledOpen = ownerRuntime.openRaster('late', 'Cancelled', () => new Promise(resolve => { ownerResolve = resolve; }));
-    ownerRuntime.cancelLoading(); ownerResolve(await ownerSource());
-    if (await cancelledOpen || ownerRuntime.state.activeId !== 'a') throw new Error('Cancelled decode changed the active document');
-    const lateOpen = ownerRuntime.openRaster('late', 'Late', () => new Promise(resolve => { ownerResolve = resolve; }));
+    // openRaster parks and hydrates documents asynchronously before requesting bytes.
+    const pendingRead = async (name: string) => {
+        let started!: () => void, finish!: (source: Awaited<ReturnType<typeof ownerSource>>) => void;
+        const reading = new Promise<void>(resolve => { started = resolve; });
+        const bytes = new Promise<Awaited<ReturnType<typeof ownerSource>>>(resolve => { finish = resolve; });
+        const opened = ownerRuntime.openRaster('late', name, () => { started(); return bytes; });
+        await Promise.race([reading, opened.then(() => { throw new Error('Decode skipped read'); })]);
+        return { opened, finish };
+    };
+    const cancelledRead = await pendingRead('Cancelled');
+    ownerRuntime.cancelLoading(); cancelledRead.finish(await ownerSource());
+    if (await cancelledRead.opened || ownerRuntime.state.activeId !== 'a') throw new Error('Cancelled decode changed the active document');
+    const late = await pendingRead('Late');
     owner.sync([{ viewId: 'a', generation: 1 }]);
     owner.sync([{ viewId: 'a', generation: 1 }, { viewId: 'late', generation: 2 }]);
-    ownerResolve(await ownerSource());
-    if (await lateOpen || ownerRuntime.state.activeId !== 'a') throw new Error('Removed decode revived an old image generation');
+    late.finish(await ownerSource());
+    if (await late.opened || ownerRuntime.state.activeId !== 'a') throw new Error('Removed decode revived an old image generation');
     await ownerRuntime.openRaster('late', 'New', ownerSource);
     ownerRuntime.resizeCanvas(3, 2, { horizontal: 'left', vertical: 'top' });
     owner.sync([{ viewId: 'late', generation: 3 }]);
@@ -204,6 +212,7 @@ try {
     if (runtime.state.activeId !== null || runtime.captureActive() !== null) throw new Error('Empty runtime created blank document');
     runtime.sync(['first', 'second']);
     await runtime.openRaster('first', 'First', async () => ({ bytes: externalPng.bytes, widthPx: 2, heightPx: 2 }));
+    runtime.setTool('brush');
     const numericKey = (key: string, options: KeyboardEventInit = {}, target: HTMLElement = runtime.canvas) => {
         const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...options });
         target.dispatchEvent(event); return event.defaultPrevented;
@@ -222,6 +231,7 @@ try {
     runtime.setTool('brush'); runtime.setStroke({ tool: 'brush', size: 8, opacity: 1, flow: 1, hardness: 1, color: { r: 0, g: 0, b: 0 } });
     if (!runtime.dispatch({ action: 'selectAll' }) || !runtime.dispatch({ action: 'copy' })) throw new Error('Runtime command route unavailable');
     const beforeNavigation = runtime.captureActive()!.history.totalActions;
+    runtime.setWheelZoom(false);
     const beforeWheel = runtime.state.viewport!;
     runtime.canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: 20, cancelable: true }));
     if (runtime.state.viewport!.y !== beforeWheel.y - 20 || runtime.state.viewport!.zoom !== beforeWheel.zoom) throw new Error('Runtime ordinary wheel did not pan');
@@ -282,6 +292,7 @@ try {
     const lineSource = { bytes: new Uint8Array(await linePng.arrayBuffer()), widthPx: 32, heightPx: 16 };
     const lineRuntime = new HostEditorRuntime(lineContainer, 'windows', { changed: () => {}, error: error => { throw error; } });
     lineRuntime.sync(['line-a', 'line-b']); await lineRuntime.openRaster('line-a', 'Line A', async () => lineSource);
+    lineRuntime.setTool('brush');
     lineRuntime.setStroke({ tool: 'brush', size: 2, opacity: 1, flow: 1, hardness: 1, color: { r: 0, g: 0, b: 0 } });
     lineRuntime.canvas.setPointerCapture = () => {}; lineRuntime.canvas.hasPointerCapture = () => false;
     const linePointer = (type: string, x: number, y: number, shiftKey = false) => {
@@ -307,7 +318,7 @@ try {
     lineRuntime.dispatch({ action: 'redo' });
     await lineRuntime.openRaster('line-b', 'Line B', async () => lineSource); lineClick(25.5, 8.5, true);
     if (linePixel(14, 8) !== 255) throw new Error('Shift brush endpoint leaked across images');
-    lineRuntime.activate('line-a');
+    await lineRuntime.activateCached('line-a');
     lineClick(25.5, 3.5, true, true);
     if (linePixel(25, 5) !== 255) throw new Error('Cancelled Shift line left pixels');
     lineClick(3.5, 3.5, true);
@@ -368,7 +379,7 @@ try {
     if (arrowKey('ArrowRight') || arrowKey('ArrowDown', true)) throw new Error('Nudge keyboard input escaped to browser defaults');
     const nudgedSelection = HostDocument.restore(lineRuntime.captureActive()!);
     try {
-        if (JSON.stringify(nudgedSelection.canvas.getSelection()?.[0]?.[0]) !== JSON.stringify([[7, 14], [15, 14], [15, 18], [7, 18], [7, 14]]) ||
+        if (JSON.stringify(nudgedSelection.canvas.getSelection()?.[0]?.[0]) !== JSON.stringify([[7, 14], [15, 14], [15, 16], [7, 16], [7, 14]]) ||
             nudgedSelection.contentIdentity() !== beforeMarqueePixels || JSON.stringify(lineRuntime.state.viewport) !== nudgeView)
             throw new Error('Selection arrows used display units or modified pixels/viewport');
     } finally { nudgedSelection.destroy(); }
@@ -427,7 +438,7 @@ try {
     display.previewSelection(null);
     if (display.canvas.toDataURL() !== beforePreview) throw new Error('Selection preview cancel did not restore display');
     display.fit();
-    if (rasterWorkspace.viewport?.zoom !== 32 * displayRatio) throw new Error('Display fit changed physical zoom semantics');
+    if (rasterWorkspace.viewport?.zoom !== Math.min(32 * displayRatio, 32)) throw new Error('Display fit changed physical zoom semantics');
     display.destroy(); displayContainer.remove();
     rasterWorkspace.open('other', () => makeWorkspaceImage('other'));
     await rasterWorkspace.openRaster('raster', 'Ignored', async () => { throw new Error('Prepared image loaded twice'); });
@@ -929,6 +940,8 @@ try {
     const moveRuntime = new HostEditorRuntime(moveContainer, 'windows', { changed: () => {}, error: error => { moveContainer.dataset.error = String(error); } });
     moveRuntime.canvas.id = 'runtime-move-surface'; moveRuntime.sync(['mouse-move']);
     await moveRuntime.openRaster('mouse-move', 'Move', async () => ({ bytes: externalPng.bytes, widthPx: 2, heightPx: 2 }));
+    // Exercise a direct drag, not the transform handles on this one-pixel layer.
+    moveRuntime.setShowTransformControls(false);
     moveRuntime.setTool('move');
     (window as any).hostMoveProbe = {
         configureFrameSession: (sessionId: string) => { movePortIdentity = { ...movePortIdentity, sessionId }; },

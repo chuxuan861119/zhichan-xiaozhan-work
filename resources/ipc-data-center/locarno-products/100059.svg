@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="女内衣，女用贴身内衣裤" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="71.32" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.38" stroke-linejoin="round" stroke-linecap="round" transform="translate(67.58 6.17) scale(1.84836)">
+<path d="M50 56Q44 35 33 33L29 11H24L28 34Q17 37 12 61Q31 75 50 60Z"/>
+<g transform="translate(100 0) scale(-1 1)">
+<path d="M50 56Q44 35 33 33L29 11H24L28 34Q17 37 12 61Q31 75 50 60Z"/>
+</g>
+<path fill="none" d="M11 62 89 62"/>
+<g transform="translate(11 39)">
+<g transform="scale(0.78)">
+<path d="M11 29H89V43Q65 46 58 73H42Q35 46 11 43Z"/>
+<rect fill="url(#edge)" x="11" y="29" width="78" height="7" rx="1"/>
+</g>
+</g>
+</g>
+</svg>

@@ -5,10 +5,7 @@ import {
   type PatentApi,
 } from "../../../../shared/ipc/contract";
 import { TemporaryLayerProjectSchema } from "../../../../shared/ipc/temporary-images";
-import {
-  type DesignPatentView,
-  isAssignedDesignView,
-} from "../../../../shared/patent/design-patent";
+import type { DesignPatentView } from "../../../../shared/patent/design-patent";
 import type { KlecksPortIdentity } from "./klecks-command-port";
 import type { KlecksRasterWire } from "./klecks-document-port";
 import type { KlecksFrameClient } from "./klecks-frame-client";
@@ -236,7 +233,7 @@ export class KlecksCaseDocuments {
     lockToken?: string,
     refreshIds: readonly string[] = [],
   ): Promise<boolean> {
-    const captured = structuredClone({ views: views.filter(isAssignedDesignView), assets });
+    const captured = structuredClone({ views, assets });
     this.pendingReconciles++;
     const intent = ++this.syncIntent,
       selection = this.selectionIntent;

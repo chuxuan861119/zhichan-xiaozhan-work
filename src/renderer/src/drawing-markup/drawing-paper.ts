@@ -78,9 +78,17 @@ export function drawingContentBounds(
   return { x: left, y: top, width: right - left, height: bottom - top };
 }
 
-export function drawingFitBounds(project: DrawingProject, native?: { x: number; y: number; width: number; height: number } | null) {
+export function drawingFitBounds(
+  project: DrawingProject,
+  native?: { x: number; y: number; width: number; height: number } | null,
+) {
   const box = drawingContentBounds(project);
-  if (native && Object.values(native).every(Number.isFinite) && native.width >= 0 && native.height >= 0) {
+  if (
+    native &&
+    Object.values(native).every(Number.isFinite) &&
+    native.width >= 0 &&
+    native.height >= 0
+  ) {
     const right = Math.max(box.x + box.width, native.x + native.width);
     const bottom = Math.max(box.y + box.height, native.y + native.height);
     box.x = Math.min(box.x, native.x);

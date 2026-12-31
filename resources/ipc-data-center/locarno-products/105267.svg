@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="细胞培养板" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="176.05" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.34" stroke-linejoin="round" stroke-linecap="round" transform="translate(62.58 29.14) scale(1.9058)">
+<g transform="translate(10.8 -3) skewY(-7.2) skewX(-12)">
+<path fill="#f6faff" d="M8 21 16 15.8 93 15.8 85 21Z"/>
+<path fill="url(#edge)" d="M85 21 93 15.8 93 74.8 85 80Z"/>
+<rect x="8" y="21" width="77" height="59" rx="0"/>
+<circle cx="16" cy="30" r="5"/>
+<circle fill="#f6faff" cx="16" cy="30" r="3.2"/>
+<circle cx="28" cy="30" r="5"/>
+<circle fill="#f6faff" cx="28" cy="30" r="3.2"/>
+<circle cx="40" cy="30" r="5"/>
+<circle fill="#f6faff" cx="40" cy="30" r="3.2"/>
+<circle cx="52" cy="30" r="5"/>
+<circle fill="#f6faff" cx="52" cy="30" r="3.2"/>
+<circle cx="64" cy="30" r="5"/>
+<circle fill="#f6faff" cx="64" cy="30" r="3.2"/>
+<circle cx="76" cy="30" r="5"/>
+<circle fill="#f6faff" cx="76" cy="30" r="3.2"/>
+<circle cx="16" cy="43" r="5"/>
+<circle fill="#f6faff" cx="16" cy="43" r="3.2"/>
+<circle cx="28" cy="43" r="5"/>
+<circle fill="#f6faff" cx="28" cy="43" r="3.2"/>
+<circle cx="40" cy="43" r="5"/>
+<circle fill="#f6faff" cx="40" cy="43" r="3.2"/>
+<circle cx="52" cy="43" r="5"/>
+<circle fill="#f6faff" cx="52" cy="43" r="3.2"/>
+<circle cx="64" cy="43" r="5"/>
+<circle fill="#f6faff" cx="64" cy="43" r="3.2"/>
+<circle cx="76" cy="43" r="5"/>
+<circle fill="#f6faff" cx="76" cy="43" r="3.2"/>
+<circle cx="16" cy="56" r="5"/>
+<circle fill="#f6faff" cx="16" cy="56" r="3.2"/>
+<circle cx="28" cy="56" r="5"/>
+<circle fill="#f6faff" cx="28" cy="56" r="3.2"/>
+<circle cx="40" cy="56" r="5"/>
+<circle fill="#f6faff" cx="40" cy="56" r="3.2"/>
+<circle cx="52" cy="56" r="5"/>
+<circle fill="#f6faff" cx="52" cy="56" r="3.2"/>
+<circle cx="64" cy="56" r="5"/>
+<circle fill="#f6faff" cx="64" cy="56" r="3.2"/>
+<circle cx="76" cy="56" r="5"/>
+<circle fill="#f6faff" cx="76" cy="56" r="3.2"/>
+<circle cx="16" cy="69" r="5"/>
+<circle fill="#f6faff" cx="16" cy="69" r="3.2"/>
+<circle cx="28" cy="69" r="5"/>
+<circle fill="#f6faff" cx="28" cy="69" r="3.2"/>
+<circle cx="40" cy="69" r="5"/>
+<circle fill="#f6faff" cx="40" cy="69" r="3.2"/>
+<circle cx="52" cy="69" r="5"/>
+<circle fill="#f6faff" cx="52" cy="69" r="3.2"/>
+<circle cx="64" cy="69" r="5"/>
+<circle fill="#f6faff" cx="64" cy="69" r="3.2"/>
+<circle cx="76" cy="69" r="5"/>
+<circle fill="#f6faff" cx="76" cy="69" r="3.2"/>
+</g>
+</g>
+</svg>

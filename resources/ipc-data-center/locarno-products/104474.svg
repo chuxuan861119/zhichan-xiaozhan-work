@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="鸟环" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="75.91" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="0.89" stroke-linejoin="round" stroke-linecap="round" transform="translate(17.27 -39.15) scale(2.85455)">
+<path d="M23 35v31a27 12 0 0 0 54 0V35"/>
+<ellipse fill="#f6faff" cx="50" cy="35" rx="27" ry="12"/>
+<ellipse fill="url(#edge)" cx="50" cy="35" rx="20" ry="8"/>
+<path fill="none" d="M35 51v12M41 51v12M47 51v12M53 51v12M59 51v12M65 51v12"/>
+</g>
+</svg>

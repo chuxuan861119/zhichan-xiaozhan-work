@@ -5,6 +5,14 @@ let requestSequence = 0;
 let hostOrigin = null;
 const pendingQueries = new Map();
 const pendingHost = new Map();
+// China adopted the edition on 1 January Beijing time. Keep an open tool accurate overnight.
+function showIpcEdition() {
+  const remaining = Date.parse('2027-01-01T00:00:00+08:00') - Date.now();
+  const label = document.getElementById('ipcEdition');
+  label.textContent = remaining > 0 ? 'IPC 2027.01 预览' : 'IPC 2027.01';
+  if (remaining > 0) setTimeout(showIpcEdition, Math.min(remaining, 86400000));
+}
+showIpcEdition();
 initializeUI();
 setDatabaseInitializationState(true);
 syncMainContentOffset();
@@ -25,6 +33,7 @@ queryWorker.onmessage = ({ data }) => {
   if (data.action === 'initialized') {
     Object.assign(window, data.data);
     hydrateClassificationIndex(data.payload);
+    document.getElementById('preExamCoverage').textContent = preExamCoverage(data.data.protectionCenterDatabase);
     setDatabaseInitializationState(false);
     sendHost({ action: 'ready' });
     return;
@@ -189,3 +198,55 @@ function showQueryFailure(retry, containerId = 'contentArea') {
   replaceIpcContent(container, () => container.replaceChildren(panel));
   if (containerId === 'contentArea') { updateStatusDisplay('查询未完成'); hideFloatingButtons(); }
 }
+
+new ResizeObserver(arrangeCenterPicker).observe(document.getElementById('protectionCenterContent'));
+// A pixel offset no longer represents the same entry after text reflows on a fold.
+// Anchor the row under the middle of the usable reading area; preserve top/end.
+let readingSpot=null;
+let reflowFrame=0;
+function rememberCenterRow(){
+  const list=document.getElementById('classificationList');
+  if(!list || document.body.classList.contains("loc-active") || reflowFrame || toolModalStack.length ||
+      (readingSpot?.list===list && readingSpot.width!==innerWidth)) return;
+  const width=innerWidth;
+  if(scrollY<=5){ readingSpot={list,width,top:true};return; }
+  if(scrollY+innerHeight>=document.scrollingElement.scrollHeight-5) {
+    readingSpot={list,width,end:true};return;
+  }
+  const y=(document.getElementById('protectionCenterInfo').getBoundingClientRect().bottom+
+      document.getElementById('ipcBottomToolbar').getBoundingClientRect().top)/2;
+  const row=document.elementFromPoint(width/2,y)?.closest('#classificationList > div');
+  if(!row || !list.contains(row))return;
+  const box=row.getBoundingClientRect();
+  readingSpot={list,width,row,position:(y-box.top)/box.height};
+}
+function alignCenterRow() {
+  if (document.body.classList.contains("loc-active") || !readingSpot || !readingSpot.list.isConnected) {readingSpot=null;return;}
+  if (readingSpot.width===innerWidth && !reflowFrame) return;
+  cancelAnimationFrame(reflowFrame);
+  const spot=readingSpot;
+  reflowFrame=requestAnimationFrame(()=>{
+    reflowFrame=0;
+    if(spot!==readingSpot || !spot.list.isConnected)return;
+    syncMainContentOffset();
+    if(spot.top) window.scrollTo(0,0);
+    else if(spot.end) window.scrollTo(0,document.scrollingElement.scrollHeight);
+    else if(spot.row.isConnected) {
+      const box=spot.row.getBoundingClientRect();
+      const top=document.getElementById('topControlPanel').getBoundingClientRect().bottom;
+      const header=document.getElementById('protectionCenterInfo');
+      const start=top+(getComputedStyle(header).position==='sticky'?header.offsetHeight:0);
+      const bottom=document.getElementById('ipcBottomToolbar').getBoundingClientRect().top;
+      window.scrollBy(0,box.top+box.height*spot.position-(start+bottom)/2);
+    }
+    spot.width=innerWidth;
+    requestAnimationFrame(rememberCenterRow);
+  });
+}
+addEventListener('scroll',rememberCenterRow,{passive:true});
+addEventListener('resize',alignCenterRow,{passive:true});
+
+document.addEventListener("click", event => {
+  const button = event.target.closest("[data-policy-region]");
+  if (button) sendHost({action:"local-policy",province:button.dataset.policyRegion,center:button.dataset.policyCenter});
+});

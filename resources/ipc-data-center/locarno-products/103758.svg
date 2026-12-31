@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="对流散热器" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="167.71" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.17" stroke-linejoin="round" stroke-linecap="round" transform="translate(46.33 -11.73) scale(2.18605)">
+<path fill="#f6faff" d="M9 29 17 23.8 95 23.8 87 29Z"/>
+<path fill="url(#edge)" d="M87 29 95 23.8 95 68.8 87 74Z"/>
+<rect x="9" y="29" width="78" height="45" rx="0"/>
+<path fill="none" d="M15 34h56M15 40h56M15 46h56M15 52h56"/>
+<rect fill="url(#edge)" x="76" y="35" width="7" height="23" rx="3"/>
+<path fill="none" d="M18 75 18 83 9 83"/>
+<path fill="none" d="M73 75 73 83 83 83"/>
+</g>
+</svg>

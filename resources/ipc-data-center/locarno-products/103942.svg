@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="橡皮膏用切割装置" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="169.33" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.06" stroke-linejoin="round" stroke-linecap="round" transform="translate(39.49 -14.26) scale(2.41026)">
+<path d="M11 76V44Q25 5 50 35L64 62 86 44V77Z"/>
+<circle cx="33" cy="44" r="20"/>
+<circle fill="#f6faff" cx="33" cy="44" r="12.8"/>
+<circle cx="33" cy="44" r="11"/>
+<circle fill="#f6faff" cx="33" cy="44" r="7.04"/>
+<path fill="none" d="M34 24 88 44"/>
+<path fill="none" d="M73 37v8M77 37v8M81 37v8M85 37v8M89 37v8"/>
+</g>
+</svg>

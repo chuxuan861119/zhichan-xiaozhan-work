@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 224" aria-label="陈列架" role="img">
+<defs>
+<pattern id="grid" width="17" height="17" patternUnits="userSpaceOnUse">
+<path d="M17 0H0v17" stroke="#d9e7fa" fill="none" stroke-width=".85"/>
+</pattern>
+</defs>
+<rect width="320" y="10" height="204" fill="url(#grid)"/>
+<g stroke="#8caee1" fill="none" stroke-width="1">
+<path d="M46 34h84M46 175h47M174 196l69-32M76 181l96 21" stroke-dasharray="3 4"/>
+<path d="M54 34v141m-4-137 8-8m-8 149 8-8m15 11 8-4m87 27 8-6m-6 1 76-34m-6-3 7 7M76 180l97 22M241 42h33m-17-16v32" />
+</g>
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="80.74" ry="8" fill="#dfeafc"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width=".96" stroke-linejoin="round" stroke-linecap="round" transform="translate(64.27 13.1) scale(1.91463)">
+<rect fill="url(#edge)" x="12" y="7" width="5" height="82" rx="1"/>
+<g transform="translate(100 0) scale(-1 1)">
+<rect fill="url(#edge)" x="12" y="7" width="5" height="82" rx="1"/>
+</g>
+<path fill="#f6faff" d="M7 30 17 23.5 93 23.5 83 30Z"/>
+<path fill="url(#edge)" d="M83 30 93 23.5 93 27.5 83 34Z"/>
+<rect x="7" y="30" width="76" height="4" rx="0"/>
+<path fill="#f6faff" d="M7 54 17 47.5 93 47.5 83 54Z"/>
+<path fill="url(#edge)" d="M83 54 93 47.5 93 51.5 83 58Z"/>
+<rect x="7" y="54" width="76" height="4" rx="0"/>
+<path fill="#f6faff" d="M7 78 17 71.5 93 71.5 83 78Z"/>
+<path fill="url(#edge)" d="M83 78 93 71.5 93 75.5 83 82Z"/>
+<rect x="7" y="78" width="76" height="4" rx="0"/>
+<path fill="#f6faff" d="M13 15 17 12.4 30 12.4 26 15Z"/>
+<path fill="url(#edge)" d="M26 15 30 12.4 30 25.4 26 28Z"/>
+<rect x="13" y="15" width="13" height="13" rx="0"/>
+<path fill="none" d="M16 19 23 19"/>
+<path fill="#f6faff" d="M31 15 35 12.4 48 12.4 44 15Z"/>
+<path fill="url(#edge)" d="M44 15 48 12.4 48 25.4 44 28Z"/>
+<rect x="31" y="15" width="13" height="13" rx="0"/>
+<path fill="none" d="M34 19 41 19"/>
+<path fill="#f6faff" d="M49 15 53 12.4 66 12.4 62 15Z"/>
+<path fill="url(#edge)" d="M62 15 66 12.4 66 25.4 62 28Z"/>
+<rect x="49" y="15" width="13" height="13" rx="0"/>
+<path fill="none" d="M52 19 59 19"/>
+<path fill="#f6faff" d="M67 15 71 12.4 84 12.4 80 15Z"/>
+<path fill="url(#edge)" d="M80 15 84 12.4 84 25.4 80 28Z"/>
+<rect x="67" y="15" width="13" height="13" rx="0"/>
+<path fill="none" d="M70 19 77 19"/>
+<g transform="translate(0 0)">
+<rect fill="url(#edge)" x="17" y="35" width="6" height="6" rx="1"/>
+<rect x="14" y="40" width="12" height="12" rx="3"/>
+<path fill="none" d="M14 46 26 46"/>
+</g>
+<g transform="translate(11 0)">
+<rect fill="url(#edge)" x="17" y="35" width="6" height="6" rx="1"/>
+<rect x="14" y="40" width="12" height="12" rx="3"/>
+<path fill="none" d="M14 46 26 46"/>
+</g>
+<g transform="translate(22 0)">
+<rect fill="url(#edge)" x="17" y="35" width="6" height="6" rx="1"/>
+<rect x="14" y="40" width="12" height="12" rx="3"/>
+<path fill="none" d="M14 46 26 46"/>
+</g>
+<g transform="translate(33 0)">
+<rect fill="url(#edge)" x="17" y="35" width="6" height="6" rx="1"/>
+<rect x="14" y="40" width="12" height="12" rx="3"/>
+<path fill="none" d="M14 46 26 46"/>
+</g>
+<g transform="translate(44 0)">
+<rect fill="url(#edge)" x="17" y="35" width="6" height="6" rx="1"/>
+<rect x="14" y="40" width="12" height="12" rx="3"/>
+<path fill="none" d="M14 46 26 46"/>
+</g>
+<g transform="translate(55 0)">
+<rect fill="url(#edge)" x="17" y="35" width="6" height="6" rx="1"/>
+<rect x="14" y="40" width="12" height="12" rx="3"/>
+<path fill="none" d="M14 46 26 46"/>
+</g>
+<path fill="#f6faff" d="M13 63 17 60.4 36 60.4 32 63Z"/>
+<path fill="url(#edge)" d="M32 63 36 60.4 36 73.4 32 76Z"/>
+<rect fill="url(#edge)" x="13" y="63" width="19" height="13" rx="0"/>
+<rect fill="#f6faff" x="18" y="66" width="9" height="4" rx="1"/>
+<path fill="#f6faff" d="M36 63 40 60.4 59 60.4 55 63Z"/>
+<path fill="url(#edge)" d="M55 63 59 60.4 59 73.4 55 76Z"/>
+<rect fill="url(#edge)" x="36" y="63" width="19" height="13" rx="0"/>
+<rect fill="#f6faff" x="41" y="66" width="9" height="4" rx="1"/>
+<path fill="#f6faff" d="M59 63 63 60.4 82 60.4 78 63Z"/>
+<path fill="url(#edge)" d="M78 63 82 60.4 82 73.4 78 76Z"/>
+<rect fill="url(#edge)" x="59" y="63" width="19" height="13" rx="0"/>
+<rect fill="#f6faff" x="64" y="66" width="9" height="4" rx="1"/>
+</g>
+</svg>

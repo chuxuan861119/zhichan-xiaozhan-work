@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="蔬菜脆片，蔬菜干" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="177.93" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="0.94" stroke-linejoin="round" stroke-linecap="round" transform="translate(25.13 -29.87) scale(2.72464)">
+<ellipse cx="42" cy="35" rx="22" ry="13"/>
+<path fill="none" d="M28 35q12 -11 28 0"/>
+<ellipse cx="62" cy="51" rx="22" ry="13"/>
+<path fill="none" d="M48 51q12 -11 28 0"/>
+<ellipse cx="37" cy="64" rx="22" ry="13"/>
+<path fill="none" d="M23 64q12 -11 28 0"/>
+</g>
+</svg>

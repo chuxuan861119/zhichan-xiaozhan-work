@@ -213,13 +213,44 @@ export class KlHistory {
         });
     }
 
+    /** In-process host edits own separate history cursors, entries and canvases.
+     * Pixel tiles are immutable deltas. Layer focus replaces entry.data instead
+     * of mutating it; external snapshots still go through structuredClone. */
+    forkForMove(): KlHistory {
+        if (this.isPaused() || !this.hostPolicy) throw new Error('Cannot fork an unfinished or unmanaged history');
+        return KlHistory.restoreOwned(this.suspend());
+    }
+
+    /** Workspace-only snapshot. No pixel storage escapes to public saves. */
+    suspend(): TKlHistorySnapshot {
+        if (this.isPaused()) throw new Error('Cannot suspend an unfinished history operation');
+        return {
+            version: 1,
+            entries: this.entries.map(entry => ({
+                ...entry,
+                hostSelectedLayerIds: entry.hostSelectedLayerIds?.slice(),
+            })),
+            index: this.index,
+            totalActions: this.totalActions,
+            hostPolicy: this.getHostPolicy(),
+        };
+    }
+
     static fromSnapshot(input: TKlHistorySnapshot): KlHistory {
+        return KlHistory.resumeSuspended(structuredClone(input));
+    }
+
+    /** Takes ownership of the workspace's detached entry array. */
+    static resumeSuspended(input: TKlHistorySnapshot): KlHistory {
         if (input.version !== 1 || !input.entries.length ||
             !Number.isInteger(input.index) || input.index < 0 || input.index >= input.entries.length ||
             !Number.isSafeInteger(input.totalActions) || input.totalActions < 0) {
             throw new Error('Invalid host history snapshot');
         }
-        const snapshot = structuredClone(input);
+        return KlHistory.restoreOwned(input);
+    }
+
+    private static restoreOwned(snapshot: TKlHistorySnapshot): KlHistory {
         const history = new KlHistory({
             oldest: composeHistoryStateData([snapshot.entries[0].data]),
             hostPolicy: snapshot.hostPolicy,

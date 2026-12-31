@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="千斤顶" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="86" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round" transform="translate(53.92 -5.32) scale(2.12162)">
+<rect fill="url(#edge)" x="8.5" y="79" width="83" height="10" rx="2"/>
+<path d="M20 50 50 19 80 50 50 80Z"/>
+<path fill="#f6faff" d="M29 50L50 29L71 50L50 71Z"/>
+<rect x="34.5" y="15" width="31" height="6" rx="4"/>
+<rect x="9.5" y="48" width="81" height="4" rx="4"/>
+</g>
+</svg>

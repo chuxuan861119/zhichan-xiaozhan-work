@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="计算机绘图仪，喷绘机" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="172.69" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.18" stroke-linejoin="round" stroke-linecap="round" transform="translate(51.95 -15.47) scale(2.16092)">
+<path fill="none" d="M20 48V88H10M79 47V88H90"/>
+<rect x="6.5" y="23.5" width="87" height="23" rx="4"/>
+<rect fill="#638ec8" x="13" y="35.5" width="74" height="7" rx="2"/>
+<path fill="#f6faff" d="M24 41H77V78Q53 87 24 78Z"/>
+<g transform="translate(20.5 31.5) scale(0.59)">
+<path fill="none" d="M14 67L27 41L37 50L58 28L74 50L86 40"/>
+</g>
+<rect fill="url(#edge)" x="56" y="24" width="12" height="20" rx="1"/>
+</g>
+</svg>

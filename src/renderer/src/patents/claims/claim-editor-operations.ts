@@ -3,6 +3,7 @@ import { closeHistory } from "@tiptap/pm/history";
 import { Fragment, type Mark, type Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { TextSelection } from "@tiptap/pm/state";
 import { randomUuid } from "../../../../shared/id";
+import { isPatentFormattingTitle } from "../../../../shared/patent/extra-formatting";
 import { PATENT_FIRST_LINE_INDENT_MM } from "../../../../shared/patent/formatting";
 import { type ClaimInsertionPlan, planDependentClaimInsertion } from "./caret-aware-claim-plan";
 import { CLAIM_REFERENCE_MARKER_SOURCE } from "./claim-reference-expression";
@@ -157,11 +158,15 @@ function cleanedTextRuns(parent: ProseMirrorNode): Map<ProseMirrorNode, CleanedT
 function cleanedMarks(
   marks: readonly Mark[],
   colorsOnly = false,
+  preserveBold = true,
 ): { marks: readonly Mark[]; removed: number } {
   let removed = 0;
   const cleaned = marks.flatMap((mark) => {
     if (
-      (!colorsOnly && (mark.type.name === "underline" || mark.type.name === "italic")) ||
+      (!colorsOnly &&
+        (mark.type.name === "underline" ||
+          mark.type.name === "italic" ||
+          (!preserveBold && mark.type.name === "bold"))) ||
       mark.type.name === "claimReferenceReview"
     ) {
       removed += 1;
@@ -467,7 +472,13 @@ export function clearExtraFormatting(editor: Editor): ClaimEditorOperationResult
       });
       return false;
     }
-    if (node.type.name === "paragraph" && /^(?:　{2,}| {4,})/u.test(node.textContent)) {
+    if (
+      node.type.name === "paragraph" &&
+      !(position === 0 && node.attrs.textAlign === "center") &&
+      !isPatentFormattingTitle(node.type.name, node.attrs.semanticRole, node.textContent) &&
+      node.textContent.trim() &&
+      (node.attrs.paragraphIndentMm <= 0 || /^(?:　{2,}| {4,})/u.test(node.textContent))
+    ) {
       copiedIndentParagraphs.push(position);
     }
     if (!node.isText || node.text === undefined || !parent) return;
@@ -479,7 +490,12 @@ export function clearExtraFormatting(editor: Editor): ClaimEditorOperationResult
     const run = runs.get(node);
     if (!run) return;
     const normalized = normalizePatentSpaces(run.text, run.before, run.after);
-    const marks = cleanedMarks(node.marks);
+    const marks = cleanedMarks(
+      node.marks,
+      false,
+      (parent === editor.state.doc.firstChild && parent.attrs.textAlign === "center") ||
+        isPatentFormattingTitle(parent.type.name, parent.attrs.semanticRole, parent.textContent),
+    );
     if (normalized.text === node.text && marks.removed === 0 && run.removedUnderlines === 0) {
       return;
     }

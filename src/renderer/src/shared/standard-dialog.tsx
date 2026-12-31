@@ -1,10 +1,19 @@
-import { type ReactNode, type RefObject, useCallback, useId, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 import { useMotionPresenceClosing } from "../app/motion-presence";
 import { DialogCloseIcon } from "./dialog-close-icon";
 import { DialogResizeHandles } from "./dialog-resize-handles";
 import { useRetainedTransientVisibility } from "./transient-function-rail-slot";
 import { useDialogDrag } from "./use-dialog-drag";
+import { useDialogViewport } from "./use-dialog-viewport";
 import { useModalDialog } from "./use-modal-dialog";
 
 export type StandardDialogSize = "s" | "m" | "l" | "xl";
@@ -69,6 +78,8 @@ export function StandardDialog({
 }: StandardDialogProps) {
   const closing = useMotionPresenceClosing();
   const open = requestedOpen && !closing;
+  const viewport = useDialogViewport(open && !modeless);
+  const viewportHeight = viewport ? Math.max(0, viewport.height - topInset) : 0;
   const internalDialogRef = useRef<HTMLDivElement>(null);
   const [sizeOverride, setSizeOverride] = useState<{ width: number; height: number } | null>(null);
   const [resizing, setResizing] = useState(false);
@@ -111,7 +122,18 @@ export function StandardDialog({
       data-motion={open ? "enter" : "exit"}
       aria-hidden={open ? undefined : true}
       inert={open ? undefined : true}
-      style={{ ...(modeless ? drag.layerStyle : {}), ...(topInset ? { top: topInset } : {}) }}
+      style={{
+        ...(modeless ? drag.layerStyle : {}),
+        ...(topInset ? { top: topInset } : {}),
+        ...(viewport && !modeless
+          ? ({
+              top: viewport.top + topInset,
+              height: viewportHeight,
+              bottom: "auto",
+              "--standard-dialog-viewport-height": `${viewportHeight}px`,
+            } as CSSProperties)
+          : {}),
+      }}
     >
       {/* biome-ignore lint/a11y/useAriaPropsSupportedByRole lint/a11y/noStaticElementInteractions: dialogRole is restricted to dialog and alertdialog. */}
       <div

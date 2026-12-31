@@ -2,7 +2,10 @@ import { memo, useMemo } from "react";
 import type { DrawingProject } from "../../../shared/drawing-markup/model";
 import type { PatentSession } from "../patents/patent-reducer";
 import "./cad-reference-mark-panel.css";
-import { AddReferenceMark, type AddReferenceMarkAction } from "../patents/reference-marks/add-reference-mark";
+import {
+  AddReferenceMark,
+  type AddReferenceMarkAction,
+} from "../patents/reference-marks/add-reference-mark";
 
 export function cadNumberSelection(projects: DrawingProject[], number: number) {
   return new Map(
@@ -54,8 +57,11 @@ export const CadReferenceMarkPanel = memo(function CadReferenceMarkPanel({
     >
       <header className="reference-mark-panel__header">
         <h3>附图标记</h3>
-        <AddReferenceMark entries={referenceMarks} disabled={busy}
-          {...(onAddReferenceMark ? { onAdd: onAddReferenceMark } : {})} />
+        <AddReferenceMark
+          entries={referenceMarks}
+          disabled={busy}
+          {...(onAddReferenceMark ? { onAdd: onAddReferenceMark } : {})}
+        />
       </header>
       {referenceMarks.length ? (
         <>

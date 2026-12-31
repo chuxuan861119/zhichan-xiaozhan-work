@@ -39,7 +39,7 @@ export function CreatePatentDialog({ busy, onCreate, onCancel }: CreatePatentDia
     <StandardDialog
       open
       title="新建专利"
-      subtitle="发明和实用新型进入五书编辑，外观设计进入图片和简要说明工作台。"
+      subtitle="创建后会自动生成权利要求书、说明书、说明书附图、摘要和摘要附图。"
       size="m"
       onCancel={onCancel}
       closeDisabled={busy}

@@ -377,6 +377,12 @@ function refinePatent(
   patent.designPatent?.views.forEach((view, index) => {
     const path = ["designPatent", "views", index];
     const source = assetsById.get(view.assetId);
+    if (view.originalAssetId && assetsById.get(view.originalAssetId)?.kind !== "image")
+      ctx.addIssue({
+        code: "custom",
+        message: "外观设计原始图片不存在",
+        path: [...path, "originalAssetId"],
+      });
     if (!source || source.kind === "design-editor-project")
       ctx.addIssue({
         code: "custom",

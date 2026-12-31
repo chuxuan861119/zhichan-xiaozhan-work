@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="声音放大器" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="142.9" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.17" stroke-linejoin="round" stroke-linecap="round" transform="translate(50.7 -5.94) scale(2.18605)">
+<path fill="#f6faff" d="M7 39 17 32.5 93 32.5 83 39Z"/>
+<path fill="url(#edge)" d="M83 39 93 32.5 93 62.5 83 69Z"/>
+<rect x="7" y="39" width="76" height="30" rx="0"/>
+<circle fill="url(#edge)" cx="23" cy="53" r="10"/>
+<circle cx="68" cy="54" r="9"/>
+<path fill="none" d="M36 49h19M36 56h19"/>
+<circle fill="#638ec8" cx="40" cy="62" r="1.4"/>
+<circle fill="#638ec8" cx="46" cy="62" r="1.4"/>
+<circle fill="#638ec8" cx="52" cy="62" r="1.4"/>
+</g>
+</svg>

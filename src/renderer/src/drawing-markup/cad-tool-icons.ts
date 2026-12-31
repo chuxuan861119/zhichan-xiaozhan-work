@@ -45,25 +45,44 @@ function icon(name: string, nodes: IconNode): LucideIcon {
 // Project a helix with overlapping turns, rather than a flat sine-wave symbol.
 function springCoil(from: number, to: number, turns: number, depth: number, radius: number) {
   const segments = turns * 24;
-  return path(Array.from({ length: segments + 1 }, (_, index) => {
-    const progress = index / segments;
-    const angle = progress * turns * Math.PI * 2;
-    const x = from + (to - from) * progress + depth * (1 - Math.cos(angle));
-    const y = 12 + radius * Math.sin(angle);
-    return `${index ? "L" : "M"}${x.toFixed(2)} ${y.toFixed(2)}`;
-  }).join(""));
+  return path(
+    Array.from({ length: segments + 1 }, (_, index) => {
+      const progress = index / segments;
+      const angle = progress * turns * Math.PI * 2;
+      const x = from + (to - from) * progress + depth * (1 - Math.cos(angle));
+      const y = 12 + radius * Math.sin(angle);
+      return `${index ? "L" : "M"}${x.toFixed(2)} ${y.toFixed(2)}`;
+    }).join(""),
+  );
 }
 
 export const CAD_TOOL_ICONS: Record<string, LucideIcon> = {
-  "chain.drive": icon("ChainDrive", [path("M7 6L17 8a4 4 0 0 1 0 8L7 18A6 6 0 0 1 7 6Z"),ring(7,12,3.5),ring(17,12,2.3),dot(7,12),dot(17,12)]),
-  "chain.sprocket": icon("Sprocket", [path("M12 2Q14 6 17 3Q16 7 21 7Q18 10 22 12Q18 14 21 17Q16 17 17 21Q14 18 12 22Q10 18 7 21Q8 17 3 17Q6 14 2 12Q6 10 3 7Q8 7 7 3Q10 6 12 2Z"),ring(12,12,6),ring(12,12,2)]),
+  "chain.drive": icon("ChainDrive", [
+    path("M7 6L17 8a4 4 0 0 1 0 8L7 18A6 6 0 0 1 7 6Z"),
+    ring(7, 12, 3.5),
+    ring(17, 12, 2.3),
+    dot(7, 12),
+    dot(17, 12),
+  ]),
+  "chain.sprocket": icon("Sprocket", [
+    path(
+      "M12 2Q14 6 17 3Q16 7 21 7Q18 10 22 12Q18 14 21 17Q16 17 17 21Q14 18 12 22Q10 18 7 21Q8 17 3 17Q6 14 2 12Q6 10 3 7Q8 7 7 3Q10 6 12 2Z",
+    ),
+    ring(12, 12, 6),
+    ring(12, 12, 2),
+  ]),
   spring: icon("CompressionSpring", [path("M2 12h1M18 12h4"), springCoil(3, 18, 3, 3, 5)]),
   "spring.extension": icon("ExtensionSpring", [
     path("M7 12H4.5a2.5 2.5 0 1 1 2.5-2.5M17 12h2.5a2.5 2.5 0 1 0-2.5-2.5"),
     springCoil(7, 17, 3, 1.3, 3.5),
   ]),
-  "gear.external": icon("ExternalGear", [path("M9 2h6l.5 3 2 1 2.5-1 2 4-2 2v2l2 2-2 4-2.5-1-2 1-.5 3H9l-.5-3-2-1-2.5 1-2-4 2-2v-2l-2-2 2-4 2.5 1 2-1Z"),ring(12,12,3)]),
-  "gear.internal": icon("InternalGear", [ring(12,12,10),path("M9 6h6v3h3v6h-3v3H9v-3H6V9h3Z")]),
+  "gear.external": icon("ExternalGear", [
+    path(
+      "M9 2h6l.5 3 2 1 2.5-1 2 4-2 2v2l2 2-2 4-2.5-1-2 1-.5 3H9l-.5-3-2-1-2.5 1-2-4 2-2v-2l-2-2 2-4 2.5 1 2-1Z",
+    ),
+    ring(12, 12, 3),
+  ]),
+  "gear.internal": icon("InternalGear", [ring(12, 12, 10), path("M9 6h6v3h3v6h-3v3H9v-3H6V9h3Z")]),
   "gear.rack": icon("GearRack", [path("M2 19V11h2V6h3v5h3V6h3v5h3V6h3v5h3v8Z")]),
   circle: icon("CircleRadius", [circle, center, path("M12 12h8", "constraint"), dot(20, 12)]),
   "circle.cd": icon("CircleDiameter", [
@@ -153,9 +172,24 @@ export const CAD_TOOL_ICONS: Record<string, LucideIcon> = {
     dot(12, 21),
   ]),
   rectang: icon("Rectangle", [path("M4 5h16v14H4Z"), dot(4, 5), dot(20, 19)]),
-  "rectang.center": icon("RectangleCenter", [path("M3 5h18v14H3Z"), path("M3 5l18 14M3 19L21 5","guide"), dot(12,12), dot(21,19)]),
-  "rectang.3p": icon("RectangleThreePoints", [path("M2 11l14-8 6 10-14 8Z"), dot(2,11),dot(16,3),dot(22,13)]),
-  "rectang.center-rotated": icon("RectangleCenterRotated", [path("M2 11l14-8 6 10-14 8Z"),path("M5 16l14-8M9 7l6 10","guide"),dot(12,12),dot(19,8)]),
+  "rectang.center": icon("RectangleCenter", [
+    path("M3 5h18v14H3Z"),
+    path("M3 5l18 14M3 19L21 5", "guide"),
+    dot(12, 12),
+    dot(21, 19),
+  ]),
+  "rectang.3p": icon("RectangleThreePoints", [
+    path("M2 11l14-8 6 10-14 8Z"),
+    dot(2, 11),
+    dot(16, 3),
+    dot(22, 13),
+  ]),
+  "rectang.center-rotated": icon("RectangleCenterRotated", [
+    path("M2 11l14-8 6 10-14 8Z"),
+    path("M5 16l14-8M9 7l6 10", "guide"),
+    dot(12, 12),
+    dot(19, 8),
+  ]),
   fillet: icon("Fillet", [path("M4 21V3h17", "guide"), path("M4 21v-8A10 10 0 0 1 14 3h7")]),
   chamfer: icon("Chamfer", [path("M4 21V3h17", "guide"), path("M4 21V12l9-9h8")]),
   trim: icon("Trim", [

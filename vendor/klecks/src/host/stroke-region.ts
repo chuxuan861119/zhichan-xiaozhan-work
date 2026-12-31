@@ -1,5 +1,7 @@
 import { HISTORY_TILE_SIZE } from '../app/script/klecks/history/kl-history';
 
+export type StrokeBounds = { left: number; top: number; right: number; bottom: number };
+
 /** Integer tile clips preserve the original full-image sampling/compositing coordinates. */
 export function strokeTileRegion(changed: readonly boolean[], width: number, height: number) {
     const path = new Path2D(), columns = Math.ceil(width / HISTORY_TILE_SIZE);
@@ -14,7 +16,7 @@ export function strokeTileRegion(changed: readonly boolean[], width: number, hei
 }
 
 export function drawStrokeRegion(context: CanvasRenderingContext2D, canvas: HTMLCanvasElement,
-    region: { left: number; top: number; right: number; bottom: number }): void {
+    region: StrokeBounds): void {
     const { left, top, right, bottom } = region, width = right - left, height = bottom - top;
     if (width > 0 && height > 0) context.drawImage(canvas, left, top, width, height, left, top, width, height);
 }

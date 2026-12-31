@@ -6,7 +6,6 @@ import type {
 } from "../../../../shared/document/model";
 import { randomUuid } from "../../../../shared/id";
 import type { JsonObject } from "../../../../shared/ipc/primitives";
-import { planRegisterReferenceMark } from "../../../../shared/patent/reference-mark-registration";
 import {
   type ClaimsDescriptionTarget,
   prepareClaimsForDescription,
@@ -25,8 +24,8 @@ import {
 import { lastLegendParagraph } from "../../../../shared/patent/reference-mark-legend";
 import {
   inspectReferenceMarkDescriptionState,
-  planAssignReferenceNumber,
   planAssignDescriptionReferenceNumber,
+  planAssignReferenceNumber,
   planCancelReferenceMark,
   planCompleteReferenceMarkReview,
   planFillReferenceMarksIntoDescription,
@@ -40,6 +39,7 @@ import {
   type ReferenceMarkMutationPlan,
   referenceMarkReviewOccurrenceCount,
 } from "../../../../shared/patent/reference-mark-operations";
+import { planRegisterReferenceMark } from "../../../../shared/patent/reference-mark-registration";
 import {
   protectedClaimsKeywordSearches,
   protectedReferenceMarkKeywordSearches,
@@ -698,7 +698,9 @@ export function BookEditor({
       return applied;
     },
     onAddReferenceMark: (entry: { number: number; keyword: string }) =>
-      applyReferenceResult(planRegisterReferenceMark(getReferenceMarkPatentSnapshot?.() ?? session.patent, entry)),
+      applyReferenceResult(
+        planRegisterReferenceMark(getReferenceMarkPatentSnapshot?.() ?? session.patent, entry),
+      ),
     onLocateIssue: locateReferenceMarkIssue,
     onNavigateLocatedIssue: navigateLocatedReferenceMarkIssue,
     onCancelLocatedIssues: () => setReferenceMarkIssueNavigation(null),

@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="速记机，速录机" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="89.26" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.17" stroke-linejoin="round" stroke-linecap="round" transform="translate(50.97 0.33) scale(2.18056)">
+<path d="M10 79L18 37H82L90 79Z"/>
+<rect x="8" y="32" width="84" height="9" rx="1"/>
+<rect fill="url(#edge)" x="9" y="75" width="82" height="9" rx="2"/>
+<rect x="30" y="68" width="40" height="5" rx="1"/>
+<path fill="none" d="M19 44v15M26 44v15M33 44v15M40 44v15M47 44v15M54 44v15M61 44v15M68 44v15M75 44v15M82 44v15"/>
+<path fill="none" d="M19 43h63M19 58h63"/>
+<rect x="32" y="12" width="36" height="21" rx="1"/>
+<path fill="none" d="M38 18h25M38 25h25"/>
+</g>
+</svg>

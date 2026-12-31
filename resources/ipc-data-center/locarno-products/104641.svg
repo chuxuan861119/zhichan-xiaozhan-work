@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="琵琶［乐器］" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="52.3" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.44" stroke-linejoin="round" stroke-linecap="round" transform="translate(81.95 19.72) scale(1.76704)">
+<g transform="rotate(17 50 50)">
+<path d="M48 15Q46 29 28 51C-7 106 108 106 72 51Q54 29 52 15Z"/>
+<rect fill="url(#edge)" x="45" y="9" width="10" height="59" rx="1"/>
+<rect x="43" y="4" width="14" height="15" rx="1"/>
+<path fill="none" d="M45 21h10M45 26h10M45 31h10M45 36h10M45 41h10M45 46h10"/>
+<circle fill="#638ec8" cx="41" cy="8" r="2"/>
+<circle fill="#638ec8" cx="41" cy="15" r="2"/>
+<g transform="translate(100 0) scale(-1 1)">
+<circle fill="#638ec8" cx="41" cy="8" r="2"/>
+<circle fill="#638ec8" cx="41" cy="15" r="2"/>
+</g>
+<path fill="none" d="M30 49h40M30 55h40M30 61h40M30 67h40M30 73h40"/>
+<path fill="none" d="M47 9v74M50 9v74M53 9v74"/>
+</g>
+</g>
+</svg>

@@ -73,7 +73,19 @@ test("terms integrates statistics choice in its chapter without implicitly chang
   await waitFor(() => expect(screen.getByRole("switch")).toHaveProperty("checked", false));
   expect(choose).toHaveBeenCalledTimes(1);
   view.rerender(ui("privacy"));
-  expect(screen.queryByRole("switch")).toBeNull();
+  expect(screen.getByRole("switch")).toHaveProperty("checked", false);
+  expect(choose).toHaveBeenCalledTimes(1);
+});
+
+test("privacy policy allows disabling usage directly after startup", async () => {
+  const { choose, ui } = statisticsFixture();
+  render(ui("privacy"));
+  const toggle = await screen.findByRole("switch", { name: "参与使用统计" });
+  await waitFor(() => expect(toggle).toHaveProperty("checked", true));
+  expect(choose).not.toHaveBeenCalled();
+  fireEvent.click(toggle);
+  await waitFor(() => expect(choose).toHaveBeenCalledExactlyOnceWith({ enabled: false }));
+  expect(toggle).toHaveProperty("checked", false);
 });
 
 test("enabling in terms still requires an explicit notice-version choice", async () => {
@@ -120,6 +132,53 @@ test("read failures still show the offline policy, without changing consent", as
     expect.stringContaining("离线协议正文"),
   );
   expect(document.querySelectorAll("article section").length).toBeGreaterThan(10);
+  const text = screen.getByRole("dialog").textContent;
+  expect(text).toContain("统计服务当前未开放，不计时、不上报");
+  expect(text).toContain("专利政策在后台自动同步");
+  expect(text).toContain("不生成稳定账号");
+  expect(text).not.toContain("地区分布的统计方式");
+  expect(accept).not.toHaveBeenCalled();
+});
+
+test("a configured installation channel discloses regional reporting", async () => {
+  const accept = vi.fn();
+  const state: AgreementState = {
+    appVersion: "2.3.1",
+    policy: { termsVersion: "1", privacyVersion: "1", operator: "测试", contact: "测试" },
+    reason: "none",
+    showStatistics: true,
+    needsConfirmation: false,
+    statistics: {
+      protocol: 6,
+      enabled: false,
+      available: true,
+      accepted: false,
+      status: "disabled",
+      noticeVersion: "test",
+      message: "",
+      lastAttempt: null,
+      disclosure: {
+        operator: "测试",
+        contact: "测试",
+        recipient: "测试",
+        region: "测试",
+        retentionMonths: 18,
+        securityLogNotice: "测试",
+      },
+    },
+  };
+  window.patentApi = {
+    agreements: { read: async () => ({ ok: true, value: state }), accept },
+  } as unknown as PatentApi;
+  render(<LegalPolicyDialog document="privacy" onClose={() => {}} />);
+  await waitFor(() =>
+    expect(screen.getByRole("dialog").textContent).toContain("地区分布的统计方式"),
+  );
+  const text = screen.getByRole("dialog").textContent;
+  expect(text).toContain("地区分布的统计方式");
+  expect(text).toContain("网络出口 IP");
+  expect(text).toContain("保存最多 90 天");
+  expect(text).not.toContain("不生成稳定账号");
   expect(accept).not.toHaveBeenCalled();
 });
 test("closing keeps inert exit content stable and ignores a late read response", async () => {

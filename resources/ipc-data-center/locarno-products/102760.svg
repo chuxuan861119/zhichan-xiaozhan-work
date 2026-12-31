@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 224" aria-label="车床［机床］" role="img">
+<defs>
+<pattern id="grid" width="17" height="17" patternUnits="userSpaceOnUse">
+<path d="M17 0H0v17" stroke="#d9e7fa" fill="none" stroke-width=".85"/>
+</pattern>
+</defs>
+<rect width="320" y="10" height="204" fill="url(#grid)"/>
+<g stroke="#8caee1" fill="none" stroke-width="1">
+<path d="M46 34h84M46 175h47M174 196l69-32M76 181l96 21" stroke-dasharray="3 4"/>
+<path d="M54 34v141m-4-137 8-8m-8 149 8-8m15 11 8-4m87 27 8-6m-6 1 76-34m-6-3 7 7M76 180l97 22M241 42h33m-17-16v32" />
+</g>
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+</defs>
+<ellipse cx="160" cy="167.02" rx="91.48" ry="8" fill="#dfeafc"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width=".96" stroke-linejoin="round" stroke-linecap="round" transform="translate(53.03 -12.5) scale(2.16092)">
+<path fill="#f6faff" d="M7 55 14 50.45 93 50.45 86 55Z"/>
+<path fill="url(#edge)" d="M86 55 93 50.45 93 60.45 86 65Z"/>
+<rect fill="url(#edge)" x="7" y="55" width="79" height="10" rx="0"/>
+<path fill="#f6faff" d="M11 66 15 63.4 31 63.4 27 66Z"/>
+<path fill="url(#edge)" d="M27 66 31 63.4 31 81.4 27 84Z"/>
+<rect x="11" y="66" width="16" height="18" rx="0"/>
+<g transform="translate(100 0) scale(-1 1)">
+<path fill="#f6faff" d="M11 66 15 63.4 31 63.4 27 66Z"/>
+<path fill="url(#edge)" d="M27 66 31 63.4 31 81.4 27 84Z"/>
+<rect x="11" y="66" width="16" height="18" rx="0"/>
+</g>
+<path fill="#f6faff" d="M6 28 11 24.75 30 24.75 25 28Z"/>
+<path fill="url(#edge)" d="M25 28 30 24.75 30 49.75 25 53Z"/>
+<rect x="6" y="28" width="19" height="25" rx="0"/>
+<circle cx="20" cy="48" r="4"/>
+<rect fill="url(#edge)" x="26" y="33" width="6" height="17" rx="1"/>
+<rect x="32" y="39" width="38" height="5" rx="1"/>
+<path fill="url(#edge)" d="M60 41 71 36 71 46Z"/>
+<path fill="#f6faff" d="M70 33 75 29.75 87 29.75 82 33Z"/>
+<path fill="url(#edge)" d="M82 33 87 29.75 87 47.75 82 51Z"/>
+<rect x="70" y="33" width="12" height="18" rx="0"/>
+<path fill="#f6faff" d="M39 48 43 45.4 61 45.4 57 48Z"/>
+<path fill="url(#edge)" d="M57 48 61 45.4 61 55.4 57 58Z"/>
+<rect x="39" y="48" width="18" height="10" rx="0"/>
+<circle cx="46" cy="60" r="5"/>
+<path fill="none" d="M44 47V32H53M82 41H93V36M12 70V80M78 70V80"/>
+</g>
+</svg>

@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="信函卡片" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="171.44" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.25" stroke-linejoin="round" stroke-linecap="round" transform="translate(57.57 1.59) scale(2.0451)">
+<g transform="rotate(-10 50 50)">
+<rect x="8" y="24" width="84" height="53" rx="2"/>
+<path fill="none" d="M18 41h44M18 47h44M18 53h44M18 59h44"/>
+<rect x="69" y="30" width="16" height="18" rx="1"/>
+</g>
+</g>
+</svg>

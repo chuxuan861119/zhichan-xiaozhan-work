@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="电影摄影机" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="68.19" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.43" stroke-linejoin="round" stroke-linecap="round" transform="translate(64.55 21.15) scale(1.78409)">
+<path fill="#f6faff" d="M16 29 24 23.8 76 23.8 68 29Z"/>
+<path fill="url(#edge)" d="M68 29 76 23.8 76 57.8 68 63Z"/>
+<rect x="16" y="29" width="52" height="34" rx="0"/>
+<path fill="url(#edge)" d="M74 40 92 30 92 62 74 51Z"/>
+<circle cx="30" cy="18" r="15"/>
+<circle fill="#f6faff" cx="30" cy="18" r="9.6"/>
+<circle cx="60" cy="18" r="15"/>
+<circle fill="#f6faff" cx="60" cy="18" r="9.6"/>
+<rect x="20" y="63" width="29" height="11" rx="1"/>
+<rect x="26" y="74" width="8" height="17" rx="1"/>
+</g>
+</svg>

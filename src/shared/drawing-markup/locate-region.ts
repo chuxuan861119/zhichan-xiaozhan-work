@@ -11,9 +11,12 @@ export function locateRegionView(
 ): View {
   const area = bounds(points);
   if (
-    !Number.isFinite(viewport.width) || !Number.isFinite(viewport.height) ||
-    viewport.width <= 0 || viewport.height <= 0
-  ) return view;
+    !Number.isFinite(viewport.width) ||
+    !Number.isFinite(viewport.height) ||
+    viewport.width <= 0 ||
+    viewport.height <= 0
+  )
+    return view;
   if (fit) {
     // Fit the source figure, not the whole CAD sheet, with 10% breathing room
     // on each limiting edge. Match the actual SVG viewport to avoid letterbox offsets.

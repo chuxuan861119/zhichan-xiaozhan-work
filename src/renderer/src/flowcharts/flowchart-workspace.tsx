@@ -194,7 +194,9 @@ export const FlowchartWorkspace = forwardRef<
   const [currentPatentRevision, setCurrentPatentRevision] = useState(patentRevision);
   const [loading, setLoading] = useState(true);
   const restorePageOnReady = useRef(true);
-  const [frameStatus, setFrameStatus] = useState<"loading" | "ready" | "failed">("loading");
+  const [frameStatus, setFrameStatus] = useState<"loading" | "slow" | "ready" | "failed">(
+    "loading",
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
@@ -233,7 +235,7 @@ export const FlowchartWorkspace = forwardRef<
 
   useEffect(() => {
     if (!runtimeEnabled || !opened || frameStatus !== "loading") return;
-    const timer = window.setTimeout(() => setFrameStatus("failed"), 15000);
+    const timer = window.setTimeout(() => setFrameStatus("slow"), 30000);
     return () => window.clearTimeout(timer);
   }, [opened, frameStatus, runtimeEnabled]);
 
@@ -1136,14 +1138,20 @@ export const FlowchartWorkspace = forwardRef<
               role={frameStatus === "failed" ? "alert" : "status"}
             >
               <strong>
-                {frameStatus === "failed" ? "绘图编辑器加载超时" : "正在加载绘图编辑器…"}
+                {frameStatus === "failed"
+                  ? "绘图编辑器加载失败"
+                  : frameStatus === "slow"
+                    ? "绘图编辑器初始化较慢，仍在加载…"
+                    : "正在加载绘图编辑器…"}
               </strong>
               <p>
                 {frameStatus === "failed"
                   ? "工程数据未更改。请重新加载，或返回后重试。"
-                  : "首次打开可能需要稍等片刻。"}
+                  : frameStatus === "slow"
+                    ? "设备正在初始化绘图库，工程数据未更改。可以继续等待，无需重复打开。"
+                    : "首次打开可能需要稍等片刻。"}
               </p>
-              {frameStatus === "failed" ? (
+              {frameStatus === "failed" || frameStatus === "slow" ? (
                 <div>
                   <button type="button" className="primary-button" onClick={retryFrame}>
                     重新加载编辑器

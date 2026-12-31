@@ -1,13 +1,23 @@
 // biome-ignore-all lint/a11y/noNoninteractiveTabindex: The SVG is a keyboard-rotatable canvas, with separately focusable face actions.
-import { type ReactNode, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
+import { GripVertical } from "lucide-react";
+import {
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { AssetDescriptor } from "../../../shared/document/model";
+import { resolvedOrthographicOmissions } from "../../../shared/patent/design-omission-status";
 import type { DesignPatent } from "../../../shared/patent/design-patent";
 import {
   type OrthographicKind,
   omissionMirror,
   resolveOmissionSource,
 } from "../../../shared/patent/design-view-omissions";
-import { resolvedOrthographicOmissions } from "./design-omission-status";
 import { DESIGN_ASSIGNMENT_LABELS } from "./import/design-assignment";
 import {
   buildSixViewModel,
@@ -133,6 +143,36 @@ export function SixViewPreview({
   const suppressClick = useRef(false);
   const clipPrefix = useId().replaceAll(":", "");
   const zoom = useSixViewZoom(fitToInspector);
+  const move = useRef<{ id: number; x: number; y: number } | null>(null);
+  const position = useRef({ x: 1, y: 0 });
+  const applyPosition = useCallback(() => {
+    const overlay = zoom.root.current?.closest<HTMLElement>(".six-view-canvas-overlay");
+    const area = overlay?.parentElement;
+    if (!overlay || !area) return;
+    overlay.style.left = `${8 + position.current.x * Math.max(0, area.clientWidth - overlay.offsetWidth - 16)}px`;
+    overlay.style.top = `${8 + position.current.y * Math.max(0, area.clientHeight - overlay.offsetHeight - 16)}px`;
+  }, [zoom.root]);
+  useEffect(() => {
+    if (fitToInspector) return;
+    const overlay = zoom.root.current?.closest<HTMLElement>(".six-view-canvas-overlay");
+    if (!overlay?.parentElement) return;
+    try {
+      const saved = JSON.parse(localStorage.getItem("design-overlay-position") ?? "null");
+      if (saved && [saved.x, saved.y].every((v) => Number.isFinite(v) && v >= 0 && v <= 1))
+        position.current = saved;
+    } catch {}
+    applyPosition();
+    const observer =
+      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(applyPosition);
+    observer?.observe(overlay.parentElement);
+    observer?.observe(overlay);
+    return () => observer?.disconnect();
+  }, [applyPosition, fitToInspector, zoom.root]);
+  const savePosition = () => {
+    try {
+      localStorage.setItem("design-overlay-position", JSON.stringify(position.current));
+    } catch {}
+  };
   const fitModel = context?.model;
   const restingFaces = useMemo(
     () => (fitToInspector && fitModel ? projectSixViewFaces(fitModel, initialRotation) : []),
@@ -189,6 +229,76 @@ export function SixViewPreview({
     >
       <div ref={zoom.surface} className="six-view-preview__surface">
         <div className="six-view-preview__caption">
+          {!fitToInspector && (
+            <button
+              type="button"
+              className="six-view-grip"
+              title="拖动移动三维预览，双击复位"
+              aria-label="移动三维预览，方向键微调，双击复位"
+              onPointerDown={(event) => {
+                const overlay = event.currentTarget.closest<HTMLElement>(
+                  ".six-view-canvas-overlay",
+                );
+                if (!overlay || event.button !== 0 || zoom.expanded) return;
+                const rect = overlay.getBoundingClientRect();
+                move.current = {
+                  id: event.pointerId,
+                  x: event.clientX - rect.left,
+                  y: event.clientY - rect.top,
+                };
+                event.currentTarget.setPointerCapture(event.pointerId);
+              }}
+              onPointerMove={(event) => {
+                const origin = move.current;
+                if (!origin || origin.id !== event.pointerId) return;
+                const overlay = event.currentTarget.closest<HTMLElement>(
+                  ".six-view-canvas-overlay",
+                );
+                const area = overlay?.parentElement?.getBoundingClientRect();
+                if (!overlay || !area) return;
+                const clamp = (x: number) => Math.min(1, Math.max(0, x));
+                position.current = {
+                  x: clamp(
+                    (event.clientX - area.left - 8 - origin.x) /
+                      Math.max(1, area.width - overlay.offsetWidth - 16),
+                  ),
+                  y: clamp(
+                    (event.clientY - area.top - 8 - origin.y) /
+                      Math.max(1, area.height - overlay.offsetHeight - 16),
+                  ),
+                };
+                applyPosition();
+              }}
+              onLostPointerCapture={() => {
+                move.current = null;
+                savePosition();
+              }}
+              onDoubleClick={() => {
+                position.current = { x: 1, y: 0 };
+                applyPosition();
+                savePosition();
+              }}
+              onKeyDown={(event) => {
+                if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key))
+                  return;
+                event.preventDefault();
+                event.stopPropagation();
+                const axis = event.key === "ArrowLeft" || event.key === "ArrowRight" ? "x" : "y";
+                position.current[axis] = Math.min(
+                  1,
+                  Math.max(
+                    0,
+                    position.current[axis] +
+                      (event.key === "ArrowLeft" || event.key === "ArrowUp" ? -0.05 : 0.05),
+                  ),
+                );
+                applyPosition();
+                savePosition();
+              }}
+            >
+              <GripVertical size={14} />
+            </button>
+          )}
           <span data-facing-label={facing?.kind}>
             {collapsed ? "三维视图" : facing ? DESIGN_ASSIGNMENT_LABELS[facing.kind] : "六视图"}
             {!collapsed && facing?.omitted ? " · 已省略" : ""}

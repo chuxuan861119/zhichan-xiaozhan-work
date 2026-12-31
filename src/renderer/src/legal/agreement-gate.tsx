@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { createContext, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import heroUrl from "../../../../docs/previews/agreement-consent/assets/patent-hero.png?url";
 import type { AgreementState } from "../../../shared/legal/model";
 import type { LegalDocument } from "../../../shared/legal/policies";
@@ -9,6 +9,8 @@ import { LegalPolicyDialog } from "./legal-policy-dialog";
 import "../shared/standard-dialog.css";
 import "./agreement-gate.css";
 
+export const WorkspaceReady = createContext<boolean | null>(null);
+
 export function AgreementGate({ children }: { children: ReactNode }) {
   const api = window.patentApi?.agreements;
   const [state, setState] = useState<AgreementState | null>(null);
@@ -17,7 +19,8 @@ export function AgreementGate({ children }: { children: ReactNode }) {
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [participate, setParticipate] = useState(false);
+  const [selection, setParticipate] = useState<boolean>();
+  const participate = selection ?? state?.defaultStatistics === true;
   const [reading, setReading] = useState<LegalDocument | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const actionPending = useRef(false);
@@ -39,6 +42,8 @@ export function AgreementGate({ children }: { children: ReactNode }) {
       const result = await api.read();
       if (!result.ok) throw new Error(result.error.message);
       if (!mounted.current) return;
+      // Retrying a failed save must never undo an explicit opt-out.
+      setParticipate((previous) => (previous === false ? false : undefined));
       setState(result.value);
       setBlocked(result.value.needsConfirmation);
       setOpen(result.value.needsConfirmation);
@@ -57,7 +62,7 @@ export function AgreementGate({ children }: { children: ReactNode }) {
   const showDocument = useCallback((document: LegalDocument) => {
     setReading(document);
   }, []);
-  const confirm = async (disableStatistics = false) => {
+  const confirm = async () => {
     if (!api || !state || actionPending.current) return;
     actionPending.current = true;
     setBusy(true);
@@ -69,11 +74,9 @@ export function AgreementGate({ children }: { children: ReactNode }) {
         appVersion: state.appVersion,
         termsVersion: state.policy.termsVersion,
         privacyVersion: state.policy.privacyVersion,
-        ...(state.showStatistics
+        ...(state.showStatistics || state.defaultStatistics
           ? { participate, statisticsNoticeVersion: state.statistics?.noticeVersion }
-          : disableStatistics
-            ? { participate: false }
-            : {}),
+          : {}),
       });
       if (!result.ok) throw new Error(result.error.message);
       if (result.value.needsConfirmation) throw new Error("协议版本发生变化，请重新读取后确认。");
@@ -143,7 +146,9 @@ export function AgreementGate({ children }: { children: ReactNode }) {
         inert={blocked || undefined}
         aria-hidden={blocked || undefined}
       >
-        {children}
+        <WorkspaceReady.Provider value={!blocked && !busy && !loading}>
+          {children}
+        </WorkspaceReady.Provider>
       </div>
       {loading && !open ? (
         <div className="agreement-loading" role="status">
@@ -224,22 +229,6 @@ export function AgreementGate({ children }: { children: ReactNode }) {
                 </p>
               </div>
             ) : null}
-            {state?.defaultStatistics ? (
-              <div className="consent-statistics consent-statistics-default">
-                <div className="consent-statistics-line">
-                  <strong>使用统计默认开启</strong>
-                  <button type="button" disabled={busy} onClick={() => showDocument("statistics")}>
-                    查看说明
-                  </button>
-                </div>
-                <p>
-                  继续后按随机安装编号统计每日活跃与开启时长、平台和版本。您也可以关闭统计后继续。
-                </p>
-                <button type="button" disabled={busy} onClick={() => void confirm(true)}>
-                  关闭统计并继续
-                </button>
-              </div>
-            ) : null}
             {error ? (
               <p className="consent-error" role="alert">
                 {error}
@@ -276,6 +265,11 @@ export function AgreementGate({ children }: { children: ReactNode }) {
         state={state}
         onClose={() => setReading(null)}
         returnLabel="返回协议确认"
+        pendingStatistics={
+          state?.defaultStatistics || (state?.showStatistics && !statisticsUnavailable)
+            ? { enabled: participate, onChange: setParticipate }
+            : undefined
+        }
       />
     </>
   );

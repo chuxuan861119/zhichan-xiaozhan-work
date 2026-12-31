@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="网格结构" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="77.22" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.14" stroke-linejoin="round" stroke-linecap="round" transform="translate(47.86 -7.14) scale(2.24286)">
+<rect x="15" y="15" width="70" height="70" rx="2"/>
+<path fill="none" d="M22 15v70M30 15v70M38 15v70M46 15v70M54 15v70M62 15v70M70 15v70M78 15v70"/>
+<path fill="none" d="M15 22h70M15 30h70M15 38h70M15 46h70M15 54h70M15 62h70M15 70h70M15 78h70"/>
+<path fill="none" d="M15 15 85 85"/>
+</g>
+</svg>

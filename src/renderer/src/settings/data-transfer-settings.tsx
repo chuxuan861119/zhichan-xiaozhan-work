@@ -1,5 +1,5 @@
-import { isNetworkAiAvailable } from "../../../shared/platform";
 import { useCallback, useMemo, useRef, useState } from "react";
+import { isNetworkAiAvailable } from "../../../shared/platform";
 import {
   useApplicationCloseGuard,
   useApplicationPersistence,

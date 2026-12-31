@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="实验室用固定仪器和设备" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="75.03" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.34" stroke-linejoin="round" stroke-linecap="round" transform="translate(66.75 16.03) scale(1.90303)">
+<path fill="#f6faff" d="M9 12 19 5.5 89 5.5 79 12Z"/>
+<path fill="url(#edge)" d="M79 12 89 5.5 89 81.5 79 88Z"/>
+<rect x="9" y="12" width="70" height="76" rx="0"/>
+<rect fill="#638ec8" x="15" y="17" width="58" height="42" rx="3"/>
+<rect x="18" y="20" width="52" height="36" rx="1"/>
+<rect fill="url(#edge)" x="13" y="60" width="63" height="8" rx="1"/>
+<path fill="none" d="M20 72h47M20 77h47M20 82h47"/>
+<g transform="translate(16 26) scale(0.34)">
+<path d="M38 12H62V76A12 12 0 0 1 38 76Z"/>
+<path fill="url(#edge)" d="M39 50H61V75A11 11 0 0 1 39 75Z"/>
+<rect x="34" y="11" width="32" height="6" rx="1"/>
+<path fill="none" d="M40 22h9M40 28h9M40 34h9M40 40h9M40 46h9"/>
+</g>
+<g transform="translate(32 26) scale(0.34)">
+<path d="M38 12H62V76A12 12 0 0 1 38 76Z"/>
+<path fill="url(#edge)" d="M39 50H61V75A11 11 0 0 1 39 75Z"/>
+<rect x="34" y="11" width="32" height="6" rx="1"/>
+<path fill="none" d="M40 22h9M40 28h9M40 34h9M40 40h9M40 46h9"/>
+</g>
+</g>
+</svg>

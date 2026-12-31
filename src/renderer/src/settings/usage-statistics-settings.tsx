@@ -1,4 +1,5 @@
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
+import { REGION_NOTICE } from "../../../shared/legal/policies";
 import { INSTALLATION_TERMS } from "../../../shared/usage-statistics/installation";
 import {
   USAGE_TERMS,
@@ -95,6 +96,7 @@ export function UsageStatisticsSettings({ embedded = false }: { embedded?: boole
   const usage = useContext(Context);
   const state = usage?.state;
   const installationMode = state?.protocol === 6;
+  const combined = installationMode && state?.regionSharing !== undefined;
   const [notice, setNotice] = useState<"choice" | "terms" | "privacy" | null>(null);
   const title =
     notice === "privacy"
@@ -136,11 +138,16 @@ export function UsageStatisticsSettings({ embedded = false }: { embedded?: boole
           type="checkbox"
           role="switch"
           aria-checked={state?.enabled ?? false}
+          aria-describedby={combined ? "usage-includes-region" : undefined}
           checked={state?.enabled ?? false}
           disabled={!state || (!state.enabled && usage?.busy)}
           onChange={(event) => {
             if (!usage || !state) return;
-            if (event.target.checked && (!state.accepted || !state.available)) setNotice("choice");
+            if (event.target.checked && combined && state.available && !state.accepted) {
+              setNotice(null);
+              void usage.choose({ enabled: true, noticeVersion: state.noticeVersion });
+            } else if (event.target.checked && (!state.accepted || !state.available))
+              setNotice("choice");
             else {
               setNotice(null);
               void usage.choose({ enabled: event.target.checked });
@@ -153,6 +160,13 @@ export function UsageStatisticsSettings({ embedded = false }: { embedded?: boole
           ? `${statusLabels[state.status]}：${state.message}`
           : "当前环境无法读取使用统计选项。"}
       </p>
+      {combined && (
+        <p id="usage-includes-region">
+          使用统计包含地区分布。开启后按随机安装编号统计活跃与开启时长、启动次数、平台及版本，
+          并按当日同步 IP 估算省份或境外地区。明细最多保存 90 天，地区只按组展示。
+          关闭此开关会同时停止两项统计。
+        </p>
+      )}
       {state?.enabled && state.accepted && state.diagnostics !== undefined && (
         <label>
           <input
@@ -214,6 +228,14 @@ export function UsageStatisticsSettings({ embedded = false }: { embedded?: boole
           {(installationMode ? INSTALLATION_TERMS : USAGE_TERMS).map((paragraph) => (
             <p key={paragraph}>{paragraph}</p>
           ))}
+          {installationMode && (
+            <>
+              <h3>地区分布的统计方式</h3>
+              {REGION_NOTICE.map((text) => (
+                <p key={text}>{text}</p>
+              ))}
+            </>
+          )}
           <h3>接收与保存</h3>
           {state?.available ? (
             <>

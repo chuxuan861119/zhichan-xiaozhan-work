@@ -103,9 +103,18 @@ function clampPosition(
   height: number,
   minTop = 0,
 ): DialogPosition {
+  const root = document.documentElement;
+  const tabletHeight =
+    root.dataset.deviceForm === "tablet"
+      ? Number.parseFloat(root.style.getPropertyValue("--harmony-content-height"))
+      : NaN;
+  const viewportHeight =
+    Number.isFinite(tabletHeight) && tabletHeight > 0
+      ? Math.min(window.innerHeight, tabletHeight)
+      : window.innerHeight;
   return {
     left: Math.min(Math.max(0, window.innerWidth - width), Math.max(0, position.left)),
-    top: Math.min(Math.max(minTop, window.innerHeight - height), Math.max(minTop, position.top)),
+    top: Math.min(Math.max(minTop, viewportHeight - height), Math.max(minTop, position.top)),
   };
 }
 
@@ -277,7 +286,11 @@ export function useDialogDrag<TElement extends HTMLElement>({
     };
     handleResize();
     window.addEventListener("resize", handleResize);
-    return () => window.removeEventListener("resize", handleResize);
+    window.addEventListener("workbench-tablet-metrics", handleResize);
+    return () => {
+      window.removeEventListener("resize", handleResize);
+      window.removeEventListener("workbench-tablet-metrics", handleResize);
+    };
   }, [movable, persistPosition, minTop]);
 
   useEffect(() => stopDragging, [stopDragging]);

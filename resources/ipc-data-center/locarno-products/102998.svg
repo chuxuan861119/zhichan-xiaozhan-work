@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="印刷机械用油墨设备" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="160.65" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.22" stroke-linejoin="round" stroke-linecap="round" transform="translate(55.56 8.08) scale(2.08889)">
+<path fill="#f6faff" d="M13 24 21 18.8 87 18.8 79 24Z"/>
+<path fill="url(#edge)" d="M79 24 87 18.8 87 37.8 79 43Z"/>
+<rect x="13" y="24" width="66" height="19" rx="0"/>
+<g transform="translate(0 10)">
+<rect x="5" y="45" width="90" height="10" rx="4"/>
+<rect fill="url(#edge)" x="17" y="36" width="66" height="28" rx="10"/>
+<ellipse cx="79" cy="50" rx="8" ry="14"/>
+<ellipse fill="url(#edge)" cx="79" cy="50" rx="4" ry="6"/>
+</g>
+<rect x="31" y="43" width="26" height="9" rx="1"/>
+<path fill="none" d="M19 30h51M19 36h51"/>
+</g>
+</svg>

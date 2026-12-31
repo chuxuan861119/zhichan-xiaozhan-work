@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="王冠，冠冕形发饰" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="91.05" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" transform="translate(48.65 10.91) scale(2.22695)">
+<path d="M13 21 34 45 50 14 66 45 87 21 77 74 23 74Z"/>
+<rect fill="url(#edge)" x="21" y="66.5" width="58" height="11" rx="2"/>
+<path fill="url(#edge)" d="M50 39 53.17 46.63 61.41 47.29 55.14 52.67 57.05 60.71 50 56.4 42.95 60.71 44.86 52.67 38.59 47.29 46.83 46.63Z"/>
+<circle fill="url(#edge)" cx="13" cy="20" r="5"/>
+<g transform="translate(100 0) scale(-1 1)">
+<circle fill="url(#edge)" cx="13" cy="20" r="5"/>
+</g>
+<circle cx="50" cy="12" r="5"/>
+</g>
+</svg>

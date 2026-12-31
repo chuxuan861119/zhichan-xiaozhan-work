@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="无轨电车" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="175" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.27" stroke-linejoin="round" stroke-linecap="round" transform="translate(60 17) scale(2.0)">
+<rect x="5" y="31" width="85" height="36" rx="6"/>
+<path d="M65 31 82 31 95 51 95 67 65 67Z"/>
+<path fill="#f6faff" d="M69 35 80 35 89 49 69 49Z"/>
+<circle fill="#638ec8" cx="24" cy="69" r="11"/>
+<circle fill="#f6faff" cx="24" cy="69" r="7.04"/>
+<circle fill="url(#edge)" cx="24" cy="69" r="3.19"/>
+<g transform="translate(100 0) scale(-1 1)">
+<circle fill="#638ec8" cx="24" cy="69" r="11"/>
+<circle fill="#f6faff" cx="24" cy="69" r="7.04"/>
+<circle fill="url(#edge)" cx="24" cy="69" r="3.19"/>
+</g>
+<g transform="translate(0 0)">
+<rect fill="#f6faff" x="11" y="36" width="11" height="15" rx="1"/>
+</g>
+<g transform="translate(13 0)">
+<rect fill="#f6faff" x="11" y="36" width="11" height="15" rx="1"/>
+</g>
+<g transform="translate(26 0)">
+<rect fill="#f6faff" x="11" y="36" width="11" height="15" rx="1"/>
+</g>
+<g transform="translate(39 0)">
+<rect fill="#f6faff" x="11" y="36" width="11" height="15" rx="1"/>
+</g>
+<path fill="none" d="M28 30L10 8M52 30L34 8M3 8H97"/>
+</g>
+</svg>

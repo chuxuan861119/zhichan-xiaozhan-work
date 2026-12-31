@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="货架自动推进设备" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="158.32" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.18" stroke-linejoin="round" stroke-linecap="round" transform="translate(53.03 9.06) scale(2.16092)">
+<path fill="#f6faff" d="M6 59 14 53.8 93 53.8 85 59Z"/>
+<path fill="url(#edge)" d="M85 59 93 53.8 93 64.8 85 70Z"/>
+<rect x="6" y="59" width="79" height="11" rx="0"/>
+<path fill="#f6faff" d="M19 24 27 18.8 38 18.8 30 24Z"/>
+<path fill="url(#edge)" d="M30 24 38 18.8 38 51.8 30 57Z"/>
+<rect x="19" y="24" width="11" height="33" rx="0"/>
+<rect x="70" y="38" width="10" height="21" rx="1"/>
+<path fill="none" d="M30 45l5 -8l5 16l5 -16l5 16l5 -16l5 16l5 -16l5 8"/>
+</g>
+</svg>

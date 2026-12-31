@@ -38,3 +38,19 @@ test("opens only the fixed corresponding-source page", async () => {
   await openOfficialWebsite("work-open-source");
   expect(mocks.open).toHaveBeenCalledExactlyOnceWith("https://zcxzz.cn/open-source/");
 });
+
+test("policy sources open only at reviewed official HTTPS hosts", async () => {
+  for (const policySource of ["https://www.cnipa.gov.cn/art/1", "https://scippc.cn/notice?id=1"]) {
+    await openOfficialWebsite({ policySource });
+    expect(mocks.open).toHaveBeenLastCalledWith(policySource);
+  }
+  for (const policySource of [
+    "https://scippc.cn.example.org/",
+    "http://a.gov.cn/",
+    "https://a.gov.cn@x.org",
+    "file:///a.gov.cn",
+  ]) {
+    await expect(openOfficialWebsite({ policySource })).rejects.toThrow();
+  }
+  expect(mocks.open).toHaveBeenCalledTimes(2);
+});

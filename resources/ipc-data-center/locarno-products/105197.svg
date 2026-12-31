@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="动物秤" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="86.68" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.18" stroke-linejoin="round" stroke-linecap="round" transform="translate(51.72 7.01) scale(2.16552)">
+<path fill="#f6faff" d="M9 52.5 19 46 91 46 81 52.5Z"/>
+<path fill="url(#edge)" d="M81 52.5 91 46 91 75 81 81.5Z"/>
+<rect x="9" y="52.5" width="72" height="29" rx="0"/>
+<rect fill="url(#edge)" x="10" y="36" width="70" height="10" rx="3"/>
+<rect fill="#f6faff" x="24" y="59" width="40" height="14" rx="1"/>
+<rect x="9" y="12" width="6" height="45" rx="1"/>
+<g transform="translate(100 0) scale(-1 1)">
+<rect x="9" y="12" width="6" height="45" rx="1"/>
+</g>
+<rect x="13" y="9" width="74" height="10" rx="4"/>
+<path fill="none" d="M19 19v34M29 19v34M39 19v34M49 19v34M59 19v34M69 19v34M79 19v34"/>
+</g>
+</svg>

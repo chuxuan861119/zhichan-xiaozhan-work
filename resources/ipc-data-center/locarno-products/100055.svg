@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="可拆卸衣领" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="142.48" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="0.81" stroke-linejoin="round" stroke-linecap="round" transform="translate(3.33 6.61) scale(3.13333)">
+<rect x="20" y="21" width="60" height="17" rx="4"/>
+<g transform="translate(-10 8)">
+<g transform="scale(1.2)">
+<path fill="url(#edge)" d="M34 10 44 9 50 22 40 30 29 13Z"/>
+<g transform="translate(100 0) scale(-1 1)">
+<path fill="url(#edge)" d="M34 10 44 9 50 22 40 30 29 13Z"/>
+</g>
+</g>
+</g>
+</g>
+</svg>

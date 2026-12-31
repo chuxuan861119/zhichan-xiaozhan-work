@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="香烟过滤嘴" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="142.03" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.12" stroke-linejoin="round" stroke-linecap="round" transform="translate(32.63 2.69) scale(2.27441)">
+<g transform="translate(0 0)">
+<g transform="translate(0 15) scale(0.6)">
+<g transform="rotate(-23 50 50)">
+<path d="M32 29v42a18 5.13 0 0 0 36 0V29"/>
+<ellipse fill="#f6faff" cx="50" cy="29" rx="18" ry="5.13"/>
+<ellipse fill="url(#edge)" cx="50" cy="29" rx="13" ry="4"/>
+</g>
+</g>
+</g>
+<g transform="translate(26 0)">
+<g transform="translate(0 15) scale(0.6)">
+<g transform="rotate(-23 50 50)">
+<path d="M32 29v42a18 5.13 0 0 0 36 0V29"/>
+<ellipse fill="#f6faff" cx="50" cy="29" rx="18" ry="5.13"/>
+<ellipse fill="url(#edge)" cx="50" cy="29" rx="13" ry="4"/>
+</g>
+</g>
+</g>
+<g transform="translate(52 0)">
+<g transform="translate(0 15) scale(0.6)">
+<g transform="rotate(-23 50 50)">
+<path d="M32 29v42a18 5.13 0 0 0 36 0V29"/>
+<ellipse fill="#f6faff" cx="50" cy="29" rx="18" ry="5.13"/>
+<ellipse fill="url(#edge)" cx="50" cy="29" rx="13" ry="4"/>
+</g>
+</g>
+</g>
+</g>
+</svg>

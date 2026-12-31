@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="户外取暖器" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="63.53" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.44" stroke-linejoin="round" stroke-linecap="round" transform="translate(71.64 15.9) scale(1.76726)">
+<path d="M33 80v10a17 4.84 0 0 0 34 0V80"/>
+<ellipse fill="#f6faff" cx="50" cy="80" rx="17" ry="4.84"/>
+<rect x="46" y="38" width="8" height="44" rx="1"/>
+<path d="M38 16v25a12 3.42 0 0 0 24 0V16"/>
+<ellipse fill="#f6faff" cx="50" cy="16" rx="12" ry="3.42"/>
+<path fill="none" d="M41 20v20M47 20v20M53 20v20M59 20v20"/>
+<path d="M14 18Q50 -6 86 18Z"/>
+<rect x="33" y="39" width="34" height="5" rx="1"/>
+</g>
+</svg>

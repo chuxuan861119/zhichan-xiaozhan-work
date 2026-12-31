@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="扶手栏杆" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="68.64" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.64" stroke-linejoin="round" stroke-linecap="round" transform="translate(79.95 51.37) scale(1.55446)">
+<g transform="translate(0 0)">
+<path fill="#f6faff" d="M7 76 15 70.8 36 70.8 28 76Z"/>
+<path fill="url(#edge)" d="M28 76 36 70.8 36 79.8 28 85Z"/>
+<rect x="7" y="76" width="21" height="9" rx="0"/>
+</g>
+<g transform="translate(15 -14)">
+<path fill="#f6faff" d="M7 76 15 70.8 36 70.8 28 76Z"/>
+<path fill="url(#edge)" d="M28 76 36 70.8 36 79.8 28 85Z"/>
+<rect x="7" y="76" width="21" height="9" rx="0"/>
+</g>
+<g transform="translate(30 -28)">
+<path fill="#f6faff" d="M7 76 15 70.8 36 70.8 28 76Z"/>
+<path fill="url(#edge)" d="M28 76 36 70.8 36 79.8 28 85Z"/>
+<rect x="7" y="76" width="21" height="9" rx="0"/>
+</g>
+<g transform="translate(45 -42)">
+<path fill="#f6faff" d="M7 76 15 70.8 36 70.8 28 76Z"/>
+<path fill="url(#edge)" d="M28 76 36 70.8 36 79.8 28 85Z"/>
+<rect x="7" y="76" width="21" height="9" rx="0"/>
+</g>
+<g transform="translate(60 -56)">
+<path fill="#f6faff" d="M7 76 15 70.8 36 70.8 28 76Z"/>
+<path fill="url(#edge)" d="M28 76 36 70.8 36 79.8 28 85Z"/>
+<rect x="7" y="76" width="21" height="9" rx="0"/>
+</g>
+<g transform="translate(0 0)">
+<rect x="14" y="50" width="4" height="26" rx="1"/>
+</g>
+<g transform="translate(15 -14)">
+<rect x="14" y="50" width="4" height="26" rx="1"/>
+</g>
+<g transform="translate(30 -28)">
+<rect x="14" y="50" width="4" height="26" rx="1"/>
+</g>
+<g transform="translate(45 -42)">
+<rect x="14" y="50" width="4" height="26" rx="1"/>
+</g>
+<g transform="translate(60 -56)">
+<rect x="14" y="50" width="4" height="26" rx="1"/>
+</g>
+<path d="M7 54 82 -16 82 -11 7 59Z"/>
+</g>
+</svg>

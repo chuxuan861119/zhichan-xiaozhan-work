@@ -70,16 +70,24 @@ export function useSmoothDocumentZoom(
     }
     // React has written the new target. Restore the last painted value before measuring.
     layout.style.setProperty("--patent-page-zoom", String(start));
-    if (!animate || dualDocumentResizeIsActive(viewport)) {
+    const touchZoom = viewport.dataset.documentTouchZoom === "true";
+    if (!animate || dualDocumentResizeIsActive(viewport) || touchZoom) {
       stopAnimation.current?.();
       const top =
         page.getBoundingClientRect().top +
         viewport.scrollTop -
         viewport.getBoundingClientRect().top;
       const scroll = viewport.scrollTop;
+      const before = page.getBoundingClientRect();
+      const anchorX = Number(viewport.dataset.touchZoomAnchorX);
+      const anchorY = Number(viewport.dataset.touchZoomAnchorY);
       layout.style.setProperty("--patent-page-zoom", String(target));
       displayed.current = { layout, value: target };
-      viewport.scrollTop = scroll === 0 ? 0 : top + ((scroll - top) / start) * target;
+      if (touchZoom && Number.isFinite(anchorX) && Number.isFinite(anchorY)) {
+        const after = page.getBoundingClientRect();
+        viewport.scrollTop += after.top + ((anchorY - before.top) / start) * target - anchorY;
+        viewport.scrollLeft += after.left + ((anchorX - before.left) / start) * target - anchorX;
+      } else viewport.scrollTop = scroll === 0 ? 0 : top + ((scroll - top) / start) * target;
       layout.dispatchEvent(new Event(DOCUMENT_ZOOM_FRAME, { bubbles: true }));
       return;
     }

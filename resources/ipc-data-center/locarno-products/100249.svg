@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="拉锁［拉链］" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="38.06" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round" transform="translate(65.42 9.48) scale(1.89157)">
+<rect x="31" y="9" width="38" height="83" rx="1"/>
+<path fill="none" d="M46 12h9M46 16h9M46 20h9M46 24h9M46 28h9M46 32h9M46 36h9M46 40h9M46 44h9M46 48h9M46 52h9M46 56h9M46 60h9M46 64h9M46 68h9M46 72h9M46 76h9M46 80h9M46 84h9"/>
+<rect fill="url(#edge)" x="44" y="32" width="12" height="30" rx="4"/>
+<path fill="none" d="M50 11 50 90"/>
+</g>
+</svg>

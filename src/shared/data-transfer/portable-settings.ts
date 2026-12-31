@@ -79,6 +79,7 @@ export const SETTING_TRANSFER_POLICY = {
   autoCheckUpdates: "local",
   designEditorPreferences: "local",
   designBriefExportFormat: "local",
+  designExportDirectory: "local",
   designAutoTrimDefaults: "local",
   contentSearchEnabled: "portable",
   drawingDetailDefaultRatio: "portable",

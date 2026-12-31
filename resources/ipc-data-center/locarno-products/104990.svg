@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="电子支付卡充值终端" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="79.45" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.26" stroke-linejoin="round" stroke-linecap="round" transform="translate(50.75 8.89) scale(2.03039)">
+<g transform="translate(-16.5 -5.5) scale(1.05)">
+<rect x="29" y="13.5" width="42" height="73" rx="9"/>
+<rect fill="#638ec8" x="34.5" y="21.5" width="31" height="21" rx="3"/>
+<rect x="37.5" y="24.5" width="25" height="15" rx="1"/>
+<g transform="translate(0 0)">
+<g transform="translate(0 0)">
+<rect fill="url(#edge)" x="37" y="49" width="6" height="5" rx="2"/>
+</g>
+<g transform="translate(10 0)">
+<rect fill="url(#edge)" x="37" y="49" width="6" height="5" rx="2"/>
+</g>
+<g transform="translate(20 0)">
+<rect fill="url(#edge)" x="37" y="49" width="6" height="5" rx="2"/>
+</g>
+</g>
+<g transform="translate(0 8)">
+<g transform="translate(0 0)">
+<rect fill="url(#edge)" x="37" y="49" width="6" height="5" rx="2"/>
+</g>
+<g transform="translate(10 0)">
+<rect fill="url(#edge)" x="37" y="49" width="6" height="5" rx="2"/>
+</g>
+<g transform="translate(20 0)">
+<rect fill="url(#edge)" x="37" y="49" width="6" height="5" rx="2"/>
+</g>
+</g>
+<g transform="translate(0 16)">
+<g transform="translate(0 0)">
+<rect fill="url(#edge)" x="37" y="49" width="6" height="5" rx="2"/>
+</g>
+<g transform="translate(10 0)">
+<rect fill="url(#edge)" x="37" y="49" width="6" height="5" rx="2"/>
+</g>
+<g transform="translate(20 0)">
+<rect fill="url(#edge)" x="37" y="49" width="6" height="5" rx="2"/>
+</g>
+</g>
+<g transform="translate(0 24)">
+<g transform="translate(0 0)">
+<rect fill="url(#edge)" x="37" y="49" width="6" height="5" rx="2"/>
+</g>
+<g transform="translate(10 0)">
+<rect fill="url(#edge)" x="37" y="49" width="6" height="5" rx="2"/>
+</g>
+<g transform="translate(20 0)">
+<rect fill="url(#edge)" x="37" y="49" width="6" height="5" rx="2"/>
+</g>
+</g>
+</g>
+<g transform="translate(24.5 35.5) scale(0.87)">
+<rect fill="#f6faff" x="20.5" y="18" width="59" height="36" rx="3"/>
+<rect fill="url(#edge)" x="21" y="24" width="58" height="8" rx="0"/>
+<path fill="none" d="M29 45H52"/>
+</g>
+<path fill="none" d="M62 80 74 80"/>
+<path fill="none" d="M68 74 68 86"/>
+</g>
+</svg>

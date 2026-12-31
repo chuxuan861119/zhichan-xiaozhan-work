@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="墙面游戏面板" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="81.2" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.18" stroke-linejoin="round" stroke-linecap="round" transform="translate(51.97 -3.03) scale(2.16055)">
+<rect x="12" y="14" width="76" height="72" rx="5"/>
+<circle cx="32" cy="35" r="13"/>
+<circle fill="#f6faff" cx="32" cy="35" r="8.32"/>
+<g transform="rotate(0 63 36)">
+<ellipse cx="63" cy="29.28" rx="2.52" ry="5.64"/>
+</g>
+<g transform="rotate(60 63 36)">
+<ellipse cx="63" cy="29.28" rx="2.52" ry="5.64"/>
+</g>
+<g transform="rotate(120 63 36)">
+<ellipse cx="63" cy="29.28" rx="2.52" ry="5.64"/>
+</g>
+<g transform="rotate(180 63 36)">
+<ellipse cx="63" cy="29.28" rx="2.52" ry="5.64"/>
+</g>
+<g transform="rotate(240 63 36)">
+<ellipse cx="63" cy="29.28" rx="2.52" ry="5.64"/>
+</g>
+<g transform="rotate(300 63 36)">
+<ellipse cx="63" cy="29.28" rx="2.52" ry="5.64"/>
+</g>
+<circle fill="url(#edge)" cx="63" cy="36" r="2.88"/>
+<path fill="none" d="M25 59h51M25 66h51M25 73h51"/>
+<circle cx="39" cy="65" r="4"/>
+</g>
+</svg>

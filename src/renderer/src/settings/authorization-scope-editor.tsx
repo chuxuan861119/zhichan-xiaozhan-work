@@ -10,6 +10,12 @@ import type { LibraryPatentSummary } from "../../../shared/library/model";
 import { buildPatentLibraryGroups } from "../library/patent-library-groups";
 import { StandardDialog } from "../shared/standard-dialog";
 
+const PATENT_TYPE_LABELS: Record<LibraryPatentSummary["patentType"], string> = {
+  invention: "发明专利",
+  "utility-model": "实用新型",
+  design: "外观设计",
+};
+
 export function CreatePermissionSwitch({
   enabled,
   onChange,
@@ -368,7 +374,7 @@ export function AuthorizationPatentPicker({
                           </small>
                         ) : null}
                         <small>
-                          {patent.patentType === "utility-model" ? "实用新型" : "发明专利"}
+                          {PATENT_TYPE_LABELS[patent.patentType]}
                           {patent.customer ? ` · ${patent.customer}` : ""}
                         </small>
                       </span>

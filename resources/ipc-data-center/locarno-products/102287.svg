@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="交通工具后视镜［内部］" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="169.73" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.1" stroke-linejoin="round" stroke-linecap="round" transform="translate(43.95 16.22) scale(2.32099)">
+<rect fill="url(#edge)" x="9.5" y="33" width="81" height="34" rx="9"/>
+<rect x="14.5" y="38" width="71" height="24" rx="6"/>
+<path fill="none" stroke="#fff" stroke-width="2" d="M26 55L38 43M38 55L50 43"/>
+<rect x="45" y="15" width="10" height="18" rx="1"/>
+<rect x="35.5" y="9.5" width="29" height="7" rx="4"/>
+</g>
+</svg>

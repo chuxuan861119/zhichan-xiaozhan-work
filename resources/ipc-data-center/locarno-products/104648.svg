@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="棘轮" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="74.41" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.25" stroke-linejoin="round" stroke-linecap="round" transform="translate(53.97 2.03) scale(2.03896)">
+<rect x="18" y="12" width="12" height="77" rx="4"/>
+<rect x="28" y="16" width="61" height="28" rx="1"/>
+<rect x="33" y="21" width="50" height="17" rx="1"/>
+<circle cx="24" cy="30" r="9"/>
+<circle fill="#f6faff" cx="24" cy="30" r="5.76"/>
+<path fill="none" d="M38 21v17M44 21v17M50 21v17M56 21v17M62 21v17M68 21v17M74 21v17"/>
+</g>
+</svg>

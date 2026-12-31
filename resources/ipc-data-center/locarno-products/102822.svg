@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="电视摄像机" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="73.21" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.46" stroke-linejoin="round" stroke-linecap="round" transform="translate(70.16 17.78) scale(1.74444)">
+<path fill="none" d="M15 94L50 54V95M50 54L85 94"/>
+<rect x="42" y="51" width="16" height="7" rx="1"/>
+<path fill="#f6faff" d="M9 17 17 11.8 73 11.8 65 17Z"/>
+<path fill="url(#edge)" d="M65 17 73 11.8 73 45.8 65 51Z"/>
+<rect x="9" y="17" width="56" height="34" rx="0"/>
+<path fill="url(#edge)" d="M72 25L94 17V49L72 40Z"/>
+<rect x="12" y="5" width="29" height="9" rx="1"/>
+<path fill="none" d="M16 24h22M16 28h22M16 32h22M16 36h22M16 40h22"/>
+<circle fill="#638ec8" cx="48" cy="38" r="1.4"/>
+<circle fill="#638ec8" cx="57" cy="38" r="1.4"/>
+</g>
+</svg>

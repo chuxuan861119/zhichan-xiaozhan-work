@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="纸巾盒" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="88.1" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.19" stroke-linejoin="round" stroke-linecap="round" transform="translate(50.32 11.45) scale(2.15068)">
+<path fill="#f6faff" d="M9 44 23 34.9 93 34.9 79 44Z"/>
+<path fill="url(#edge)" d="M79 44 93 34.9 93 70.9 79 80Z"/>
+<rect x="9" y="44" width="70" height="36" rx="0"/>
+<ellipse fill="url(#edge)" cx="50" cy="39" rx="21" ry="4"/>
+<path fill="#f6faff" d="M33 39L21 12Q48 21 63 7L74 12L62 39Z"/>
+</g>
+</svg>

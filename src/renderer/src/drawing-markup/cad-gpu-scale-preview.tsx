@@ -2,10 +2,10 @@ import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "reac
 import { createPortal } from "react-dom";
 import { cadLabelScreenWidth } from "../../../shared/drawing-markup/cad-label-style";
 import type { DrawingProject } from "../../../shared/drawing-markup/model";
+import { isMacPlatform } from "../../../shared/platform";
 import { createPreviewGpu, previewMesh } from "./cad-preview-gpu";
 import { CadPrimitiveBatch } from "./cad-primitive-highlight";
 import type { CadScene } from "./cadcraft-client";
-import { isMacPlatform } from "../../../shared/platform";
 import { macCadMeshCache } from "./mac-cad-mesh-cache";
 
 export function CadGpuScalePreview({
@@ -49,12 +49,14 @@ export function CadGpuScalePreview({
     if (handles.length < 64 || !project.cad?.unified) return null;
     const selected = new Set(handles);
     try {
-      const build = () => previewMesh(
-        scene.primitives.filter((p) => selected.has(p.handle)),
-        strokeWidth,
-      );
+      const build = () =>
+        previewMesh(
+          scene.primitives.filter((p) => selected.has(p.handle)),
+          strokeWidth,
+        );
       if (!isMacPlatform()) return build();
-      const labels = project.cad.objects?.filter(o => o.kind === "label").flatMap(o => o.label ?? []) ?? [];
+      const labels =
+        project.cad.objects?.filter((o) => o.kind === "label").flatMap((o) => o.label ?? []) ?? [];
       return macCadMeshCache.get(scene, JSON.stringify([handles, labels]), build);
     } catch {
       return null;
@@ -63,7 +65,8 @@ export function CadGpuScalePreview({
   useLayoutEffect(() => {
     const root = anchor.current?.closest<SVGSVGElement>('svg[role="application"]');
     setCanvas(mesh && root?.parentElement?.classList.contains("drawing-viewport") ? root : null);
-    if (isMacPlatform() && !root?.parentElement?.classList.contains("drawing-viewport")) setAttemptedMesh(mesh);
+    if (isMacPlatform() && !root?.parentElement?.classList.contains("drawing-viewport"))
+      setAttemptedMesh(mesh);
   }, [mesh]);
   useLayoutEffect(() => {
     if (!canvas || !surface.current || !mesh) return;
@@ -102,7 +105,8 @@ export function CadGpuScalePreview({
         )
         .multiply(
           new DOMMatrix([factor, 0, 0, factor, base[0] * (1 - factor), base[1] * (1 - factor)]),
-        ).translate(translation?.x ?? 0, translation?.y ?? 0);
+        )
+        .translate(translation?.x ?? 0, translation?.y ?? 0);
       setActive(
         renderer.current.draw(matrix, rect.width, rect.height, window.devicePixelRatio || 1),
       );

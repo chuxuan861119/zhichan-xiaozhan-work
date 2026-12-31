@@ -52,7 +52,10 @@ export function LabelPlacementPreview(props: {
         strokeDasharray={`${props.viewWidth / 180} ${props.viewWidth / 250}`}
       />
       {props.glyphPaths?.length ? (
-        <g data-label-native-glyph transform={`translate(${label.x} ${label.y}) scale(${props.fontSize} ${-props.fontSize})`}>
+        <g
+          data-label-native-glyph
+          transform={`translate(${label.x} ${label.y}) scale(${props.fontSize} ${-props.fontSize})`}
+        >
           {props.glyphPaths.map((path, index) => (
             <path
               // biome-ignore lint/suspicious/noArrayIndexKey: Immutable CAD glyph path order.

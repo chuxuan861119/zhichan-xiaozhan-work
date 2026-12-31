@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="烘烤用发酵机" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="77.95" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.29" stroke-linejoin="round" stroke-linecap="round" transform="translate(60.88 3.11) scale(1.98232)">
+<path fill="#f6faff" d="M10 17 18 11.8 90 11.8 82 17Z"/>
+<path fill="url(#edge)" d="M82 17 90 11.8 90 75.8 82 81Z"/>
+<rect x="10" y="17" width="72" height="64" rx="0"/>
+<rect fill="url(#edge)" x="16" y="34" width="58" height="39" rx="3"/>
+<path fill="none" d="M20 42h50M20 49h50M20 56h50M20 63h50"/>
+<circle fill="#638ec8" cx="23" cy="25" r="2"/>
+<circle fill="#638ec8" cx="33" cy="25" r="2"/>
+<circle fill="#638ec8" cx="43" cy="25" r="2"/>
+<circle fill="#638ec8" cx="53" cy="25" r="2"/>
+<rect x="60" y="21" width="15" height="7" rx="1"/>
+<rect x="13" y="82" width="7" height="9" rx="1"/>
+<g transform="translate(100 0) scale(-1 1)">
+<rect x="13" y="82" width="7" height="9" rx="1"/>
+</g>
+<rect fill="#f6faff" x="20" y="36" width="48" height="35" rx="1"/>
+<path fill="none" d="M23 41h42M23 49h42M23 57h42M23 65h42"/>
+</g>
+</svg>

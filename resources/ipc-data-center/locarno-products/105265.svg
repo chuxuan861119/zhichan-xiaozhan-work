@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="医用头皮治疗仪" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="177.82" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.14" stroke-linejoin="round" stroke-linecap="round" transform="translate(48.33 -1.09) scale(2.23347)">
+<path d="M8 64Q6 14 50 14T92 64L72 73H28Z"/>
+<ellipse fill="url(#edge)" cx="50" cy="66" rx="42" ry="12"/>
+<path fill="none" d="M24 63v18M30 63v18M36 63v18M42 63v18M48 63v18M54 63v18M60 63v18M66 63v18M72 63v18"/>
+<rect fill="#638ec8" x="37" y="26" width="26" height="17" rx="3"/>
+<rect x="40" y="29" width="20" height="11" rx="1"/>
+<circle fill="#638ec8" cx="41" cy="51" r="1.4"/>
+<circle fill="#638ec8" cx="47" cy="51" r="1.4"/>
+<circle fill="#638ec8" cx="53" cy="51" r="1.4"/>
+<circle fill="#638ec8" cx="59" cy="51" r="1.4"/>
+</g>
+</svg>

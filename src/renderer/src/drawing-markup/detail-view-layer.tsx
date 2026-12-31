@@ -213,7 +213,9 @@ export function DetailViewMarks({
             fill="none"
             stroke={markerColor ?? markerStroke}
             strokeWidth={
-              markerSelected ? Math.max(drawingLeaderWidth(unit), 1.5 * unit) : drawingLeaderWidth(unit)
+              markerSelected
+                ? Math.max(drawingLeaderWidth(unit), 1.5 * unit)
+                : drawingLeaderWidth(unit)
             }
           />
           <text

@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="稻草人［可移动板］" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="74.79" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.45" stroke-linejoin="round" stroke-linecap="round" transform="translate(71.8 17.68) scale(1.76404)">
+<rect x="47" y="20" width="6" height="70" rx="3"/>
+<rect fill="url(#edge)" x="45" y="77" width="10" height="17" rx="3"/>
+<rect x="7" y="34" width="86" height="7" rx="1"/>
+<circle cx="50" cy="24" r="13"/>
+<path d="M30 19 44 5 57 5 70 19Z"/>
+<path d="M31 34 69 34 72 82 50 66 28 82Z"/>
+<circle fill="#638ec8" cx="45" cy="24" r="1.4"/>
+<circle fill="#638ec8" cx="55" cy="24" r="1.4"/>
+</g>
+</svg>

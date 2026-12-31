@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="电动搅拌机［家用］" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="72.27" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.19" stroke-linejoin="round" stroke-linecap="round" transform="translate(46.01 4.99) scale(2.15068)">
+<path d="M20 15H75L64 64H31Z"/>
+<rect fill="url(#edge)" x="19" y="10" width="58" height="6" rx="2"/>
+<path fill="none" d="M27 25h9M27 31h9M27 37h9M27 43h9M27 49h9"/>
+<path fill="#f6faff" d="M24 65 32 59.8 78 59.8 70 65Z"/>
+<path fill="url(#edge)" d="M70 65 78 59.8 78 77.8 70 83Z"/>
+<rect x="24" y="65" width="46" height="18" rx="0"/>
+<circle fill="#638ec8" cx="34" cy="74" r="4"/>
+<circle fill="#638ec8" cx="49" cy="74" r="1.4"/>
+<circle fill="#638ec8" cx="55" cy="74" r="1.4"/>
+<circle fill="#638ec8" cx="61" cy="74" r="1.4"/>
+<path fill="none" d="M73 22H87V45L67 51"/>
+<path fill="url(#edge)" d="M33 54 51 59 64 50 56 61 39 61Z"/>
+<path fill="none" d="M41 21v27M47 21v27M53 21v27"/>
+</g>
+</svg>

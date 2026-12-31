@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="天象仪，星象仪" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="72.97" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.38" stroke-linejoin="round" stroke-linecap="round" transform="translate(67.65 13.57) scale(1.84706)">
+<rect x="47" y="30" width="6" height="45" rx="1"/>
+<circle cx="50" cy="24" r="17"/>
+<circle cx="50" cy="75" r="17"/>
+<circle fill="#638ec8" cx="41" cy="21" r="1.4"/>
+<circle fill="#638ec8" cx="50" cy="21" r="1.4"/>
+<circle fill="#638ec8" cx="59" cy="21" r="1.4"/>
+<circle fill="#638ec8" cx="40" cy="73" r="1.4"/>
+<circle fill="#638ec8" cx="49" cy="73" r="1.4"/>
+<circle fill="#638ec8" cx="58" cy="73" r="1.4"/>
+<circle cx="50" cy="50" r="9"/>
+<circle fill="#f6faff" cx="50" cy="50" r="5.76"/>
+<path fill="none" d="M10 92 49 50 90 92"/>
+</g>
+</svg>

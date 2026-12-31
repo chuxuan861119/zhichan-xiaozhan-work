@@ -1,10 +1,10 @@
 import { baseFragments, fragmentWorldPoint } from "./base-fragments.js";
-import type { CadObjectOwner, CadAppearancePatch } from "./cad-objects.js";
+import { cadLabelLineweight } from "./cad-label-style.js";
+import type { CadAppearancePatch, CadObjectOwner } from "./cad-objects.js";
 import { type CadMapping, cadToPage, pageToCad } from "./cad-state.js";
 import { detailLeader, detailRatioText } from "./detail-view.js";
 import { pointInside } from "./geometry.js";
 import { leaderPoints } from "./label-layout.js";
-import { cadLabelLineweight } from "./cad-label-style.js";
 import type { DrawingBaseFragment, DrawingPoint, DrawingProject } from "./model.js";
 export type CadExportScene = {
   entities: { handle: string }[];
@@ -486,7 +486,7 @@ export function compileCadExport(
     own({ id: annotation.id, kind: "label", role: "label" });
     const points = leaderPoints(annotation);
     if (points.length > 1)
-      push("polyline", points, [0, 0, 0], cadLabelLineweight(project,annotation));
+      push("polyline", points, [0, 0, 0], cadLabelLineweight(project, annotation));
     text(annotation.text, annotation, annotation.fontSize);
   }
   flush();
@@ -504,7 +504,8 @@ export function compileCadExport(
       owner.kind === "label"
         ? project.annotations.find((a) => a.id === owner.id)?.lineWidth
         : project.detailViews?.find((d) => d.id === owner.id)?.lineWidth;
-    if (owner.kind === "detail" && lineWidthAtEdit !== undefined && lineWidthAtEdit !== width) delete appearance.lineweight;
+    if (owner.kind === "detail" && lineWidthAtEdit !== undefined && lineWidthAtEdit !== width)
+      delete appearance.lineweight;
     command.appearance = appearance;
   }
   return { sourceCadAssetId, commands, warnings };

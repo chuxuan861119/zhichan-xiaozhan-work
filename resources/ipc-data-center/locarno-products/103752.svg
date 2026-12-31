@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="炉灰盘筛" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="160.93" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.17" stroke-linejoin="round" stroke-linecap="round" transform="translate(50.7 -11.95) scale(2.18605)">
+<path d="M7 27H93L82 68H18Z"/>
+<rect fill="url(#edge)" x="19" y="34" width="62" height="29" rx="3"/>
+<path fill="none" d="M20 42h60M20 49h60M20 56h60"/>
+<path fill="none" d="M26 34v29M34 34v29M42 34v29M50 34v29M58 34v29M66 34v29M74 34v29"/>
+<rect x="33" y="68" width="34" height="12" rx="5"/>
+</g>
+</svg>

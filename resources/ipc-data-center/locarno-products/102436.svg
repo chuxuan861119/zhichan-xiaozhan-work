@@ -1,0 +1,237 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="穿孔卡片用制表机" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="87.83" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.16" stroke-linejoin="round" stroke-linecap="round" transform="translate(50.21 -6.44) scale(2.1958)">
+<path fill="#f6faff" d="M9 21.5 19 15 91 15 81 21.5Z"/>
+<path fill="url(#edge)" d="M81 21.5 91 15 91 80 81 86.5Z"/>
+<rect x="9" y="21.5" width="72" height="65" rx="0"/>
+<g transform="translate(0 0)">
+<g transform="translate(0 0)">
+<circle cx="19" cy="31" r="2"/>
+</g>
+<g transform="translate(10 0)">
+<circle cx="19" cy="31" r="2"/>
+</g>
+<g transform="translate(20 0)">
+<circle cx="19" cy="31" r="2"/>
+</g>
+<g transform="translate(30 0)">
+<circle cx="19" cy="31" r="2"/>
+</g>
+<g transform="translate(40 0)">
+<circle cx="19" cy="31" r="2"/>
+</g>
+<g transform="translate(50 0)">
+<circle cx="19" cy="31" r="2"/>
+</g>
+</g>
+<g transform="translate(0 7)">
+<g transform="translate(0 0)">
+<circle cx="19" cy="31" r="2"/>
+</g>
+<g transform="translate(10 0)">
+<circle cx="19" cy="31" r="2"/>
+</g>
+<g transform="translate(20 0)">
+<circle cx="19" cy="31" r="2"/>
+</g>
+<g transform="translate(30 0)">
+<circle cx="19" cy="31" r="2"/>
+</g>
+<g transform="translate(40 0)">
+<circle cx="19" cy="31" r="2"/>
+</g>
+<g transform="translate(50 0)">
+<circle cx="19" cy="31" r="2"/>
+</g>
+</g>
+<g transform="translate(0 14)">
+<g transform="translate(0 0)">
+<circle cx="19" cy="31" r="2"/>
+</g>
+<g transform="translate(10 0)">
+<circle cx="19" cy="31" r="2"/>
+</g>
+<g transform="translate(20 0)">
+<circle cx="19" cy="31" r="2"/>
+</g>
+<g transform="translate(30 0)">
+<circle cx="19" cy="31" r="2"/>
+</g>
+<g transform="translate(40 0)">
+<circle cx="19" cy="31" r="2"/>
+</g>
+<g transform="translate(50 0)">
+<circle cx="19" cy="31" r="2"/>
+</g>
+</g>
+<g transform="translate(0 21)">
+<g transform="translate(0 0)">
+<circle cx="19" cy="31" r="2"/>
+</g>
+<g transform="translate(10 0)">
+<circle cx="19" cy="31" r="2"/>
+</g>
+<g transform="translate(20 0)">
+<circle cx="19" cy="31" r="2"/>
+</g>
+<g transform="translate(30 0)">
+<circle cx="19" cy="31" r="2"/>
+</g>
+<g transform="translate(40 0)">
+<circle cx="19" cy="31" r="2"/>
+</g>
+<g transform="translate(50 0)">
+<circle cx="19" cy="31" r="2"/>
+</g>
+</g>
+<g transform="translate(9 32) scale(0.74)">
+<rect x="14" y="30" width="72" height="40" rx="4"/>
+<g transform="translate(0 0)">
+<g transform="translate(0 0)">
+<circle fill="#638ec8" cx="21" cy="39" r="1.5"/>
+</g>
+<g transform="translate(6 0)">
+<circle fill="#638ec8" cx="21" cy="39" r="1.5"/>
+</g>
+<g transform="translate(12 0)">
+<circle fill="#638ec8" cx="21" cy="39" r="1.5"/>
+</g>
+<g transform="translate(18 0)">
+<circle fill="#638ec8" cx="21" cy="39" r="1.5"/>
+</g>
+<g transform="translate(24 0)">
+<circle fill="#638ec8" cx="21" cy="39" r="1.5"/>
+</g>
+<g transform="translate(30 0)">
+<circle fill="#638ec8" cx="21" cy="39" r="1.5"/>
+</g>
+<g transform="translate(36 0)">
+<circle fill="#638ec8" cx="21" cy="39" r="1.5"/>
+</g>
+<g transform="translate(42 0)">
+<circle fill="#638ec8" cx="21" cy="39" r="1.5"/>
+</g>
+<g transform="translate(48 0)">
+<circle fill="#638ec8" cx="21" cy="39" r="1.5"/>
+</g>
+<g transform="translate(54 0)">
+<circle fill="#638ec8" cx="21" cy="39" r="1.5"/>
+</g>
+</g>
+<g transform="translate(0 7)">
+<g transform="translate(0 0)">
+<circle fill="#638ec8" cx="21" cy="39" r="1.5"/>
+</g>
+<g transform="translate(6 0)">
+<circle fill="#638ec8" cx="21" cy="39" r="1.5"/>
+</g>
+<g transform="translate(12 0)">
+<circle fill="#638ec8" cx="21" cy="39" r="1.5"/>
+</g>
+<g transform="translate(18 0)">
+<circle fill="#638ec8" cx="21" cy="39" r="1.5"/>
+</g>
+<g transform="translate(24 0)">
+<circle fill="#638ec8" cx="21" cy="39" r="1.5"/>
+</g>
+<g transform="translate(30 0)">
+<circle fill="#638ec8" cx="21" cy="39" r="1.5"/>
+</g>
+<g transform="translate(36 0)">
+<circle fill="#638ec8" cx="21" cy="39" r="1.5"/>
+</g>
+<g transform="translate(42 0)">
+<circle fill="#638ec8" cx="21" cy="39" r="1.5"/>
+</g>
+<g transform="translate(48 0)">
+<circle fill="#638ec8" cx="21" cy="39" r="1.5"/>
+</g>
+<g transform="translate(54 0)">
+<circle fill="#638ec8" cx="21" cy="39" r="1.5"/>
+</g>
+</g>
+<g transform="translate(0 14)">
+<g transform="translate(0 0)">
+<circle fill="#638ec8" cx="21" cy="39" r="1.5"/>
+</g>
+<g transform="translate(6 0)">
+<circle fill="#638ec8" cx="21" cy="39" r="1.5"/>
+</g>
+<g transform="translate(12 0)">
+<circle fill="#638ec8" cx="21" cy="39" r="1.5"/>
+</g>
+<g transform="translate(18 0)">
+<circle fill="#638ec8" cx="21" cy="39" r="1.5"/>
+</g>
+<g transform="translate(24 0)">
+<circle fill="#638ec8" cx="21" cy="39" r="1.5"/>
+</g>
+<g transform="translate(30 0)">
+<circle fill="#638ec8" cx="21" cy="39" r="1.5"/>
+</g>
+<g transform="translate(36 0)">
+<circle fill="#638ec8" cx="21" cy="39" r="1.5"/>
+</g>
+<g transform="translate(42 0)">
+<circle fill="#638ec8" cx="21" cy="39" r="1.5"/>
+</g>
+<g transform="translate(48 0)">
+<circle fill="#638ec8" cx="21" cy="39" r="1.5"/>
+</g>
+<g transform="translate(54 0)">
+<circle fill="#638ec8" cx="21" cy="39" r="1.5"/>
+</g>
+</g>
+<g transform="translate(0 21)">
+<g transform="translate(0 0)">
+<circle fill="#638ec8" cx="21" cy="39" r="1.5"/>
+</g>
+<g transform="translate(6 0)">
+<circle fill="#638ec8" cx="21" cy="39" r="1.5"/>
+</g>
+<g transform="translate(12 0)">
+<circle fill="#638ec8" cx="21" cy="39" r="1.5"/>
+</g>
+<g transform="translate(18 0)">
+<circle fill="#638ec8" cx="21" cy="39" r="1.5"/>
+</g>
+<g transform="translate(24 0)">
+<circle fill="#638ec8" cx="21" cy="39" r="1.5"/>
+</g>
+<g transform="translate(30 0)">
+<circle fill="#638ec8" cx="21" cy="39" r="1.5"/>
+</g>
+<g transform="translate(36 0)">
+<circle fill="#638ec8" cx="21" cy="39" r="1.5"/>
+</g>
+<g transform="translate(42 0)">
+<circle fill="#638ec8" cx="21" cy="39" r="1.5"/>
+</g>
+<g transform="translate(48 0)">
+<circle fill="#638ec8" cx="21" cy="39" r="1.5"/>
+</g>
+<g transform="translate(54 0)">
+<circle fill="#638ec8" cx="21" cy="39" r="1.5"/>
+</g>
+</g>
+<path fill="none" d="M80 39h6M80 47h6M80 55h6"/>
+</g>
+<rect x="19" y="15" width="53" height="7" rx="5"/>
+</g>
+</svg>

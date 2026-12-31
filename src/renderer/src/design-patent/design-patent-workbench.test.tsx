@@ -3,6 +3,29 @@ import userEvent from "@testing-library/user-event";
 import { createBlankPatent } from "../../../shared/patent/defaults";
 import { createPatentSession } from "../patents/patent-reducer";
 import { DesignPatentWorkbench } from "./design-patent-workbench";
+import * as sixViewModel from "./six-view-model";
+
+test("reuses the six-view model while preview inputs are unchanged", () => {
+  const patent = createBlankPatent({ patentType: "design", name: "视图复用" });
+  const session = createPatentSession({
+    patentId: patent.patentId,
+    sessionId: crypto.randomUUID(),
+    revision: 0,
+    patent,
+    saveState: "saved",
+  });
+  const build = vi.spyOn(sixViewModel, "buildSixViewModel");
+  try {
+    const result = render(<DesignPatentWorkbench session={session} onUpdate={vi.fn()} />);
+    expect(build).toHaveBeenCalled();
+    build.mockClear();
+    result.rerender(<DesignPatentWorkbench session={{ ...session }} onUpdate={vi.fn()} />);
+    expect(build).not.toHaveBeenCalled();
+    result.unmount();
+  } finally {
+    build.mockRestore();
+  }
+});
 
 function workflowTab(name: RegExp) {
   return within(screen.getByRole("tablist", { name: "外观设计步骤" })).getByRole("tab", { name });
@@ -284,7 +307,10 @@ test("uses the four-step workflow navigation and opens export as a workspace pag
   expect(within(assignmentWorkspace).queryByLabelText("主表现方式")).toBeNull();
   expect(within(assignmentWorkspace).queryByLabelText("尺寸比例参考视图")).toBeNull();
   expect(within(assignmentWorkspace).queryByRole("button", { name: "检查并导出" })).toBeNull();
-  expect(within(assignmentWorkspace).getByRole("region", { name: "导入素材" })).toBeDefined();
+  const bar = within(assignmentWorkspace).getByRole("region", { name: "导入素材" });
+  expect(within(bar).getByRole("button", { name: "导入图片" })).toBeDefined();
+  expect(within(bar).getByRole("button", { name: "六视图模式" })).toBeDefined();
+  expect(within(assignmentWorkspace).getByRole("button", { name: "适合窗口" })).toBeTruthy();
   expect(within(assignmentWorkspace).getByRole("region", { name: "视图板" })).toBeDefined();
   expect(within(assignmentWorkspace).getByRole("region", { name: "图片暂存区" })).toBeDefined();
   expect(within(assignmentWorkspace).queryByRole("region", { name: "当前图片" })).toBeNull();
@@ -483,6 +509,7 @@ test("blocks a design edit after switching steps while export is pending", async
     );
     await user.click(workflowTab(/导出/u));
     await user.click(screen.getByRole("button", { name: "选择位置并导出" }));
+    await user.click(await screen.findByRole("button", { name: "仍然导出" }));
     await user.click(workflowTab(/简要说明/u));
     await user.type(screen.getByLabelText("产品用途（必填）"), "用于测试。");
     expect(onUpdate).not.toHaveBeenCalled();
@@ -616,6 +643,7 @@ test("blocks correction apply while a design export is pending", async () => {
     );
     await user.click(workflowTab(/导出/u));
     await user.click(screen.getByRole("button", { name: "选择位置并导出" }));
+    await user.click(await screen.findByRole("button", { name: "仍然导出" }));
     await user.click(workflowTab(/小栈修图/u));
     await user.click(screen.getByRole("button", { name: "向右旋转 90°" }));
     await user.click(screen.getByRole("button", { name: "应用修改" }));
@@ -686,14 +714,20 @@ test("flushes before export and adopts the history committed by the main process
     );
     await user.click(workflowTab(/导出/u));
     await user.click(screen.getByRole("button", { name: "选择位置并导出" }));
+    await user.click(await screen.findByRole("button", { name: "仍然导出" }));
 
     await waitFor(() => expect(onExportCommitted).toHaveBeenCalledOnce());
     expect(onPrepareExport).toHaveBeenCalledOnce();
     expect(designPatent).toHaveBeenCalledWith(expect.objectContaining({ expectedRevision: 1 }));
     expect(onExportCommitted).toHaveBeenCalledWith(persistedPatent, "2026-08-11T04:00:00.000Z");
     expect(onUpdate).not.toHaveBeenCalled();
-    expect(screen.getByRole("status").textContent).toContain("导出完成");
-    expect(screen.getByRole("status").textContent).toContain("C:\\exports\\chair");
+    const completed = screen.getByRole("dialog", { name: "导出完成" });
+    expect(completed.textContent).toContain("仅导出简要说明 · DOCX");
+    for (const name of ["打开导出文件夹", "打开简要说明", "复制文件夹路径"])
+      expect(screen.getByRole("button", { name })).toBeTruthy();
+    expect(completed.textContent).toContain("C:\\exports\\chair");
+    await user.click(within(completed).getByRole("button", { name: "完成" }));
+    expect(screen.queryByRole("dialog", { name: "导出完成" })).toBeNull();
     expect(workflowTab(/导出/u).getAttribute("aria-selected")).toBe("true");
   } finally {
     Object.defineProperty(window, "patentApi", { configurable: true, value: previousApi });
@@ -1341,7 +1375,74 @@ test("merges imported images into the latest design state after analysis", async
   }
 });
 
-test("rejects an image above the design processing limit before creating a view", async () => {
+test("scales only the recognized six views together and retains originals", async () => {
+  const patent = createBlankPatent({ patentType: "design", name: "比例测试" });
+  const previous = window.patentApi;
+  const names = ["主视图.png", "俯视图.png", "左视图.png", "立体图.png", "样图.png"];
+  const originals = names.map((originalName, i) => ({
+    descriptor: {
+      assetId: crypto.randomUUID(),
+      originalName,
+      kind: "image",
+      mediaType: "image/png",
+      widthPx: i < 2 ? 12000 : 2000,
+      heightPx: i === 1 ? 2000 : 1200,
+    },
+  }));
+  const processDesignImage = vi.fn(async ({ assetId, workingScale = 1 }) => {
+    const d = originals.find((x) => x.descriptor.assetId === assetId)!.descriptor;
+    return {
+      ok: true,
+      value: {
+        widthPx: Math.round(d.widthPx * workingScale),
+        heightPx: Math.round(d.heightPx * workingScale),
+        subjectBounds: null,
+        bytes: workingScale < 1 ? Uint8Array.of(2) : new Uint8Array(),
+      },
+    };
+  });
+  const importMany = vi.fn(async () => ({
+    ok: true,
+    value: [{ descriptor: { ...originals[0]!.descriptor, assetId: crypto.randomUUID() } }],
+  }));
+  window.patentApi = {
+    assets: {
+      chooseAndImportMany: async () => ({ ok: true, value: originals }),
+      processDesignImage,
+      importMany,
+    },
+  } as unknown as typeof previous;
+  const update = vi.fn();
+  try {
+    render(
+      <DesignPatentWorkbench
+        session={createPatentSession({
+          patentId: patent.patentId,
+          sessionId: crypto.randomUUID(),
+          revision: 0,
+          patent,
+          saveState: "saved",
+        })}
+        onUpdate={update}
+      />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "导入图片" }));
+    await waitFor(() => expect(update).toHaveBeenCalledOnce());
+    expect(importMany).toHaveBeenCalledTimes(3);
+    expect(processDesignImage.mock.calls.map(([arg]) => arg.workingScale ?? 1)).toEqual([
+      5 / 6,
+      5 / 6,
+      5 / 6,
+      1,
+      1,
+    ]);
+    expect(update.mock.calls[0]?.[1]).toHaveLength(8);
+  } finally {
+    window.patentApi = previous;
+  }
+});
+
+test("uses an editable working copy for an oversized image", async () => {
   const user = userEvent.setup();
   const patent = createBlankPatent({ patentType: "design", name: "折叠椅" });
   const session = createPatentSession({
@@ -1354,7 +1455,7 @@ test("rejects an image above the design processing limit before creating a view"
   const descriptor = {
     assetId: crypto.randomUUID(),
     kind: "image" as const,
-    originalName: "oversized.png",
+    originalName: "立体图.png",
     mediaType: "image/png" as const,
     extension: "png" as const,
     byteLength: 10,
@@ -1364,7 +1465,30 @@ test("rejects an image above the design processing limit before creating a view"
     previewByteLength: 8,
     previewSha256: "B".repeat(64),
   };
-  const processDesignImage = vi.fn();
+  const copy = { ...descriptor, assetId: crypto.randomUUID(), widthPx: 9998, heightPx: 4000 };
+  const normal = {
+    ...descriptor,
+    assetId: crypto.randomUUID(),
+    originalName: "主视图.png",
+    widthPx: 200,
+    heightPx: 100,
+  };
+  const processDesignImage = vi.fn(async () => ({
+    ok: true,
+    value: { bytes: Uint8Array.of(2), widthPx: 9998, heightPx: 4000, subjectBounds: null },
+  }));
+  processDesignImage.mockResolvedValueOnce({
+    ok: true,
+    value: { bytes: Uint8Array.of(2), widthPx: 9998, heightPx: 4000, subjectBounds: null },
+  });
+  processDesignImage.mockResolvedValueOnce({
+    ok: true,
+    value: { bytes: new Uint8Array(0), widthPx: 200, heightPx: 100, subjectBounds: null },
+  });
+  const importMany = vi.fn(async () => ({
+    ok: true,
+    value: [{ descriptor: copy, preview: Uint8Array.of(3) }],
+  }));
   const previousApi = window.patentApi;
   Object.defineProperty(window, "patentApi", {
     configurable: true,
@@ -1372,8 +1496,12 @@ test("rejects an image above the design processing limit before creating a view"
       assets: {
         chooseAndImportMany: vi.fn(async () => ({
           ok: true as const,
-          value: [{ descriptor, preview: Uint8Array.from([1]) }],
+          value: [descriptor, normal].map((descriptor) => ({
+            descriptor,
+            preview: Uint8Array.of(1),
+          })),
         })),
+        importMany,
         processDesignImage,
       },
     },
@@ -1383,9 +1511,16 @@ test("rejects an image above the design processing limit before creating a view"
     render(<DesignPatentWorkbench session={session} onUpdate={onUpdate} />);
     await user.click(screen.getByRole("button", { name: "导入图片" }));
 
-    expect((await screen.findByRole("alert")).textContent).toContain("超过 10000 像素边长");
-    expect(processDesignImage).not.toHaveBeenCalled();
-    expect(onUpdate).not.toHaveBeenCalled();
+    expect((await screen.findByRole("alert")).textContent).toContain("等比缩小");
+    expect(importMany).toHaveBeenCalledOnce();
+    expect(onUpdate.mock.calls[0]?.[0].views).toEqual([
+      expect.objectContaining({
+        assetId: copy.assetId,
+        originalAssetId: descriptor.assetId,
+        kind: "perspective",
+      }),
+      expect.objectContaining({ assetId: normal.assetId, kind: "front" }),
+    ]);
   } finally {
     Object.defineProperty(window, "patentApi", { configurable: true, value: previousApi });
   }
@@ -1916,6 +2051,7 @@ test("does not export a revision different from the visible materials", async ()
     const user = userEvent.setup();
     await user.click(workflowTab(/导出/u));
     await user.click(screen.getByRole("button", { name: "选择位置并导出" }));
+    await user.click(await screen.findByRole("button", { name: "仍然导出" }));
     expect(await screen.findByRole("alert")).toHaveProperty(
       "textContent",
       "材料已更新，请确认当前预览后重试。",
@@ -1951,6 +2087,14 @@ test("cancelling the directory picker does not prepare, apply or export images",
     await userEvent.click(workflowTab(/导出/u));
     const button = screen.getByRole("button", { name: "选择位置并导出" });
     await userEvent.click(button);
+    expect(chooseDesignPatentDestination).not.toHaveBeenCalled();
+    const dialog = await screen.findByRole("dialog", { name: "部分申请材料尚未完善" });
+    expect(dialog.textContent).toContain("仅导出简要说明");
+    expect(dialog.textContent).toContain("请填写产品用途");
+    await userEvent.click(within(dialog).getByRole("button", { name: "返回完善" }));
+    expect(chooseDesignPatentDestination).not.toHaveBeenCalled();
+    await userEvent.click(button);
+    await userEvent.click(await screen.findByRole("button", { name: "仍然导出" }));
     expect(chooseDesignPatentDestination).toHaveBeenCalledOnce();
     expect(prepare).not.toHaveBeenCalled();
     expect(designPatent).not.toHaveBeenCalled();

@@ -245,3 +245,75 @@ test("a cancelled protected quit restores the agreement instead of leaving an in
   expect(screen.getByRole("alert").textContent).toContain("软件退出未完成");
   expect(screen.getByRole("button", { name: "不同意并退出" })).toHaveProperty("disabled", false);
 });
+
+if (!initial.statistics) throw new Error("Missing statistics fixture");
+const liveStats = { ...initial.statistics, protocol: 6 as const, regionSharing: false };
+const desktopLive: AgreementState = {
+  ...initial,
+  showStatistics: false,
+  defaultStatistics: true,
+  reason: "policy-update",
+  statistics: { ...liveStats, enabled: true },
+};
+test.each([true, false])(
+  "desktop keeps the original buttons and respects privacy choice %s",
+  async (enabled) => {
+    const { accept } = await fixture(desktopLive);
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.queryByRole("switch")).toBeNull();
+    expect(screen.getByRole("dialog").textContent).not.toMatch(/统计|IP 估算/);
+    const privacy = screen.getByRole("button", { name: /隐私政策/ });
+    fireEvent.click(privacy);
+    const toggle = screen.getByRole("switch", { name: "参与使用统计" });
+    expect(toggle).toHaveProperty("checked", true);
+    if (!enabled) fireEvent.click(toggle);
+    expect(accept).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "返回协议确认" }));
+    await waitFor(() => expect(document.querySelector(".consent-reader")).toBeNull());
+    fireEvent.click(privacy);
+    expect(screen.getByRole("switch")).toHaveProperty("checked", enabled);
+    fireEvent.click(screen.getByRole("button", { name: "返回协议确认" }));
+    await waitFor(() => expect(document.querySelector(".consent-reader")).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "同意更新并继续" }));
+    await waitFor(() =>
+      expect(accept).toHaveBeenCalledWith(
+        expect.objectContaining({
+          participate: enabled,
+          statisticsNoticeVersion: "usage-1",
+        }),
+      ),
+    );
+  },
+);
+test("HarmonyOS has one unchecked choice for usage including region", async () => {
+  const { accept } = await fixture({ ...initial, statistics: liveStats });
+  const toggle = screen.getByRole("checkbox");
+  expect(toggle).toHaveProperty("checked", false);
+  expect(screen.queryByText(/IP 估算/)).toBeNull();
+  fireEvent.click(toggle);
+  expect(screen.getAllByRole("checkbox")).toHaveLength(1);
+  fireEvent.click(screen.getByRole("button", { name: "开始使用" }));
+  await waitFor(() =>
+    expect(accept).toHaveBeenCalledWith(
+      expect.objectContaining({
+        participate: true,
+        statisticsNoticeVersion: "usage-1",
+      }),
+    ),
+  );
+});
+
+test("retrying a failed confirmation keeps the privacy opt-out", async () => {
+  const { accept } = await fixture(desktopLive);
+  accept.mockRejectedValueOnce(new Error("写入失败"));
+  fireEvent.click(screen.getByRole("button", { name: /隐私政策/ }));
+  fireEvent.click(screen.getByRole("switch", { name: "参与使用统计" }));
+  fireEvent.click(screen.getByRole("button", { name: "返回协议确认" }));
+  await waitFor(() => expect(document.querySelector(".consent-reader")).toBeNull());
+  fireEvent.click(screen.getByRole("button", { name: "同意更新并继续" }));
+  fireEvent.click(await screen.findByRole("button", { name: "重新读取" }));
+  await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  fireEvent.click(screen.getByRole("button", { name: "同意更新并继续" }));
+  await waitFor(() => expect(accept).toHaveBeenCalledTimes(2));
+  expect(accept).toHaveBeenLastCalledWith(expect.objectContaining({ participate: false }));
+});

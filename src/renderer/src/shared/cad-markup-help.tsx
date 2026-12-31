@@ -78,12 +78,15 @@ export function CadMarkupHelp({ settings }: { settings: ShortcutSettings }) {
                 </li>
                 <li>
                   <strong>选择成图内容</strong>
-                  <span>通过选择／框选选中需要的线条、图形、标号和局部放大图，再预览或插入附图。</span>
+                  <span>
+                    通过选择／框选选中需要的线条、图形、标号和局部放大图，再预览或插入附图。
+                  </span>
                 </li>
                 <li>
                   <strong>生成与导出</strong>
                   <span>
-                    预览成图后插入说明书附图或导出 JPG；CAD 图纸还可导出 DWG/DXF，继续在 CAD 软件中编辑。
+                    预览成图后插入说明书附图或导出 JPG；CAD 图纸还可导出 DWG/DXF，继续在 CAD
+                    软件中编辑。
                   </span>
                 </li>
               </ol>

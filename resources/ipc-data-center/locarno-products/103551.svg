@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="火箭［花炮或投射弹］" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="44.49" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.45" stroke-linejoin="round" stroke-linecap="round" transform="translate(67.79 11.87) scale(1.76162)">
+<g transform="rotate(27 50 50)">
+<rect x="38" y="28" width="24" height="47" rx="1"/>
+<path d="M32 28L50 4L68 28Z"/>
+<path fill="none" d="M60 75 60 98"/>
+<path fill="none" d="M38 45h24M38 53h24M38 61h24"/>
+</g>
+</g>
+</svg>

@@ -248,8 +248,13 @@
     url("./cursors/select-idle.svg") 48 48,
     crosshair;
 }
-.drawing-workspace svg[role="application"][data-cad-object-cursor="true"][data-space-pan="false"]:not([data-panning="true"]) {
-  cursor: url("./cursors/pickbox.svg") 32 32, crosshair;
+.drawing-workspace
+  svg[role="application"][data-cad-object-cursor="true"][data-space-pan="false"]:not(
+    [data-panning="true"]
+  ) {
+  cursor:
+    url("./cursors/pickbox.svg") 32 32,
+    crosshair;
 }
 .cad-window-contained {
   fill: #0071e316;
@@ -407,13 +412,23 @@ button:disabled .cad-icon-guide {
   color: var(--rail-accent, #0071e3);
 }
 @keyframes cad-menu-in {
-  from { transform: translateY(-3px); opacity: 0; }
-  to { transform: translateY(0); opacity: 1; }
+  from {
+    transform: translateY(-3px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
-  .cad-tool-menu { animation: none; }
+  .cad-tool-menu {
+    animation: none;
+  }
 }
-html[data-reduced-motion="true"] .cad-tool-menu { animation: none; }
+html[data-reduced-motion="true"] .cad-tool-menu {
+  animation: none;
+}
 .cad-detail-breadcrumb {
   display: flex;
   justify-content: space-between;
@@ -769,9 +784,17 @@ html[data-reduced-motion="true"] .cad-tool-menu { animation: none; }
   color: inherit;
   background: transparent;
 }
-.drawing-image-tools__grid > button svg { width: 22px; height: 22px; }
-.drawing-image-tools__grid > button:hover:not(:disabled) { background: var(--drawing-hover, #ededf0); }
-.drawing-image-tools__grid > button[aria-pressed="true"] { color: #194f88; background: #e8eef5; }
+.drawing-image-tools__grid > button svg {
+  width: 22px;
+  height: 22px;
+}
+.drawing-image-tools__grid > button:hover:not(:disabled) {
+  background: var(--drawing-hover, #ededf0);
+}
+.drawing-image-tools__grid > button[aria-pressed="true"] {
+  color: #194f88;
+  background: #e8eef5;
+}
 .drawing-image-tools__hint {
   color: var(--drawing-secondary, #6e6e75);
   font-size: 12px;
@@ -784,7 +807,10 @@ html[data-reduced-motion="true"] .cad-tool-menu { animation: none; }
   margin: 16px 0;
   min-width: 0;
 }
-.drawing-image-tools__rotation legend { font-weight: 600; margin-bottom: 8px; }
+.drawing-image-tools__rotation legend {
+  font-weight: 600;
+  margin-bottom: 8px;
+}
 .drawing-image-tools__rotation label,
 .drawing-image-tools__rotation > div {
   display: flex;
@@ -792,8 +818,13 @@ html[data-reduced-motion="true"] .cad-tool-menu { animation: none; }
   gap: 8px;
   margin-top: 8px;
 }
-.drawing-image-tools__rotation input { min-width: 0; width: 100%; }
-.drawing-image-tools__rotation label { white-space: nowrap; }
+.drawing-image-tools__rotation input {
+  min-width: 0;
+  width: 100%;
+}
+.drawing-image-tools__rotation label {
+  white-space: nowrap;
+}
 .drawing-image-tools__rotation button {
   display: inline-flex;
   align-items: center;

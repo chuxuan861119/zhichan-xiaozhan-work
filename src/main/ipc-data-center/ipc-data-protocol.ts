@@ -38,6 +38,42 @@ export function createIpcDataProtocolHandler(directory: string) {
         url.hash
       )
         throw new Error("Invalid resource");
+      const policyFile =
+        url.pathname === "/policy-feed.json"
+          ? "v1.json"
+          : /^\/policy\/(catalog|page-[0-9a-f]{64})\.json$/.test(url.pathname)
+            ? url.pathname.slice(8)
+            : "";
+      if (policyFile && request.method === "GET") {
+        const destination = "https://zcxzz.cn/policies/" + policyFile;
+        const response = await fetch(destination, {
+          method: "GET",
+          credentials: "omit",
+          referrerPolicy: "no-referrer",
+          redirect: "error",
+          signal: AbortSignal.timeout(8000),
+        });
+        if (!response.ok || !response.body) throw new Error("No policy feed");
+        let size = 0;
+        const stream = response.body.pipeThrough(
+          new TransformStream<Uint8Array, Uint8Array>({
+            transform(chunk, controller) {
+              size += chunk.byteLength;
+              if (size > 4000000) throw new Error("Oversized policy feed");
+              controller.enqueue(chunk);
+            },
+          }),
+        );
+        return new Response(stream, {
+          headers: {
+            "Content-Type": "application/json",
+            "Cache-Control": "no-store",
+            "X-Policy-Origin": response.url === destination ? "official" : "test",
+            "Content-Security-Policy": "default-src 'none'",
+            "X-Content-Type-Options": "nosniff",
+          },
+        });
+      }
       const sharedUi = await workbenchUiResource(url.pathname, resolve(root, "../ui"));
       if (sharedUi) return sharedUi;
       const path = resolve(root, `.${decodeURIComponent(url.pathname)}`);

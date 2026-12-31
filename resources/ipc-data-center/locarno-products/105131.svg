@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="树屋" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="50.63" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.39" stroke-linejoin="round" stroke-linecap="round" transform="translate(74.16 11.27) scale(1.83026)">
+<rect x="47" y="51" width="7" height="38" rx="1"/>
+<ellipse cx="50" cy="38" rx="24" ry="29"/>
+<path fill="none" d="M50 64V34M50 54L33 41M50 44L63 32"/>
+<g transform="translate(18 6) scale(0.58)">
+<path fill="#f6faff" d="M15 37 27 29.2 87 29.2 75 37Z"/>
+<path fill="url(#edge)" d="M75 37 87 29.2 87 76.2 75 84Z"/>
+<rect x="15" y="37" width="60" height="47" rx="0"/>
+<path d="M9 37 45 10 81 37Z"/>
+<path fill="url(#edge)" d="M45 10 58 4 93 29 81 37Z"/>
+<rect fill="url(#edge)" x="33" y="48" width="21" height="36" rx="1"/>
+<circle fill="#638ec8" cx="48" cy="67" r="1.5"/>
+</g>
+<g transform="translate(0 49) scale(0.55)">
+<path fill="none" d="M36 16v66M64 16v66"/>
+<path fill="none" d="M36 18h28M36 26h28M36 34h28M36 42h28M36 50h28M36 58h28M36 66h28M36 74h28M36 82h28"/>
+</g>
+</g>
+</svg>

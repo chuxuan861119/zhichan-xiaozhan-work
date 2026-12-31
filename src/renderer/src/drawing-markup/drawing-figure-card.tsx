@@ -1,7 +1,7 @@
-import { useEditorSessionVisible } from "../shared/editor-session-scope";
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AssetPreview } from "../patents/editors/asset-preview";
+import { useEditorSessionVisible } from "../shared/editor-session-scope";
 import { SpatialPresence } from "../shared/spatial-presence";
 
 type Props = {

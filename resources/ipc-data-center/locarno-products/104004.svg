@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="道路防撞护栏，防撞隔离墩/高速公路防护装置" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="155.94" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.18" stroke-linejoin="round" stroke-linecap="round" transform="translate(51.95 -10.61) scale(2.16092)">
+<rect x="19" y="29" width="8" height="49" rx="1"/>
+<g transform="translate(100 0) scale(-1 1)">
+<rect x="19" y="29" width="8" height="49" rx="1"/>
+</g>
+<path fill="#f6faff" d="M6.5 43.62 11.5 40.38 93.5 40.38 88.5 43.62Z"/>
+<path fill="url(#edge)" d="M88.5 43.62 93.5 40.38 93.5 56.38 88.5 59.62Z"/>
+<rect x="6.5" y="43.62" width="82" height="16" rx="0"/>
+<circle fill="#638ec8" cx="23" cy="51" r="1.4"/>
+<circle fill="#638ec8" cx="41" cy="51" r="1.4"/>
+<circle fill="#638ec8" cx="59" cy="51" r="1.4"/>
+<circle fill="#638ec8" cx="77" cy="51" r="1.4"/>
+</g>
+</svg>

@@ -3,11 +3,13 @@ import { ignoreApplicationKeyEvent } from "../../../shared/platform";
 import type { WorkspacePane } from "../patents/patent-workspace-layout";
 import { canvasZoomFactor, wheelPixels } from "../shared/canvas-wheel";
 import { hasVisibleElement } from "../shared/focusable-elements";
+import { useDocumentTouchZoom } from "./use-document-touch-zoom";
 
 export function useWorkspaceZoomInput(
   zoom: (amount: number, multiplicative?: boolean, pane?: WorkspacePane) => void,
   reset: () => void,
 ) {
+  useDocumentTouchZoom(zoom);
   useEffect(() => {
     let frame: number | null = null;
     const pixelsByPane = new Map<WorkspacePane | undefined, number>();

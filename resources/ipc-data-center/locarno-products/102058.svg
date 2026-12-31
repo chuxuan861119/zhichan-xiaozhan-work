@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="缆车空中索道" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="177.8" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.26" stroke-linejoin="round" stroke-linecap="round" transform="translate(59.94 24.14) scale(2.02151)">
+<path fill="none" d="M3 11L96 4M49 7V27"/>
+<circle fill="#638ec8" cx="49" cy="8" r="5"/>
+<circle fill="#f6faff" cx="49" cy="8" r="3.2"/>
+<circle fill="url(#edge)" cx="49" cy="8" r="1.45"/>
+<rect x="23" y="30" width="54" height="47" rx="9"/>
+<rect fill="#f6faff" x="30" y="37" width="40" height="22" rx="3"/>
+<path fill="none" d="M43 37v21M56 37v21"/>
+<rect x="38.5" y="24" width="23" height="6" rx="4"/>
+</g>
+</svg>

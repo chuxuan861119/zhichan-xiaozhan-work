@@ -1,5 +1,5 @@
 import type { DrawingPoint } from "../../../shared/drawing-markup/model";
-import { rectangleGeometry, type RectangleOptions } from "./cad-rectangle";
+import { type RectangleOptions, rectangleGeometry } from "./cad-rectangle";
 export type DrawMethod = {
   id: string;
   label: string;
@@ -9,23 +9,82 @@ export type DrawMethod = {
 };
 export const DRAW_METHODS: Record<string, DrawMethod[]> = {
   rectang: [
-    {id:"rectang",label:"两点矩形",steps:["指定矩形的第一个角点。","指定对角点；也可以按住拖动绘制。"]},
-    {id:"rectang.center",label:"中心矩形",steps:["指定矩形中心。","指定一个角点，矩形围绕中心对称展开。"]},
-    {id:"rectang.3p",label:"三点矩形",steps:["指定第一条边的起点。","指定第一条边的终点，确定方向和长度。","指定宽度，四角自动保持直角。"]},
-    {id:"rectang.center-rotated",label:"中心倾斜矩形",steps:["指定矩形中心。","指定轴端点，确定方向和半长。","指定半宽，矩形围绕中心对称展开。"]},
+    {
+      id: "rectang",
+      label: "两点矩形",
+      steps: ["指定矩形的第一个角点。", "指定对角点；也可以按住拖动绘制。"],
+    },
+    {
+      id: "rectang.center",
+      label: "中心矩形",
+      steps: ["指定矩形中心。", "指定一个角点，矩形围绕中心对称展开。"],
+    },
+    {
+      id: "rectang.3p",
+      label: "三点矩形",
+      steps: [
+        "指定第一条边的起点。",
+        "指定第一条边的终点，确定方向和长度。",
+        "指定宽度，四角自动保持直角。",
+      ],
+    },
+    {
+      id: "rectang.center-rotated",
+      label: "中心倾斜矩形",
+      steps: ["指定矩形中心。", "指定轴端点，确定方向和半长。", "指定半宽，矩形围绕中心对称展开。"],
+    },
   ],
   spring: [
-    { id: "spring", label: "压缩弹簧", parameter: "圈数", steps: ["指定弹簧一端。", "指定另一端，确定长度和方向。", "点选弹簧边缘，确定宽度。"] },
-    { id: "spring.extension", label: "拉伸弹簧", parameter: "圈数", steps: ["指定拉伸弹簧一端。", "指定另一端，确定含挂钩的总长和方向。", "点选弹簧边缘，确定宽度。"] },
+    {
+      id: "spring",
+      label: "压缩弹簧",
+      parameter: "圈数",
+      steps: ["指定弹簧一端。", "指定另一端，确定长度和方向。", "点选弹簧边缘，确定宽度。"],
+    },
+    {
+      id: "spring.extension",
+      label: "拉伸弹簧",
+      parameter: "圈数",
+      steps: [
+        "指定拉伸弹簧一端。",
+        "指定另一端，确定含挂钩的总长和方向。",
+        "点选弹簧边缘，确定宽度。",
+      ],
+    },
   ],
   chain: [
-    { id: "chain.drive", label: "链条", parameter: "左轮齿数", steps: ["指定左轮轮心。", "指定右轮轮心，确定中心距与方向。"] },
-    { id: "chain.sprocket", label: "链轮", parameter: "齿数", steps: ["指定链轮圆心。", "指定轮缘，确定大小。"] },
+    {
+      id: "chain.drive",
+      label: "链条",
+      parameter: "左轮齿数",
+      steps: ["指定左轮轮心。", "指定右轮轮心，确定中心距与方向。"],
+    },
+    {
+      id: "chain.sprocket",
+      label: "链轮",
+      parameter: "齿数",
+      steps: ["指定链轮圆心。", "指定轮缘，确定大小。"],
+    },
   ],
   gear: [
-    { id: "gear.external", label: "外齿轮", parameter: "齿数", steps: ["输入齿数，指定圆心。", "移动鼠标确定大小和方向，点击完成。"] },
-    { id: "gear.internal", label: "内齿圈", parameter: "齿数", steps: ["输入齿数，指定圆心。", "移动鼠标确定大小和方向，点击完成。"] },
-    { id: "gear.rack", label: "齿条", parameter: "齿数", steps: ["输入齿数，指定齿条起点。", "移动鼠标确定长度和方向，点击完成。"] },
+    {
+      id: "gear.external",
+      label: "外齿轮",
+      parameter: "齿数",
+      steps: ["输入齿数，指定圆心。", "移动鼠标确定大小和方向，点击完成。"],
+    },
+    {
+      id: "gear.internal",
+      label: "内齿圈",
+      parameter: "齿数",
+      steps: ["输入齿数，指定圆心。", "移动鼠标确定大小和方向，点击完成。"],
+    },
+    {
+      id: "gear.rack",
+      label: "齿条",
+      parameter: "齿数",
+      steps: ["输入齿数，指定齿条起点。", "移动鼠标确定长度和方向，点击完成。"],
+    },
   ],
   circle: [
     { id: "circle", label: "圆心、半径", steps: ["指定圆心。", "指定半径端点。"] },
@@ -125,7 +184,11 @@ export function compileDrawMethod(
   points: DrawingPoint[],
   amount: number,
   handles: string[] = [],
-  options: { gearHole?: boolean; springWire?: number | undefined; rectangle?: RectangleOptions } = {},
+  options: {
+    gearHole?: boolean;
+    springWire?: number | undefined;
+    rectangle?: RectangleOptions;
+  } = {},
 ) {
   const method = drawMethod(id);
   if (!method || points.length < method.steps.length) return null;
@@ -133,8 +196,8 @@ export function compileDrawMethod(
   if (ps.flat().some((n) => !Number.isFinite(n))) throw new Error("绘图坐标无效。");
   const [a, b, c] = points;
   if (id === "rectang" || id.startsWith("rectang.")) {
-    const result=rectangleGeometry(id,points,options.rectangle);
-    return result ? {command:result.command,params:result.params} : null;
+    const result = rectangleGeometry(id, points, options.rectangle);
+    return result ? { command: result.command, params: result.params } : null;
   }
   const dist = (a: DrawingPoint, b: DrawingPoint) => Math.hypot(b.x - a.x, b.y - a.y);
   const length = b ? dist(a!, b) : 0;
@@ -142,24 +205,72 @@ export function compileDrawMethod(
   if (method.parameter && !Number.isFinite(amount))
     throw new Error(`请输入有效的${method.parameter}。`);
   if (id.startsWith("gear.") || id.startsWith("chain.")) {
-    const kind=id.split(".")[1], min=kind==="rack"?2:8;
-    if (!Number.isInteger(amount)||amount<min||amount>120) throw new Error(`齿数须为 ${min}～120 的整数。`);
-    if(id.startsWith("chain.")) {
-      const single=kind==="sprocket",radius=single?length:length*14/108;
-      return {command:"bridge.chain",params:{single,at:ps[0],end:ps[1],radius,teeth:amount,otherTeeth:Math.max(8,Math.round(amount*17/23)),hole:radius*2.5/14,otherHole:radius*1.5/14}};
+    const kind = id.split(".")[1],
+      min = kind === "rack" ? 2 : 8;
+    if (!Number.isInteger(amount) || amount < min || amount > 120)
+      throw new Error(`齿数须为 ${min}～120 的整数。`);
+    if (id.startsWith("chain.")) {
+      const single = kind === "sprocket",
+        radius = single ? length : (length * 14) / 108;
+      return {
+        command: "bridge.chain",
+        params: {
+          single,
+          at: ps[0],
+          end: ps[1],
+          radius,
+          teeth: amount,
+          otherTeeth: Math.max(8, Math.round((amount * 17) / 23)),
+          hole: (radius * 2.5) / 14,
+          otherHole: (radius * 1.5) / 14,
+        },
+      };
     }
-    return {command:"bridge.gear",params:{kind,teeth:amount,hole:options.gearHole ?? true,at:ps[0],size:length*(kind==="rack"?1:2),rotation:Math.atan2(b!.y-a!.y,b!.x-a!.x)*180/Math.PI}};
+    return {
+      command: "bridge.gear",
+      params: {
+        kind,
+        teeth: amount,
+        hole: options.gearHole ?? true,
+        at: ps[0],
+        size: length * (kind === "rack" ? 1 : 2),
+        rotation: (Math.atan2(b!.y - a!.y, b!.x - a!.x) * 180) / Math.PI,
+      },
+    };
   }
   if (id === "spring" || id === "spring.extension") {
     const extension = id === "spring.extension";
-    if (!Number.isInteger(amount) || amount < 3 || amount > 24) throw new Error("圈数须为 3～24 的整数。");
-    const width = 2 * Math.abs((b!.x-a!.x)*(c!.y-a!.y)-(b!.y-a!.y)*(c!.x-a!.x)) / length;
-    const wire = options.springWire ?? (extension ? Math.min(width * 0.115, (length - 2 * width) / (amount - 1) * 0.95) : Math.min(width * 0.08, length / (amount * 4)));
+    if (!Number.isInteger(amount) || amount < 3 || amount > 24)
+      throw new Error("圈数须为 3～24 的整数。");
+    const width =
+      (2 * Math.abs((b!.x - a!.x) * (c!.y - a!.y) - (b!.y - a!.y) * (c!.x - a!.x))) / length;
+    const wire =
+      options.springWire ??
+      (extension
+        ? Math.min(width * 0.115, ((length - 2 * width) / (amount - 1)) * 0.95)
+        : Math.min(width * 0.08, length / (amount * 4)));
     if (extension && (!(wire > 1e-6) || length < 2 * width + (amount - 1) * wire))
       throw new Error("长度不足以容纳两端挂钩和线圈，请拉长弹簧、减小宽度、圈数或线径。");
-    if (!(width > 1e-6) || !Number.isFinite(width) || !(wire > 1e-6) || !Number.isFinite(wire) || wire >= width / 3 || (!extension && wire >= length / (2 * amount)))
+    if (
+      !(width > 1e-6) ||
+      !Number.isFinite(width) ||
+      !(wire > 1e-6) ||
+      !Number.isFinite(wire) ||
+      wire >= width / 3 ||
+      (!extension && wire >= length / (2 * amount))
+    )
       throw new Error("请指定有效的弹簧宽度和线径；线径须小于宽度的三分之一和半圈间距。");
-    return { command: "bridge.spring", params: { at: ps[0], end: ps[1], width, turns: amount, wire, ...(extension ? {kind:"extension"} : {}) } };
+    return {
+      command: "bridge.spring",
+      params: {
+        at: ps[0],
+        end: ps[1],
+        width,
+        turns: amount,
+        wire,
+        ...(extension ? { kind: "extension" } : {}),
+      },
+    };
   }
   let command = id,
     params: Record<string, unknown>;

@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="婴儿床围" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="160.94" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.16" stroke-linejoin="round" stroke-linecap="round" transform="translate(49.21 -11.52) scale(2.19951)">
+<path fill="#f6faff" d="M9 51 18 45.15 92 45.15 83 51Z"/>
+<path fill="url(#edge)" d="M83 51 92 45.15 92 61.15 83 67Z"/>
+<rect x="9" y="51" width="74" height="16" rx="0"/>
+<rect fill="url(#edge)" x="8" y="42" width="6" height="37" rx="1"/>
+<g transform="translate(100 0) scale(-1 1)">
+<rect fill="url(#edge)" x="8" y="42" width="6" height="37" rx="1"/>
+</g>
+<rect x="10" y="27" width="81" height="26" rx="5"/>
+<g transform="rotate(0 22 39)">
+<ellipse cx="22" cy="35.08" rx="1.47" ry="3.29"/>
+</g>
+<g transform="rotate(60 22 39)">
+<ellipse cx="22" cy="35.08" rx="1.47" ry="3.29"/>
+</g>
+<g transform="rotate(120 22 39)">
+<ellipse cx="22" cy="35.08" rx="1.47" ry="3.29"/>
+</g>
+<g transform="rotate(180 22 39)">
+<ellipse cx="22" cy="35.08" rx="1.47" ry="3.29"/>
+</g>
+<g transform="rotate(240 22 39)">
+<ellipse cx="22" cy="35.08" rx="1.47" ry="3.29"/>
+</g>
+<g transform="rotate(300 22 39)">
+<ellipse cx="22" cy="35.08" rx="1.47" ry="3.29"/>
+</g>
+<circle fill="url(#edge)" cx="22" cy="39" r="1.68"/>
+<g transform="rotate(0 40 39)">
+<ellipse cx="40" cy="35.08" rx="1.47" ry="3.29"/>
+</g>
+<g transform="rotate(60 40 39)">
+<ellipse cx="40" cy="35.08" rx="1.47" ry="3.29"/>
+</g>
+<g transform="rotate(120 40 39)">
+<ellipse cx="40" cy="35.08" rx="1.47" ry="3.29"/>
+</g>
+<g transform="rotate(180 40 39)">
+<ellipse cx="40" cy="35.08" rx="1.47" ry="3.29"/>
+</g>
+<g transform="rotate(240 40 39)">
+<ellipse cx="40" cy="35.08" rx="1.47" ry="3.29"/>
+</g>
+<g transform="rotate(300 40 39)">
+<ellipse cx="40" cy="35.08" rx="1.47" ry="3.29"/>
+</g>
+<circle fill="url(#edge)" cx="40" cy="39" r="1.68"/>
+<g transform="rotate(0 58 39)">
+<ellipse cx="58" cy="35.08" rx="1.47" ry="3.29"/>
+</g>
+<g transform="rotate(60 58 39)">
+<ellipse cx="58" cy="35.08" rx="1.47" ry="3.29"/>
+</g>
+<g transform="rotate(120 58 39)">
+<ellipse cx="58" cy="35.08" rx="1.47" ry="3.29"/>
+</g>
+<g transform="rotate(180 58 39)">
+<ellipse cx="58" cy="35.08" rx="1.47" ry="3.29"/>
+</g>
+<g transform="rotate(240 58 39)">
+<ellipse cx="58" cy="35.08" rx="1.47" ry="3.29"/>
+</g>
+<g transform="rotate(300 58 39)">
+<ellipse cx="58" cy="35.08" rx="1.47" ry="3.29"/>
+</g>
+<circle fill="url(#edge)" cx="58" cy="39" r="1.68"/>
+<g transform="rotate(0 76 39)">
+<ellipse cx="76" cy="35.08" rx="1.47" ry="3.29"/>
+</g>
+<g transform="rotate(60 76 39)">
+<ellipse cx="76" cy="35.08" rx="1.47" ry="3.29"/>
+</g>
+<g transform="rotate(120 76 39)">
+<ellipse cx="76" cy="35.08" rx="1.47" ry="3.29"/>
+</g>
+<g transform="rotate(180 76 39)">
+<ellipse cx="76" cy="35.08" rx="1.47" ry="3.29"/>
+</g>
+<g transform="rotate(240 76 39)">
+<ellipse cx="76" cy="35.08" rx="1.47" ry="3.29"/>
+</g>
+<g transform="rotate(300 76 39)">
+<ellipse cx="76" cy="35.08" rx="1.47" ry="3.29"/>
+</g>
+<circle fill="url(#edge)" cx="76" cy="39" r="1.68"/>
+</g>
+</svg>

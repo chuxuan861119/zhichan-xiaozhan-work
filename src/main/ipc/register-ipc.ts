@@ -79,6 +79,7 @@ import {
   MAX_CHEMICAL_PREVIEW_SVG_BYTES,
   MAX_IMAGE_IMPORT_BATCH_BYTES,
   MAX_IMAGE_IMPORT_COUNT,
+  OpenDesignResultSchema,
   PatdocPathSchema,
   PatentDocxExportRequestSchema,
   PatentTemplateCaptureCurrentRequestSchema,
@@ -117,6 +118,7 @@ import { ContentSearchRequestSchema } from "../../shared/library/content-search.
 import { redDraftClipboardFormats } from "../../shared/patent/claims-draft-clipboard.js";
 import { richDraftClipboardFormats } from "../../shared/patent/claims-rich-text.js";
 import { validateEditorBinaryHeader } from "../../shared/patent/design-editor-binary.js";
+import { designExportWarnings } from "../../shared/patent/design-export-warnings.js";
 import { DESIGN_IMAGE_EXTENSIONS } from "../../shared/patent/design-image-formats.js";
 import {
   inspectDesignPatent,
@@ -252,6 +254,7 @@ import { PrintService } from "../exports/print-service.js";
 import { renderPrintHtml } from "../exports/print-template.js";
 import { toPrinterDescriptors } from "../exports/printer-info.js";
 import { buildFlowchartPdfHtml } from "../flowcharts/flowchart-pdf.js";
+import { readPolicyFile } from "../ipc-data-center/policy-file.js";
 import { saveIpcReport } from "../ipc-data-center/save-ipc-report.js";
 import type { AgreementService } from "../legal/agreement-service.js";
 import { openBundledThirdPartyLicenses, openBundledThirdPartyNotices } from "../legal-notices.js";
@@ -616,6 +619,38 @@ export function registerIpcHandlers(
     return decision.response === 0;
   };
 
+  let policySaving = false;
+  for (const channel of [IPC_CHANNELS.policyFileRead, IPC_CHANNELS.policyFileSave]) {
+    register(channel, async (event, input) => {
+      const sender = event as Electron.IpcMainInvokeEvent;
+      const save = channel === IPC_CHANNELS.policyFileSave;
+      if (
+        !BrowserWindow.fromWebContents(sender.sender) ||
+        sender.senderFrame !== sender.sender.mainFrame ||
+        (save && policySaving)
+      )
+        return appFailure("INVALID_INPUT");
+      if (save) policySaving = true;
+      try {
+        const { bytes, name, extension } = await readPolicyFile(input, save);
+        if (!save) return { ok: true, value: new Uint8Array(bytes) };
+        const target = await showOwnedSaveDialog(event as OwnedDialogEvent, {
+          title: "保存政策附件",
+          defaultPath: name,
+          filters: [{ name: extension.toUpperCase(), extensions: [extension] }],
+        });
+        if (target.canceled || !target.filePath) return { ok: true, value: null };
+        if (extname(target.filePath).toLowerCase() !== "." + extension)
+          return appFailure("INVALID_INPUT");
+        await writeExportFile(target.filePath, bytes);
+        return { ok: true, value: target.filePath };
+      } catch (error) {
+        return ipcFailure(error, logger);
+      } finally {
+        if (save) policySaving = false;
+      }
+    });
+  }
   let ipcReportSavePending = false;
   register(IPC_CHANNELS.ipcDataSaveReport, async (event, input) => {
     const sender = event as Electron.IpcMainInvokeEvent;
@@ -1279,7 +1314,12 @@ export function registerIpcHandlers(
   const editorWorkspaceLeases = new EditorWorkspaceLeases();
   const temporaryImageJobs = new TemporaryImageJobs(createTemporaryImageWorker);
   const { files: temporaryImageFiles, batch: temporaryImageBatch } =
-    createTemporaryImageDialogServices(temporaryImageJobs);
+    createTemporaryImageDialogServices(temporaryImageJobs, undefined, {
+      read: async () => (await readSettings()).designExportDirectory,
+      remember: async (directory) => {
+        if (!startupReadOnly) await settingsService.update({ designExportDirectory: directory });
+      },
+    });
   registerTemporaryImageIpc(
     register,
     temporaryImageJobs,
@@ -3247,7 +3287,7 @@ export function registerIpcHandlers(
         ok: true,
         value:
           request.analysisOnly && request.operations.length === 0
-            ? await analyzeDesignSource(asset.original)
+            ? await analyzeDesignSource(asset.original, request.workingScale)
             : await processDesignImage(asset.original, request.operations),
       };
     } catch (error) {
@@ -3262,7 +3302,12 @@ export function registerIpcHandlers(
       if (!asset) return appFailure("NOT_FOUND");
       if (asset.descriptor.mediaType !== "image/jpeg" && asset.descriptor.mediaType !== "image/png")
         return appFailure("INVALID_INPUT");
-      const value = await prepareDesignEditorSource(asset.original, request.operations);
+      const value = await prepareDesignEditorSource(
+        asset.original,
+        request.operations,
+        undefined,
+        request.shrinkSource,
+      );
       sessions.requireActive(request.sessionId);
       return { ok: true, value };
     } catch (error) {
@@ -3560,16 +3605,56 @@ export function registerIpcHandlers(
       return ipcFailure(error, logger, "export.failed", outputPath);
     }
   });
-  // One short-lived, single-use destination per session. Never accept a renderer-provided path.
+  // Never open arbitrary renderer paths or paths from an imported case's export history.
+  const completedDesignExports = new Map<
+    string,
+    { outputDirectory: string; documentPath: string }
+  >();
+  register(IPC_CHANNELS.exportsOpenDesignResult, async (_event, input) => {
+    try {
+      const { sessionId, documentPath, target } = OpenDesignResultSchema.parse(input);
+      sessions.requireActive(sessionId);
+      const result = completedDesignExports.get(sessionId);
+      if (!result || result.documentPath !== documentPath) return appFailure("NOT_FOUND");
+      const folder = await lstat(result.outputDirectory);
+      if (!folder.isDirectory() || folder.isSymbolicLink()) return appFailure("NOT_FOUND");
+      if (target === "brief") {
+        const file = await lstat(result.documentPath);
+        if (
+          !file.isFile() ||
+          file.isSymbolicLink() ||
+          !/^\.(docx|pdf)$/i.test(extname(result.documentPath))
+        )
+          return appFailure("NOT_FOUND");
+      }
+      sessions.requireActive(sessionId);
+      const error = await shell.openPath(
+        target === "brief" ? result.documentPath : result.outputDirectory,
+      );
+      return error ? appFailure("NOT_FOUND") : { ok: true, value: undefined };
+    } catch (error) {
+      return ipcFailure(error, logger, "export.failed");
+    }
+  });
   const designDestinations = new Map<
     string,
     { token: string; patentId: string; path: string; expires: number }
   >();
-  const pickDesignDirectory = () =>
-    dialog.showOpenDialog({
+  const pickDesignDirectory = async () => {
+    const last = await readSettings()
+      .then((s) => s.designExportDirectory)
+      .catch(() => undefined);
+    const valid =
+      last &&
+      (await stat(last)
+        .then((s) => s.isDirectory())
+        .catch(() => false));
+    return dialog.showOpenDialog({
       title: "选择外观设计导出位置",
+      ...(valid ? { defaultPath: last } : {}),
       properties: ["openDirectory", "createDirectory"],
     });
+  };
   register(IPC_CHANNELS.exportsChooseDesignPatentDestination, async (_event, requestInput) => {
     try {
       const { sessionId, patentId } =
@@ -3613,7 +3698,10 @@ export function registerIpcHandlers(
         const warningCodes = inspectDesignPatent(patent.designPatent, patent.name).map(
           (issue) => issue.code,
         );
-        if (!request.confirmWarnings && warningCodes.length > 0) {
+        if (
+          !request.confirmWarnings &&
+          designExportWarnings(patent.designPatent, patent.name).length > 0
+        ) {
           return appFailure("INVALID_INPUT", { message: "请先确认导出前提示。" });
         }
         const destination = designDestinations.get(request.sessionId);
@@ -3697,6 +3785,15 @@ export function registerIpcHandlers(
             throw error;
           }
         })();
+        // A preference write failure must never invalidate an already committed export.
+        if (!startupReadOnly)
+          await settingsService
+            .update({ designExportDirectory: outputRoot })
+            .catch(() => undefined);
+        completedDesignExports.set(request.sessionId, {
+          outputDirectory: value.outputDirectory,
+          documentPath: value.documentPath,
+        });
         const persistedPatent = {
           ...patent,
           revision: acknowledgement.revision,
@@ -3941,6 +4038,7 @@ export function registerIpcHandlers(
           await snapshotTimer?.openPatentSessionsChanged();
         }
         designDestinations.delete(sessionId);
+        completedDesignExports.delete(sessionId);
         const documentId = sessions.retire(sessionId);
         if (documentId) {
           closingSessionId = sessionId;

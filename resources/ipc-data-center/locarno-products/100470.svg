@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="人造毛皮" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="77.22" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.17" stroke-linejoin="round" stroke-linecap="round" transform="translate(50.97 -4.03) scale(2.18056)">
+<rect x="14" y="14" width="72" height="72" rx="1"/>
+<rect fill="none" x="18" y="18" width="64" height="64" rx="0"/>
+<path fill="none" d="M22 22 26 32 29 25"/>
+<path fill="none" d="M32 22 36 32 39 25"/>
+<path fill="none" d="M42 22 46 32 49 25"/>
+<path fill="none" d="M52 22 56 32 59 25"/>
+<path fill="none" d="M62 22 66 32 69 25"/>
+<path fill="none" d="M72 22 76 32 79 25"/>
+<path fill="none" d="M22 34 26 44 29 37"/>
+<path fill="none" d="M32 34 36 44 39 37"/>
+<path fill="none" d="M42 34 46 44 49 37"/>
+<path fill="none" d="M52 34 56 44 59 37"/>
+<path fill="none" d="M62 34 66 44 69 37"/>
+<path fill="none" d="M72 34 76 44 79 37"/>
+<path fill="none" d="M22 46 26 56 29 49"/>
+<path fill="none" d="M32 46 36 56 39 49"/>
+<path fill="none" d="M42 46 46 56 49 49"/>
+<path fill="none" d="M52 46 56 56 59 49"/>
+<path fill="none" d="M62 46 66 56 69 49"/>
+<path fill="none" d="M72 46 76 56 79 49"/>
+<path fill="none" d="M22 58 26 68 29 61"/>
+<path fill="none" d="M32 58 36 68 39 61"/>
+<path fill="none" d="M42 58 46 68 49 61"/>
+<path fill="none" d="M52 58 56 68 59 61"/>
+<path fill="none" d="M62 58 66 68 69 61"/>
+<path fill="none" d="M72 58 76 68 79 61"/>
+<path fill="none" d="M22 70 26 80 29 73"/>
+<path fill="none" d="M32 70 36 80 39 73"/>
+<path fill="none" d="M42 70 46 80 49 73"/>
+<path fill="none" d="M52 70 56 80 59 73"/>
+<path fill="none" d="M62 70 66 80 69 73"/>
+<path fill="none" d="M72 70 76 80 79 73"/>
+</g>
+</svg>

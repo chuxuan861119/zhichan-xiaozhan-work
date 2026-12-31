@@ -63,7 +63,8 @@ export function CadGearMeshSettings({
   apply: (enabled: boolean) => Promise<void>;
 }) {
   // Existing trains are always the baseline, even if the independent object was picked first.
-  const [first, second] = !cadGearMates(pair[0]).length && cadGearMates(pair[1]).length ? [pair[1],pair[0]] : pair;
+  const [first, second] =
+    !cadGearMates(pair[0]).length && cadGearMates(pair[1]).length ? [pair[1], pair[0]] : pair;
   const enabled = cadGearMates(first).includes(second.handle);
   const a = first.gear!,
     b = second.gear!;
@@ -113,8 +114,9 @@ export function CadGearMeshSettings({
       <small>
         {enabled
           ? "已啮合，转动任一齿轮即可联动；关闭后保留当前位置。"
-          : cadGearMates(first).length ? "保留已有齿轮组，仅调整独立齿轮的齿距、位置和齿位。"
-          : "保留先选对象，自动匹配后选对象的齿距、位置和齿位。"}
+          : cadGearMates(first).length
+            ? "保留已有齿轮组，仅调整独立齿轮的齿距、位置和齿位。"
+            : "保留先选对象，自动匹配后选对象的齿距、位置和齿位。"}
       </small>
       <small>
         <span style={{ color: cadGearColor(first, second.handle) }}>

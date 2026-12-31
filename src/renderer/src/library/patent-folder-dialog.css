@@ -19,6 +19,59 @@
   flex-direction: column;
   min-height: min(400px, 50vh);
 }
+.design-patent-folder__body {
+  display: grid;
+  gap: 12px;
+  padding: 16px 20px;
+}
+.design-patent-folder__body section {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--ui-border, #e4e8ee);
+  border-radius: 8px;
+}
+.design-patent-folder__heading,
+.design-patent-folder__heading h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.design-patent-folder__heading {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.design-patent-folder__heading h3 {
+  margin: 0;
+  font-size: 14px;
+}
+.design-patent-folder__body p {
+  margin: 6px 0 0;
+  color: var(--ui-text-muted, #617086);
+  font-size: 12px;
+}
+.design-patent-folder__views {
+  max-height: min(240px, 35vh);
+  overflow: auto;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.design-patent-folder__views li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 0;
+  border-top: 1px solid var(--ui-border, #e4e8ee);
+}
+.design-patent-folder__views li span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.design-patent-folder__views li small {
+  flex: none;
+  color: var(--ui-text-muted, #617086);
+}
 .patent-folder__toolbar {
   display: flex;
   align-items: center;

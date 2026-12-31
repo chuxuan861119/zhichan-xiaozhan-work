@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="椅背［座椅零部件］" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="68.32" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.19" stroke-linejoin="round" stroke-linecap="round" transform="translate(52.47 -3.61) scale(2.15068)">
+<rect x="18" y="14" width="8" height="73" rx="1"/>
+<g transform="translate(100 0) scale(-1 1)">
+<rect x="18" y="14" width="8" height="73" rx="1"/>
+</g>
+<rect x="20" y="14" width="60" height="17" rx="3"/>
+<path fill="none" d="M31 31v37M37 31v37M43 31v37M49 31v37M55 31v37M61 31v37M67 31v37M73 31v37"/>
+<rect x="21" y="68" width="58" height="7" rx="1"/>
+</g>
+</svg>

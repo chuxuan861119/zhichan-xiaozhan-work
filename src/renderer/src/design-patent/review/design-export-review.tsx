@@ -1,9 +1,11 @@
+import { CircleCheck } from "lucide-react";
 import { useId, useState } from "react";
 import {
   isAssignedDesignView,
   renderDesignPatentBriefLines,
 } from "../../../../shared/patent/design-patent";
 import type { CanonicalPatent } from "../../../../shared/patent/model";
+import { StandardDialog } from "../../shared/standard-dialog";
 import { DesignImagePreviewDialog } from "../import/design-image-preview-dialog";
 import { resolveDesignViewPixelSize, useProcessedDesignSizes } from "../six-view-preview-context";
 import "./design-export-review.css";
@@ -15,7 +17,15 @@ type Props = {
   zip: boolean;
   busy: boolean;
   error: string | null;
-  success: { outputDirectory: string; imagePaths: string[]; historyFull?: boolean } | null;
+  sessionId: string;
+  onDismiss(): void;
+  success: {
+    documentPath: string;
+    zipPath: string | null;
+    outputDirectory: string;
+    imagePaths: string[];
+    historyFull?: boolean;
+  } | null;
   onFormat(value: "docx" | "pdf"): void;
   onZip(value: boolean): void;
   onExport(): void;
@@ -36,6 +46,60 @@ const order = [
   "section",
   "other",
 ];
+function ExportActions({
+  result,
+  sessionId,
+}: {
+  result: NonNullable<Props["success"]>;
+  sessionId: string;
+}) {
+  const [notice, setNotice] = useState("");
+  const [pending, setPending] = useState(false);
+  const run = async (target: "folder" | "brief" | "copy") => {
+    if (pending) return;
+    setPending(true);
+    setNotice("");
+    try {
+      const response =
+        target === "copy"
+          ? await window.patentApi.clipboard.writeText(result.outputDirectory)
+          : await window.patentApi.exports.openDesignResult?.({
+              sessionId,
+              documentPath: result.documentPath,
+              target,
+            });
+      if (!response?.ok) throw new Error();
+      if (target === "copy") setNotice("文件夹路径已复制");
+    } catch {
+      setNotice(
+        target === "copy"
+          ? "复制失败，请手动复制上方路径。"
+          : "无法打开，请检查文件位置或默认打开程序。",
+      );
+    } finally {
+      setPending(false);
+    }
+  };
+  return (
+    <>
+      <p className="der-path" title={result.outputDirectory}>
+        {result.outputDirectory}
+      </p>
+      <div className="der-actions">
+        <button type="button" disabled={pending} onClick={() => void run("folder")}>
+          打开导出文件夹
+        </button>
+        <button type="button" disabled={pending} onClick={() => void run("brief")}>
+          打开简要说明
+        </button>
+        <button type="button" disabled={pending} onClick={() => void run("copy")}>
+          复制文件夹路径
+        </button>
+      </div>
+      {notice && <p>{notice}</p>}
+    </>
+  );
+}
 export function DesignExportReview(p: Props) {
   const [preview, setPreview] = useState<string | null>(null);
   const [imagesOpen, setImagesOpen] = useState(false);
@@ -198,13 +262,35 @@ export function DesignExportReview(p: Props) {
               {p.error}
             </p>
           ) : null}
-          {p.success ? (
-            <section role="status" className="der-success">
-              <strong>导出完成 · {p.success.imagePaths.length} 张 JPG</strong>
-              <p>{p.success.outputDirectory}</p>
-              {p.success.historyFull ? <p>导出历史已满，本次文件已生成，未新增历史记录。</p> : null}
-            </section>
-          ) : null}
+          <StandardDialog
+            open={!!p.success}
+            title="导出完成"
+            portal
+            movable
+            onCancel={p.onDismiss}
+            footer={
+              <button type="button" className="primary-button" onClick={p.onDismiss}>
+                完成
+              </button>
+            }
+          >
+            {p.success && (
+              <section role="status" className="der-success">
+                <strong>
+                  <CircleCheck size={20} aria-hidden />
+                  {p.success.imagePaths.length
+                    ? `${p.success.imagePaths.length} 张 JPG`
+                    : "仅导出简要说明"}{" "}
+                  · {p.success.documentPath.toLowerCase().endsWith(".pdf") ? "PDF" : "DOCX"}
+                  {p.success.zipPath ? " · ZIP" : ""}
+                </strong>
+                <ExportActions result={p.success} sessionId={p.sessionId} />
+                {p.success.historyFull ? (
+                  <p>导出历史已满，本次文件已生成，未新增历史记录。</p>
+                ) : null}
+              </section>
+            )}
+          </StandardDialog>
         </aside>
       </div>
       {selected && p.previewUrls[selected.viewId] ? (

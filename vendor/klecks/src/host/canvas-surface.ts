@@ -20,18 +20,18 @@ export class HostCanvasSurface {
     private showEdges = true;
     private controlBox: { kind: 'crop' | 'transform'; bounds: KlecksTransformBounds; matrix: KlecksTransformMatrix } | null = null;
     private idleControlBox: typeof this.controlBox = null;
-    showIdleControls(box: typeof this.controlBox): void {
+    showIdleControls(box: typeof this.controlBox, redraw = true): void {
         const previous = this.idleControlBox;
         if (previous === box || (previous?.kind === 'crop' && box?.kind === 'crop' &&
             previous.bounds.width === box.bounds.width && previous.bounds.height === box.bounds.height)) return;
         this.idleControlBox = box;
-        this.redraw();
+        if (redraw) this.redraw();
     }
     previewControlBox(box: typeof this.controlBox, redraw = true): void { this.controlBox = box; if(redraw)this.redraw(); }
 
     setPixelGrid(show: boolean): void { this.showPixelGrid = show; this.redraw(); }
     setSelectionEdges(show: boolean): void { this.showEdges = show; this.redraw(); }
-    previewZoom(rect: typeof this.zoomRect): void { this.zoomRect = rect; this.redraw(); }
+    previewZoom(rect: typeof this.zoomRect, redraw = true): void { this.zoomRect = rect; if(redraw)this.redraw(); }
 
     constructor(private readonly container: HTMLElement, private readonly workspace: HostWorkspace, onResize?: () => void) {
         this.canvas.tabIndex = 0;
@@ -60,11 +60,11 @@ export class HostCanvasSurface {
     }
 
     /** An open tool path, never a committed/closed selection or document raster. */
-    previewPolygon(points:readonly (readonly [number,number])[]|null,mode='replace'):void {
+    previewPolygon(points:readonly (readonly [number,number])[]|null,mode='replace',redraw=true):void {
         if(this.disposed)return;
         const id=this.workspace.activeId;
         this.polygonPreview=points?.length&&id?{id,points:points.map(p=>[p[0],p[1]] as const),mode}:null;
-        this.redraw();
+        if(redraw)this.redraw();
     }
 
     /** Takes ownership of the preview canvas; previous previews are released immediately. */
@@ -81,15 +81,24 @@ export class HostCanvasSurface {
         if (redraw) this.redraw();
     }
 
-    private drawTransparency(context: CanvasRenderingContext2D, x: number, y: number, width: number, height: number, viewport: {width: number; height: number}): void {
-        context.fillStyle = '#fff'; context.fillRect(x, y, width, height);
-        // Screen-aligned tiles are independent of document resolution.
-        context.fillStyle = '#d1d5db';
-        for (let row = Math.max(0, Math.floor(y / 8) * 8); row < Math.min(viewport.height, y + height); row += 8) {
-            for (let col = Math.max(0, Math.floor(x / 8) * 8); col < Math.min(viewport.width, x + width); col += 8) {
-                if ((Math.floor(col / 8) + Math.floor(row / 8)) % 2 === 0) context.fillRect(col, row, 8, 8);
-            }
+    private checkerboard: CanvasPattern | null = null;
+
+    private drawTransparency(context: CanvasRenderingContext2D, x: number, y: number, width: number, height: number): void {
+        if (!this.checkerboard) {
+            const tile = document.createElement('canvas');
+            tile.width = tile.height = 16;
+            const brush = tile.getContext('2d')!;
+            brush.fillStyle = '#fff';
+            brush.fillRect(0, 0, 16, 16);
+            brush.fillStyle = '#d1d5db';
+            brush.fillRect(0, 0, 8, 8);
+            brush.fillRect(8, 8, 8, 8);
+            this.checkerboard = context.createPattern(tile, 'repeat');
         }
+        // The caller clips to the image and sets image smoothing for the next draw.
+        context.imageSmoothingEnabled = false;
+        context.fillStyle = this.checkerboard ?? '#fff';
+        context.fillRect(x, y, width, height);
     }
 
     redraw(): void {
@@ -123,14 +132,14 @@ export class HostCanvasSurface {
             context.save();
             context.beginPath(); context.rect(view.x + cropBounds.left * scale, view.y + cropBounds.top * scale, cropBounds.width * scale, cropBounds.height * scale); context.clip();
             context.beginPath(); context.rect(x, y, bounds.width * scale, bounds.height * scale); context.clip();
-            this.drawTransparency(context, x, y, bounds.width * scale, bounds.height * scale, box);
+            this.drawTransparency(context, x, y, bounds.width * scale, bounds.height * scale);
             context.imageSmoothingEnabled = scale < 1;
             context.drawImage(canvas, x, y, bounds.width * scale, bounds.height * scale);
             context.restore();
         }
         context.save();
         context.beginPath(); context.rect(view.x, view.y, documentWidth, documentHeight); context.clip();
-        this.drawTransparency(context, view.x, view.y, documentWidth, documentHeight, box);
+        this.drawTransparency(context, view.x, view.y, documentWidth, documentHeight);
         context.imageSmoothingEnabled = scale < 1;
         if (this.compositePreview && this.compositePreview.id !== this.workspace.activeId) {
             this.compositePreview.canvas.width = 1; this.compositePreview.canvas.height = 1; this.compositePreview = null;
@@ -200,6 +209,7 @@ export class HostCanvasSurface {
     }
 
     destroy(): void {
+        this.checkerboard = null;
         if (this.disposed) return;
         this.disposed = true; this.resize.disconnect(); this.canvas.remove();
         this.preview = null;

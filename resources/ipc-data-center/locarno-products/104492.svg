@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 224" aria-label="猫抓柱" role="img">
+<defs>
+<pattern id="grid" width="17" height="17" patternUnits="userSpaceOnUse">
+<path d="M17 0H0v17" stroke="#d9e7fa" fill="none" stroke-width=".85"/>
+</pattern>
+</defs>
+<rect width="320" y="10" height="204" fill="url(#grid)"/>
+<g stroke="#8caee1" fill="none" stroke-width="1">
+<path d="M46 34h84M46 175h47M174 196l69-32M76 181l96 21" stroke-dasharray="3 4"/>
+<path d="M54 34v141m-4-137 8-8m-8 149 8-8m15 11 8-4m87 27 8-6m-6 1 76-34m-6-3 7 7M76 180l97 22M241 42h33m-17-16v32" />
+</g>
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="59.93" ry="8" fill="#dfeafc"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width=".96" stroke-linejoin="round" stroke-linecap="round" transform="translate(77.08 13.91) scale(1.65839)">
+<path fill="url(#edge)" d="M14 84v8a36 10.26 0 0 0 72 0V84"/>
+<ellipse fill="#f6faff" cx="50" cy="84" rx="36" ry="10.26"/>
+<path d="M39 22v62a11 3.13 0 0 0 22 0V22"/>
+<ellipse fill="#f6faff" cx="50" cy="22" rx="11" ry="3.13"/>
+<path fill="none" d="M39 26l22 3"/>
+<path fill="none" d="M39 30l22 3"/>
+<path fill="none" d="M39 34l22 3"/>
+<path fill="none" d="M39 38l22 3"/>
+<path fill="none" d="M39 42l22 3"/>
+<path fill="none" d="M39 46l22 3"/>
+<path fill="none" d="M39 50l22 3"/>
+<path fill="none" d="M39 54l22 3"/>
+<path fill="none" d="M39 58l22 3"/>
+<path fill="none" d="M39 62l22 3"/>
+<path fill="none" d="M39 66l22 3"/>
+<path fill="none" d="M39 70l22 3"/>
+<path fill="none" d="M39 74l22 3"/>
+<path fill="none" d="M39 78l22 3"/>
+<path fill="url(#edge)" d="M24 15v8a26 7.41 0 0 0 52 0V15"/>
+<ellipse fill="#f6faff" cx="50" cy="15" rx="26" ry="7.41"/>
+<path fill="none" d="M71 22 71 49"/>
+<circle cx="71" cy="56" r="8"/>
+</g>
+</svg>

@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="缝纫机线轴" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="88.67" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="0.9" stroke-linejoin="round" stroke-linecap="round" transform="translate(17.89 -38.53) scale(2.84214)">
+<path d="M24 37v26a26 7.41 0 0 0 52 0V37"/>
+<ellipse fill="#f6faff" cx="50" cy="37" rx="26" ry="7.41"/>
+<path d="M18 32v5a32 9.12 0 0 0 64 0V32"/>
+<ellipse fill="#f6faff" cx="50" cy="32" rx="32" ry="9.12"/>
+<path d="M18 64v5a32 9.12 0 0 0 64 0V64"/>
+<ellipse fill="#f6faff" cx="50" cy="64" rx="32" ry="9.12"/>
+<ellipse fill="url(#edge)" cx="50" cy="32" rx="9" ry="3"/>
+<path fill="none" d="M25 45h50M25 52h50M25 59h50"/>
+</g>
+</svg>

@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="躺骑人力脚踏车" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="161.03" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.31" stroke-linejoin="round" stroke-linecap="round" transform="translate(62.93 0.98) scale(1.9413)">
+<circle fill="url(#edge)" cx="18" cy="67" r="16"/>
+<circle fill="#f6faff" cx="18" cy="67" r="13"/>
+<g transform="rotate(0 18 67)">
+<path fill="none" d="M18 67 18 54"/>
+</g>
+<g transform="rotate(45 18 67)">
+<path fill="none" d="M18 67 18 54"/>
+</g>
+<g transform="rotate(90 18 67)">
+<path fill="none" d="M18 67 18 54"/>
+</g>
+<g transform="rotate(135 18 67)">
+<path fill="none" d="M18 67 18 54"/>
+</g>
+<g transform="rotate(180 18 67)">
+<path fill="none" d="M18 67 18 54"/>
+</g>
+<g transform="rotate(225 18 67)">
+<path fill="none" d="M18 67 18 54"/>
+</g>
+<g transform="rotate(270 18 67)">
+<path fill="none" d="M18 67 18 54"/>
+</g>
+<g transform="rotate(315 18 67)">
+<path fill="none" d="M18 67 18 54"/>
+</g>
+<circle cx="18" cy="67" r="3"/>
+<g transform="translate(100 0) scale(-1 1)">
+<circle fill="url(#edge)" cx="18" cy="67" r="16"/>
+<circle fill="#f6faff" cx="18" cy="67" r="13"/>
+<g transform="rotate(0 18 67)">
+<path fill="none" d="M18 67 18 54"/>
+</g>
+<g transform="rotate(45 18 67)">
+<path fill="none" d="M18 67 18 54"/>
+</g>
+<g transform="rotate(90 18 67)">
+<path fill="none" d="M18 67 18 54"/>
+</g>
+<g transform="rotate(135 18 67)">
+<path fill="none" d="M18 67 18 54"/>
+</g>
+<g transform="rotate(180 18 67)">
+<path fill="none" d="M18 67 18 54"/>
+</g>
+<g transform="rotate(225 18 67)">
+<path fill="none" d="M18 67 18 54"/>
+</g>
+<g transform="rotate(270 18 67)">
+<path fill="none" d="M18 67 18 54"/>
+</g>
+<g transform="rotate(315 18 67)">
+<path fill="none" d="M18 67 18 54"/>
+</g>
+<circle cx="18" cy="67" r="3"/>
+</g>
+<path fill="none" d="M18 68L45 56L84 69M45 56L29 27M48 58L60 32L76 34"/>
+<g transform="rotate(-29 30 31)">
+<rect x="25" y="25" width="11" height="35" rx="4"/>
+</g>
+</g>
+</svg>

@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="计算机操纵杆" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="80.97" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.25" stroke-linejoin="round" stroke-linecap="round" transform="translate(53.97 6.11) scale(2.03896)">
+<path fill="#f6faff" d="M11.5 73 29.5 61.3 92.5 61.3 74.5 73Z"/>
+<path fill="url(#edge)" d="M74.5 73 92.5 61.3 92.5 75.3 74.5 87Z"/>
+<rect x="11.5" y="73" width="63" height="14" rx="0"/>
+<ellipse cx="49" cy="70" rx="16" ry="6"/>
+<path fill="url(#edge)" d="M44 69L56 28L63 29L54 70Z"/>
+<circle fill="url(#edge)" cx="60" cy="24" r="14"/>
+<circle fill="#638ec8" cx="20" cy="77" r="4"/>
+</g>
+</svg>

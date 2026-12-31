@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="蚊香" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="77.21" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.27" stroke-linejoin="round" stroke-linecap="round" transform="translate(59.35 4.36) scale(2.01282)">
+<path fill="none" d="M89 49A39 39 0 1 0 50 89A34 34 0 1 0 16 55A29 29 0 1 0 45 26A24 24 0 1 0 69 50A19 19 0 1 0 50 69A14 14 0 1 0 36 55A9 9 0 1 0 45 46"/>
+<circle fill="url(#edge)" cx="46" cy="49" r="5"/>
+</g>
+</svg>

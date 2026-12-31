@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="水疗设备［医疗设备］" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="172.15" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.18" stroke-linejoin="round" stroke-linecap="round" transform="translate(53.03 7.76) scale(2.16092)">
+<path d="M6 39H93L80 77H20Z"/>
+<ellipse cx="49" cy="39" rx="43" ry="12"/>
+<ellipse fill="url(#edge)" cx="49" cy="39" rx="34" ry="7"/>
+<circle cx="36" cy="59" r="6"/>
+<circle fill="#f6faff" cx="36" cy="59" r="3.84"/>
+<circle cx="56" cy="59" r="6"/>
+<circle fill="#f6faff" cx="56" cy="59" r="3.84"/>
+<circle cx="73" cy="59" r="6"/>
+<circle fill="#f6faff" cx="73" cy="59" r="3.84"/>
+<path fill="none" d="M77 35 77 13 61 13 61 22"/>
+</g>
+</svg>

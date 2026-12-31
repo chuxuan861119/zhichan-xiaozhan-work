@@ -154,7 +154,7 @@
         function setDatabaseInitializationState(isInitializing) {
             const classificationInput = document.getElementById('classificationInput');
             const contentArea = document.getElementById('contentArea');
-            const buttonIds = ['queryIPCBtn', 'preExamBtn', 'priorityBtn', 'dictionaryBtn', 'protectionBtn', 'clearBtn', 'exactMatchBtn'];
+            const buttonIds = ['locMode', 'queryIPCBtn', 'preExamBtn', 'priorityBtn', 'dictionaryBtn', 'protectionBtn', 'clearBtn', 'exactMatchBtn'];
             if (classificationInput) classificationInput.disabled = isInitializing;
             buttonIds.forEach(id => {
                 const button = document.getElementById(id);
@@ -384,10 +384,10 @@
             const modal = document.getElementById('ipcDetailModal');
             openToolModal(modal);
             
-            let normalizedCode = code.toUpperCase().trim();
+            let normalizedCode = normalizeClassificationInput(code);
             if (!normalizedCode.includes('/') && /^[A-H]\d{2}[A-Z]?\d+$/.test(normalizedCode)) {
                 const possibleMainGroup = `${normalizedCode}/00`;
-                if (ipcDictionary[possibleMainGroup]) normalizedCode = possibleMainGroup;
+                if (ipcLookup(possibleMainGroup)) normalizedCode = possibleMainGroup;
             }
             
             currentIpcCode = normalizedCode;
@@ -518,7 +518,7 @@
             
             if (currentIpcType === '大组' || currentIpcType === '小组') {
                 const subclassCode = targetCode.substring(0, 4);
-                if (ipcDictionary[subclassCode]) {
+                if (canQueryPreExamSubclass(subclassCode)) {
                     targetCode = subclassCode;
                     displayNote = `<div class="mb-3 bg-blue-50 border border-blue-200 rounded-lg p-2 text-xs text-blue-700 flex items-start"><i class="fa fa-info-circle mr-2 mt-0.5"></i><div><p class="font-medium">已自动切换至上级小类</p><p class="text-blue-600 mt-0.5">当前显示 ${subclassCode} 的预审情况（原分类号：${originalModalCode}）</p></div></div>`;
                 } else {
@@ -531,20 +531,28 @@
             replaceIpcContent(content, () => { content.innerHTML = displayNote + preExamHTML; });
         }
 
+        function preExamLabels(isDeleted) {
+            return isDeleted ? ['原表匹配', '未匹配'] : ['符合', '不符合'];
+        }
+
+        function renderPreExamWarning(info) {
+            return info.isDeleted
+                ? '<p class="text-xs text-amber-700 mt-1">仅按原号查询，请核对对应机构的最新预审分类号原表。</p>'
+                : '';
+        }
+
         function generatePreExamHTMLForModal(code, type) {
+            if (!canQueryPreExamSubclass(code)) {
+                return '<p class="text-sm text-gray-500">预审原表未收录该分类号，请核对对应机构的最新原表。</p>';
+            }
             const preferredRegion = getPreferredRegion();
             const allCenters = [];
             
             for (const [province, centers] of Object.entries(protectionCenterDatabase)) {
                 for (const [centerName, centerData] of Object.entries(centers)) {
                     const ipcClassifications = centerData.ipc || [];
-                    let isMatch = false;
-                    for (const centerClass of ipcClassifications) {
-                        if (code === centerClass || code.startsWith(centerClass) || centerClass.startsWith(code)) {
-                            isMatch = true;
-                            break;
-                        }
-                    }
+                    if (!ipcClassifications.length) continue; // 仅收录外观设计的中心不参与 IPC 统计。
+                    const isMatch = matchesPreExamCode(code, ipcClassifications);
                     allCenters.push({ 
                         province, 
                         name: centerName, 
@@ -573,7 +581,8 @@
                 else centersByProvince[center.province].unmatched.push(center);
             });
             
-            const codeTitleInfo = parseDeletedIpcTitle(ipcDictionary[code] || '', code);
+            const codeTitleInfo = parseDeletedIpcTitle(ipcLookup(code) || '', code);
+            const [matchedLabel, unmatchedLabel] = preExamLabels(codeTitleInfo.isDeleted);
             let html = `<div class="space-y-3">`;
             html += `<div class="border-b border-gray-200 pb-2 mb-3 space-y-2">
                 <div class="flex items-center gap-2 flex-wrap">
@@ -582,6 +591,7 @@
                     ${renderClassificationTypeBadge(type)}
                     ${renderDeletedIpcBadge(codeTitleInfo.isDeleted)}
                 </div>
+                ${renderPreExamWarning(codeTitleInfo)}
                 <div class="w-full">${renderIpcTitleContent(codeTitleInfo, 'text-xs text-gray-600', 'text-[10px] text-gray-500 italic')}</div>
             </div>`;
             
@@ -590,8 +600,8 @@
             
             if (totalMatched > 0 || totalUnmatched > 0) {
                 html += `<div class="flex items-center justify-between text-xs text-gray-500 mb-3 px-1">
-                    <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-green-500"></span> 符合 ${totalMatched}</span>
-                    <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-gray-400"></span> 不符合 ${totalUnmatched}</span>
+                    <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-green-500"></span> ${matchedLabel} ${totalMatched}</span>
+                    <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-gray-400"></span> ${unmatchedLabel} ${totalUnmatched}</span>
                 </div>`;
             }
             
@@ -606,7 +616,7 @@
                                 <span class="text-xs font-bold ${isPreferred ? 'text-[#2046B5]' : 'text-gray-600'} truncate">${province}</span>
                                 ${isPreferred ? '<span class="flex-shrink-0 text-[9px] bg-[#2046B5] text-white px-1.5 py-0.5 rounded-full whitespace-nowrap">默认</span>' : ''}
                             </div>
-                            <span class="text-[10px] text-gray-400 flex-shrink-0">${provinceData.matched.length}符合/${provinceData.unmatched.length}不符合</span>
+                            <span class="text-[10px] text-gray-400 flex-shrink-0">${provinceData.matched.length}${matchedLabel}/${provinceData.unmatched.length}${unmatchedLabel}</span>
                         </div>`;
                     
                     if (provinceData.matched.length > 0) {
@@ -624,7 +634,7 @@
                         html += `<div class="grid grid-cols-3 gap-1.5">`;
                         provinceData.unmatched.forEach(center => {
                             const displayName = center.shortName || center.name.replace('保护中心', '');
-                            html += `<div class="bg-gray-100 border border-gray-300 rounded-md py-1.5 px-1 text-center overflow-hidden" title="${center.name}（不符合）">
+                            html += `<div class="bg-gray-100 border border-gray-300 rounded-md py-1.5 px-1 text-center overflow-hidden" title="${center.name}（${unmatchedLabel}）">
                                 <span class="text-[10px] font-medium text-gray-600 truncate block leading-tight">${displayName}${center.isProvinceCenter ? '<span class="text-gray-400 text-[9px] ml-0.5">·省</span>' : ''}</span>
                             </div>`;
                         });
@@ -649,29 +659,31 @@
 
         function generateIpcDetailContent(code) {
             const content = document.getElementById('ipcDetailContent');
-            const query = code.toUpperCase().trim();
+            const query = normalizeClassificationInput(code);
             let normalizedQuery = query;
             if (!query.includes('/') && /^[A-H]\d{2}[A-Z]?\d+$/.test(query)) {
                 const possibleMainGroup = `${query}/00`;
-                if (ipcDictionary[possibleMainGroup]) normalizedQuery = possibleMainGroup;
+                if (ipcLookup(possibleMainGroup)) normalizedQuery = possibleMainGroup;
             }
-            if (ipcDictionary[normalizedQuery]) {
+            if (ipcLookup(normalizedQuery)) {
                 const type = getClassificationType(normalizedQuery);
                 let detailContent = '';
                 const getItems = (key) => getIndexedItems(key, normalizedQuery);
-                if (type === '部') detailContent = renderDetailSection(normalizedQuery, getItems('sections'), '大类');
+                if (window.ipcHistory?.deleted[normalizedQuery]) detailContent = renderDetailDefault(normalizedQuery, type);
+                else if (type === '部') detailContent = renderDetailSection(normalizedQuery, getItems('sections'), '大类');
                 else if (type === '大类') detailContent = renderDetailSection(normalizedQuery, getItems('classes'), '小类');
                 else if (type === '小类') detailContent = renderDetailSection(normalizedQuery, getItems('subclasses'), '大组');
                 else if (type === '大组') detailContent = renderDetailSection(normalizedQuery, getItems('mainGroups'), '小组');
                 else detailContent = renderDetailDefault(normalizedQuery, type);
-                replaceIpcContent(content, () => { content.innerHTML = detailContent; });
+                const revision = renderIpcRevision(normalizedQuery, true);
+                replaceIpcContent(content, () => { content.innerHTML = revision + detailContent; });
             } else {
                 replaceIpcContent(content, () => { content.innerHTML = `<div class="text-center text-gray-500 py-8"><i class="fa fa-exclamation-circle text-3xl mb-2 opacity-50"></i><p class="text-sm">未找到分类号 ${escapeHTML(code)} 的详细信息</p></div>`; });
             }
         }
 
         function renderDetailSection(code, items, childType) {
-            const titleInfo = parseDeletedIpcTitle(ipcDictionary[code], code);
+            const titleInfo = parseDeletedIpcTitle(ipcLookup(code), code);
             return `<div class="space-y-3 text-xs"><div class="border-b pb-2"><div class="flex items-center justify-between gap-2"><div class="flex items-center gap-2 flex-wrap"><h4 class="text-base font-bold text-[#2046B5]">${code}</h4>${renderDotGroupBadge(titleInfo.dotGroup)}${renderClassificationTypeBadge(getClassificationType(code))}${renderDeletedIpcBadge(titleInfo.isDeleted)}</div></div>${renderIpcTitleContent(titleInfo, 'text-gray-700 font-medium mt-1', 'text-[11px] text-gray-500 italic')}</div><div><h5 class="text-sm font-semibold text-gray-700 mb-2">下属${childType} (${items.length})</h5><div class="space-y-1.5 max-h-[400px] overflow-y-auto">${items.map(item => {
                 const itemTitleInfo = parseDeletedIpcTitle(item.title, item.code);
                 return `<div class="bg-blue-50 rounded p-2 cursor-pointer hover:bg-blue-100" onclick="openIpcDetailModal('${item.code}')"><div class="flex items-start gap-2"><div class="flex items-center gap-2 flex-wrap min-w-0 flex-1"><span class="font-semibold text-[#2046B5]">${item.code}</span>${renderDotGroupBadge(itemTitleInfo.dotGroup)}<span class="bg-blue-100 text-blue-800 text-[9px] px-1 py-0.25 rounded">${childType}</span>${renderDeletedIpcBadge(itemTitleInfo.isDeleted)}</div></div><div class="mt-1">${renderIpcTitleContent(itemTitleInfo, 'text-gray-600', 'text-[11px] text-gray-500 italic')}</div></div>`;
@@ -679,7 +691,7 @@
         }
 
         function renderDetailDefault(code, type) {
-            const titleInfo = parseDeletedIpcTitle(ipcDictionary[code], code);
+            const titleInfo = parseDeletedIpcTitle(ipcLookup(code), code);
             return `<div class="space-y-3 text-xs"><div class="border-b pb-2"><div class="flex items-center justify-between gap-2"><div class="flex items-center gap-2 flex-wrap"><h4 class="text-base font-bold text-[#2046B5]">${code}</h4>${renderDotGroupBadge(titleInfo.dotGroup)}${renderClassificationTypeBadge(type)}${renderDeletedIpcBadge(titleInfo.isDeleted)}</div></div>${renderIpcTitleContent(titleInfo, 'text-gray-700 font-medium mt-1', 'text-[11px] text-gray-500 italic')}</div></div>`;
         }
 
@@ -695,7 +707,7 @@
         function goToParentClassification() {
             if (currentModalView !== 'ipc') return;
             const parentCode = getParentClassification(currentIpcCode, currentIpcType);
-            if (parentCode && ipcDictionary[parentCode]) {
+            if (parentCode && ipcLookup(parentCode)) {
                 currentModalView = 'ipc';
                 openIpcDetailModal(parentCode);
             }
@@ -751,56 +763,98 @@
             replaceIpcContent(content, () => { content.innerHTML = html; });
         }
 
+        function arrangeCenterPicker(){
+          const centerPicker = document.getElementById("protectionCenterContent");
+          if(!centerPicker.clientWidth) return;
+          const columns=Number(getComputedStyle(centerPicker).getPropertyValue('--columns')) || 1;
+          let index=0;
+          for(const child of centerPicker.children) {
+            const isPanel=child.classList.contains('center-options');
+            if (!isPanel) index++;
+            const row=Math.floor((index-1)/columns);
+            child.style.order=String(row*2+Number(isPanel));
+          }
+        }
+
+
         function generateProtectionCenterList() {
-            const content = document.getElementById('protectionCenterContent');
-            const preferredRegion = getPreferredRegion();
-            let regions = Object.keys(protectionCenterDatabase);
-            if (preferredRegion && regions.includes(preferredRegion)) {
-                regions = regions.sort((a, b) => (a === preferredRegion ? -1 : b === preferredRegion ? 1 : 0));
+          const centerPicker = document.getElementById("protectionCenterContent");
+          const preferred=getPreferredRegion();
+          const provinces=Object.keys(protectionCenterDatabase);
+          if (provinces.includes(preferred)) provinces.unshift(...provinces.splice(provinces.indexOf(preferred),1));
+          const nodes=document.createDocumentFragment();
+          for(const province of provinces) {
+            const names=Object.keys(protectionCenterDatabase[province]);
+            const direct=['北京','天津','上海','重庆'].includes(province)&&names.length===1;
+            const header=document.createElement('button');
+            header.type='button';
+            header.className='center-region'+(direct?' singleCenter':'');
+            if(province===preferred)header.classList.add('preferred');
+            const label=direct?names[0]:province;
+            header.innerHTML=`<span>${escapeHTML(label)}</span>${direct?'':`<small>${names.length} 家中心</small>`}<i aria-hidden="true" class="fa fa-angle-${direct?'right':'down'}"></i>`;
+            header.setAttribute('aria-label',(province===preferred?'常用地区，':'')+label+(direct?'':'，'+names.length+' 家保护中心'));
+            nodes.append(header);
+            if(direct){
+              header.onclick=()=>showProtectionCenterContent(province,names[0]);
+              continue;
             }
-            let html = '';
-            for (const province of regions) {
-                const centers = protectionCenterDatabase[province];
-                const centerNames = Object.keys(centers);
-                const centerCount = centerNames.length;
-                const isPreferred = province === preferredRegion;
-                const headerBg = isPreferred ? 'bg-blue-50 border-blue-200' : 'bg-gray-50 border-gray-200';
-                const headerText = isPreferred ? 'text-[#2046B5]' : 'text-gray-800';
-                const preferredTag = isPreferred ? '<span class="text-[8px] bg-[#2046B5] text-white px-1 py-0.25 rounded ml-1.5">默认</span>' : '';
-                const isMunicipality = ['北京', '天津', '上海', '重庆'].includes(province);
-                if (!isMunicipality || centerCount > 1) {
-                    html += `<div class="mb-4 last:mb-0"><div class="flex items-center justify-between ${headerBg} rounded-lg px-4 py-3 cursor-pointer hover:bg-gray-100 transition-colors border" onclick="toggleProvince('${province}')" id="province-${province}-header"><h4 class="font-medium ${headerText} flex items-center">${province}${preferredTag}</h4><div class="flex items-center"><span class="text-xs text-gray-500 mr-2">${centerCount} 个保护中心</span><i class="fa fa-chevron-down text-gray-500 transition-transform duration-300" id="province-${province}-icon"></i></div></div><div class="ml-2 mt-1 space-y-1 hidden" id="province-${province}-content">`;
-                    centerNames.forEach(centerName => {
-                        html += `<div class="bg-white border border-gray-200 rounded-lg px-4 py-2.5 cursor-pointer hover:bg-blue-50 hover:border-blue-300 transition-colors" onclick="showProtectionCenterContent('${province}', '${centerName.replace(/'/g, "\\'")}')"><div class="flex items-center justify-between"><h5 class="font-medium text-gray-800">${centerName}</h5><i class="fa fa-angle-right text-gray-400"></i></div></div>`;
-                    });
-                    html += `</div></div>`;
-                } else {
-                    const centerName = centerNames[0];
-                    html += `<div class="mb-4 last:mb-0"><div class="bg-white border border-gray-200 rounded-lg px-4 py-3 cursor-pointer hover:bg-blue-50 hover:border-blue-300 transition-colors ${isPreferred ? 'ring-2 ring-[#2046B5] ring-opacity-50' : ''}" onclick="showProtectionCenterContent('${province}', '${centerName.replace(/'/g, "\\'")}')"><div class="flex items-center justify-between"><h4 class="font-medium ${headerText} flex items-center">${centerName}${preferredTag}</h4><i class="fa fa-angle-right text-gray-400"></i></div></div></div>`;
-                }
+            header.id=`province-${province}-header`;
+            const panel=document.createElement('div');
+            panel.className='center-options hidden';
+            panel.id=`province-${province}-content`;
+            panel.setAttribute('role','group');
+            panel.setAttribute('aria-label',province+'的保护中心');
+            header.setAttribute('aria-expanded','false');
+            header.setAttribute('aria-controls',panel.id);
+            header.onclick=()=>toggleProvince(province);
+            for(const name of names) {
+              const item=document.createElement('button');
+              item.type='button';
+              item.textContent=name;
+              if (name.length>15) item.className='center-long-name';
+              item.onclick=()=>showProtectionCenterContent(province,name);
+              panel.append(item);
             }
-            replaceIpcContent(content, () => { content.innerHTML = html; });
+            nodes.append(panel);
+          }
+          centerPicker.replaceChildren(nodes);
+          centerPicker.scrollTop=0;
+          arrangeCenterPicker();
         }
 
         function toggleProvince(province) {
-            const content = document.getElementById(`province-${province}-content`);
-            const icon = document.getElementById(`province-${province}-icon`);
-            if ((content.dataset.workbenchExpanded === 'false' || (content.dataset.workbenchExpanded === undefined && content.classList.contains('hidden')))) {
-                window.workbenchUi.collapse(content, true);
-                icon.style.transform = 'rotate(180deg)';
-            } else {
-                window.workbenchUi.collapse(content, false);
-                icon.style.transform = 'rotate(0deg)';
-            }
+          const centerPicker = document.getElementById("protectionCenterContent");
+          const panel=document.getElementById(`province-${province}-content`);
+          const header=document.getElementById(`province-${province}-header`);
+          const open=header.getAttribute('aria-expanded')!=='true';
+          for (const other of centerPicker.querySelectorAll('[aria-expanded=true]')) {
+            other.setAttribute('aria-expanded','false');
+            document.getElementById(other.getAttribute('aria-controls')).classList.add('hidden');
+          }
+          header.setAttribute('aria-expanded',String(open));
+          panel.classList.toggle('hidden',!open);
+          if (!open) return;
+          // Keep the header and first option visible even for the very last province.
+          const scrollBox=centerPicker.getBoundingClientRect();
+          const from=header.getBoundingClientRect().top-scrollBox.top-5;
+          const to=panel.getBoundingClientRect().bottom-scrollBox.bottom+6;
+          if (from<0) centerPicker.scrollTop+=from;
+          else if (to>0) centerPicker.scrollTop+=Math.min(from,to);
+
         }
 
         function showProtectionCenterContent(province, centerName) {
             viewRevision++;
             closeProtectionCenterModal();
-            updateStatusDisplay(centerName);
             const centerData = protectionCenterDatabase[province][centerName];
+            const designOnly = !centerData.ipc.length && centerData.locarno.length > 0;
+            if (window.locarnoView && (window.locarnoView.active() || designOnly)) {
+                window.locarnoView.center(province, centerName);
+                return;
+            }
+            updateStatusDisplay(centerName);
             const ipcClassifications = centerData.ipc;
-            let content = `<div class="space-y-4"><div id="protectionCenterInfo" class="bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200 rounded-lg p-3 sticky top-4 z-10 shadow-sm"><div class="flex items-center justify-between mb-2"><h3 class="font-semibold text-blue-800 text-sm">${centerName}</h3><span class="bg-blue-200 text-blue-800 text-xs px-2 py-0.5 rounded-full">${province}</span></div><div class="text-[12px] text-blue-700 mb-2"><span id="classificationTypeText">IPC 分类号数量：</span><span class="font-semibold" id="classificationCount">${ipcClassifications.length}</span></div><div class="flex justify-center space-x-2"><button id="ipcButton" class="px-3 py-1 bg-blue-600 text-white text-xs rounded-md hover:bg-blue-700 transition-colors flex-1 max-w-[120px]" onclick="switchClassificationType('ipc', '${province}', '${centerName}')">IPC 分类号</button><button id="locarnoButton" class="px-3 py-1 bg-gray-200 text-gray-700 text-xs rounded-md hover:bg-gray-300 transition-colors flex-1 max-w-[120px]" onclick="switchClassificationType('locarno', '${province}', '${centerName}')">洛迦诺分类号</button></div></div><div class="bg-white border border-gray-200 rounded-lg p-4"><h4 class="font-semibold text-gray-700 mb-3 flex items-center"><i class="fa fa-list-ul mr-2 text-gray-500"></i> <span id="classificationTitle">IPC 分类号列表</span></h4><div id="classificationList">${generateClassificationList(ipcClassifications, 'ipc', centerName)}</div></div></div>`;
+            let content = `<div class="space-y-4"><div id="protectionCenterInfo" class="bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200 rounded-lg p-3 sticky top-4 z-10 shadow-sm"><div class="flex items-center justify-between mb-2"><h3 class="font-semibold text-blue-800 text-sm">${centerName}</h3><span class="bg-blue-200 text-blue-800 text-xs px-2 py-0.5 rounded-full">${province}</span></div><div class="text-[12px] text-blue-700 mb-2"><span id="classificationTypeText">IPC 分类号数量：</span><span class="font-semibold" id="classificationCount">${ipcClassifications.length}</span></div><div class="flex justify-center space-x-2"><button class="text-xs text-blue-700 px-1 whitespace-nowrap" data-policy-region="${province}" data-policy-center="${centerName}">当地政策</button><button id="ipcButton" class="px-3 py-1 bg-blue-600 text-white text-xs rounded-md hover:bg-blue-700 transition-colors flex-1 max-w-[120px]" onclick="switchClassificationType('ipc', '${province}', '${centerName}')">IPC 分类号</button><button id="locarnoButton" class="px-3 py-1 bg-gray-200 text-gray-700 text-xs rounded-md hover:bg-gray-300 transition-colors flex-1 max-w-[120px]" onclick="switchClassificationType('locarno', '${province}', '${centerName}')">洛迦诺分类号</button></div></div><div class="bg-white border border-gray-200 rounded-lg p-4"><h4 class="font-semibold text-gray-700 mb-3 flex items-center"><i class="fa fa-list-ul mr-2 text-gray-500"></i> <span id="classificationTitle">IPC 分类号列表</span></h4><div id="classificationList">${generateClassificationList(ipcClassifications, 'ipc', centerName)}</div></div></div>`;
             updateContentArea(content);
             showFloatingButtons(false);
         }
@@ -810,29 +864,32 @@
                 ? [...classifications].sort((a, b) => compareClassificationCodes(a, b))
                 : [];
             return sortedClassifications.map(cls => {
-                const dict = type === 'ipc' ? ipcDictionary : locarnoDictionary;
-                const className = dict[cls] || '暂无详细信息';
+                if (type === 'ipc') {
+                    const info = parseDeletedIpcTitle(ipcLookup(cls) || '暂无详细信息', cls);
+                    return `<div class="border-b border-gray-100 pb-3 mb-3 last:border-0 last:pb-0 last:mb-0">
+                        <div class="flex flex-wrap items-center gap-2 mb-1">
+                            <span class="font-medium text-[#2046B5] cursor-pointer hover:text-[#3572E5] hover:underline" onclick="animateCodeToInput('${cls}', event)" title="点击填入搜索框">${cls}</span>
+                            ${renderDeletedIpcBadge(info.isDeleted)}
+                        </div>
+                        ${renderIpcTitleContent(info, 'text-sm text-gray-600')}
+                        ${renderPreExamWarning(info)}
+                    </div>`;
+                }
+                const className = locarnoDictionary[cls] || '暂无详细信息';
                 let displayText = className, noteText = '';
                 if (className.includes('注：')) {
                     const noteIndex = className.indexOf('注：');
                     displayText = className.substring(0, noteIndex).trim();
                     noteText = className.substring(noteIndex).trim();
                 }
-                
-                // 洛迦诺分类号(type='locarno')：仅显示蓝色文字，无点击交互
-                if (type === 'locarno') {
-                    return `<div class="border-b border-gray-100 pb-3 mb-3 last:border-0 last:pb-0 last:mb-0"><div class="flex items-center justify-between mb-1"><span class="font-medium text-[#2046B5]">${cls}</span></div><p class="text-sm text-gray-600">${displayText}</p>${noteText ? `<p class="text-xs text-gray-400 mt-1 italic">${noteText}</p>` : ''}</div>`;
-                } 
-                // IPC分类号(type='ipc')：点击触发动画飞入搜索框
-                else {
-                    return `<div class="border-b border-gray-100 pb-3 mb-3 last:border-0 last:pb-0 last:mb-0"><div class="flex items-center justify-between mb-1"><div class="flex items-center"><span class="font-medium text-[#2046B5] cursor-pointer hover:text-[#3572E5] hover:underline transition-colors" onclick="animateCodeToInput('${cls}', event)" title="点击填入搜索框">${cls}</span></div></div><p class="text-sm text-gray-600">${displayText}</p>${noteText ? `<p class="text-xs text-gray-400 mt-1 italic">${noteText}</p>` : ''}</div>`;
-                }
+                return `<div class="border-b border-gray-100 pb-3 mb-3 last:border-0 last:pb-0 last:mb-0"><div class="flex items-center justify-between mb-1"><button type="button" class="font-medium text-[#2046B5] hover:underline" data-open-loc="${cls}"><span>${cls}</span></button></div><p class="text-sm text-gray-600">${displayText}</p>${noteText ? `<p class="text-xs text-gray-400 mt-1 italic">${noteText}</p>` : ''}</div>`;
             }).join('');
         }
 
         function switchClassificationType(type, province, centerName) {
             const centerData = protectionCenterDatabase[province][centerName];
             const classifications = centerData[type];
+            window.scrollTo(0, 0);
             const list = document.getElementById('classificationList');
             window.workbenchUi.replaceContent(list, () => { list.innerHTML = generateClassificationList(classifications, type, centerName); });
             document.getElementById('classificationCount').textContent = classifications.length;
@@ -857,10 +914,10 @@
             if (code.length >= 3) info.classCode = code.substring(0, 3);
             if (code.length >= 4) info.subclassCode = code.substring(0, 4);
             if (code.includes('/')) info.mainGroupCode = `${code.substring(0, code.indexOf('/'))}/00`;
-            info.sectionTitle = ipcDictionary[info.sectionCode] || '';
-            info.classTitle = ipcDictionary[info.classCode] || '';
-            info.subclassTitle = ipcDictionary[info.subclassCode] || '';
-            info.mainGroupTitle = ipcDictionary[info.mainGroupCode] || '';
+            info.sectionTitle = ipcLookup(info.sectionCode) || '';
+            info.classTitle = ipcLookup(info.classCode) || '';
+            info.subclassTitle = ipcLookup(info.subclassCode) || '';
+            info.mainGroupTitle = ipcLookup(info.mainGroupCode) || '';
             return info;
         }
 
@@ -890,7 +947,7 @@
         function getIndexedItems(bucket, parentCode) {
             return getIndexedCodes(bucket, parentCode).map(code => ({
                 code,
-                title: ipcDictionary[code] || ''
+                title: ipcLookup(code) || ''
             }));
         }
 
@@ -939,6 +996,134 @@
             }).join('')}</div>`;
         }
 
+        function renderIpcRevision(code, modal = false) {
+            function links(label, entries) {
+                const codes = entries.filter(entry => entry !== code);
+                if (!codes.length) return '';
+                const buttons = codes.map(entry => {
+                    const action = modal ? "openIpcDetailModal('" + entry + "')" :
+                        "document.getElementById('classificationInput').value='" + entry + "'; queryIPC('" + entry + "')";
+                    return `<button type="button" class="rounded bg-white text-[#2046B5] border border-blue-100 px-2 py-1 hover:bg-blue-100" onclick="${escapeHTML(action)}">${escapeHTML(entry)}</button>`;
+                }).join('');
+                const list = `<div class="flex flex-wrap gap-1 mt-1 max-h-[260px] overflow-y-auto">${buttons}</div>`;
+                return codes.length > 8
+                    ? `<details><summary class="cursor-pointer text-[#2046B5]">${label}（${codes.length} 个）</summary>${list}</details>`
+                    : `<div>${label}${list}</div>`;
+            }
+            return renderLatestRevision(code, links) + renderEarlierRevisions(code, links);
+        }
+
+        const historyIndexes = new WeakMap();
+
+        // Index row offsets at both endpoints once, without duplicating code strings.
+        function historyIndex(history) {
+            if (historyIndexes.has(history)) return historyIndexes.get(history);
+            const ids = new Map(history.codes.map((code, i) => [code, i]));
+            function offsets(table, width) {
+                const starts = new Uint32Array(ids.size + 1);
+                function visit(accept) {
+                    for (let i = 0; i < table.length; i += width) {
+                        const a = table[i + width - 2], b = table[i + width - 1];
+                        accept(a, i);
+                        if (a !== b) accept(b, i);
+                    }
+                }
+                visit(id => starts[id + 1]++);
+                for (let i = 1; i < starts.length; i++) starts[i] += starts[i - 1];
+                const next = starts.slice();
+                const rows = new Uint32Array(starts[ids.size]);
+                visit((id, row) => { rows[next[id]++] = row; });
+                return id => rows.subarray(starts[id], starts[id + 1]);
+            }
+            const index = { ids, direct: offsets(history.direct, 3), summary: offsets(history.summary, 3),
+                resolved: offsets(history.resolved, 2) };
+            historyIndexes.set(history, index);
+            return index;
+        }
+
+        // Both navigation directions come from the same versioned tuple.
+        function ipcRelations(code, history) {
+            const { codes, direct, resolved, summary, versions } = history;
+            const lookup = historyIndex(history);
+            const id = lookup.ids.get(code);
+            const groups = new Map();
+            const neighbors = new Set();
+            let hasDestination = false;
+            function add(label, other) {
+                if (!groups.has(label)) groups.set(label, []);
+                groups.get(label).push(codes[other]);
+            }
+            if (id !== undefined) {
+                for (const table of [direct, summary]) {
+                    const aggregate = table === summary;
+                    const suffix = aggregate ? '（下属组汇总）' : '';
+                    for (const i of (aggregate ? lookup.summary : lookup.direct)(id)) {
+                        const from = table[i + 1], to = table[i + 2];
+                        const index = table[i];
+                        const version = versions[index];
+                        if (!aggregate) neighbors.add(id === from ? to : from);
+                        if (id === from && history.deleted[code]?.[1] === version) hasDestination = true;
+                        if (index === versions.length - 1) continue; // Shown in the current edition card.
+                        if (from === to) groups.set(version + ' · 原号保留，见当版修订对照', []);
+                        else if (id === from) add(version + ' · 转入' + suffix, to);
+                        else add(versions[index - 1] + ' · 来源' + suffix, from);
+                    }
+                }
+                for (const i of lookup.resolved(id)) {
+                    const from = resolved[i], to = resolved[i + 1];
+                    if (id === from && !neighbors.has(to)) add('跨版追溯至现行号', to);
+                    if (id === to && !neighbors.has(from)) add('跨版追溯到的旧号', from);
+                }
+            }
+            return { groups, hasDestination };
+        }
+
+        function renderEarlierRevisions(code, links) {
+            const history = window.ipcHistory;
+            if (!history) return '';
+            const { groups, hasDestination } = ipcRelations(code, history);
+            const deleted = history.deleted[code];
+            const note = history.notes[code];
+            if (!deleted && !note && !groups.size) return '';
+            const parts = [];
+            if (deleted) {
+                const [last, end, edition] = deleted;
+                parts.push(`<strong>${end} 版已删除</strong> · 最后有效版 ${last}`);
+                if (edition && code !== 'H01L') parts.push(`<p>题名参考　${edition} ${last < '2006.01' ? 'WIPO 英文版' : '中文版'}</p>`);
+                if (!hasDestination) parts.push('<p>未查到删除当版可核实的转入号。</p>');
+            }
+            if (note) parts.push('<p>' + escapeHTML(note) + '</p>');
+            for (const [label, entries] of groups) {
+                parts.push(entries.length ? links(label, entries) : '<p>' + label + '</p>');
+            }
+            if (groups.size) parts.push('<p class="text-gray-500">转入可能只涉及部分内容。跨版候选仅供检索，预审和优先审查仍以各自文件为准。</p>');
+            return `<section aria-label="IPC 历史核对" class="mt-2 rounded-lg bg-blue-50 p-3 space-y-2 text-xs text-gray-700 leading-relaxed">${parts.join('')}</section>`;
+        }
+
+        function renderLatestRevision(code, links) {
+            const revision = window.ipcRevision;
+            if (!revision) return '';
+            const { forward, reverse, added, deleted, previousTitles } = revision;
+            const changed = forward[code]?.includes(code);
+            const previous = previousTitles[code];
+            const heading = changed ? '分类位置变化' : revision.indexingCodes.includes(code) ? '新增引得码' : added.includes(code) ? '新增'
+                : deleted.includes(code) ? '删除' : reverse[code] ? '接收转入' : '';
+            if (!heading && !previous) return '';
+            // The RCL is group-level. Subclass navigation summarizes only its actual group transfers.
+            const summary = code === 'B25J' || code === 'B70J' || code === 'B70R';
+            const targets = code === 'B25J' ? ['B70J', 'B70R'] : forward[code] || [];
+            const sources = summary && code !== 'B25J' ? ['B25J'] : reverse[code] || [];
+            const oldTitle = previous ? parseDeletedIpcTitle(previous, code) : null;
+            const oldText = oldTitle ? `<p>2026.01 版　${escapeHTML(oldTitle.dotGroup + oldTitle.searchableTitle)}</p>` : '';
+            const related = links('2027.01 相关号', targets) + links('2026.01 相关号', sources);
+            return `<section class="mt-2 rounded-lg bg-blue-50 p-3 space-y-2 text-xs text-gray-700 leading-relaxed" aria-label="IPC 版本对照">
+                <strong class="text-[#2046B5]">2027.01 · ${heading || '词条修订'}</strong>
+                ${oldText}${related}
+                ${summary ? '<p>按下属组汇总，请查具体组号核对转入范围。</p>' : ''}
+                ${related ? '<p class="text-gray-500">相关号仅供检索参考，预审和优先审查仍按各自文件判断。</p>' : ''}
+            </section>`;
+        }
+
         function queryIPC(classification) {
  viewRevision++;
             if (!ensureClassificationIndexReady()) {
@@ -954,13 +1139,13 @@
             if (!classification) { showToast('请输入分类号'); return; }
             updateStatusDisplay('思考中...');
             const query = normalizeClassificationInput(classification);
-            const isKeywordSearch = /^[\u4e00-\u9fa5]+$/.test(query);
+            const isKeywordSearch = !query.includes('*') && !/^[A-H][0-9A-Z/]*$/.test(query);
             let normalizedQuery = query;
             let searchPattern = query;
             
             if (!query.includes('/') && !query.includes('*') && /^[A-H]\d{2}[A-Z]\d+$/.test(query)) {
                 const possibleMainGroup = `${query}/00`;
-                if (ipcDictionary[possibleMainGroup]) {
+                if (ipcLookup(possibleMainGroup)) {
                     normalizedQuery = possibleMainGroup;
                     searchPattern = possibleMainGroup;
                 }
@@ -970,7 +1155,7 @@
                 searchPattern = query.replace(/\*/g, '');
                 if (!searchPattern.includes('/') && /^[A-H]\d{2}[A-Z]\d+$/.test(searchPattern)) {
                     const possibleMainGroup = `${searchPattern}/00`;
-                    if (ipcDictionary[possibleMainGroup]) normalizedQuery = possibleMainGroup;
+                    if (ipcLookup(possibleMainGroup)) normalizedQuery = possibleMainGroup;
                 }
             }
             
@@ -983,9 +1168,9 @@
                 return;
             }
             
-            if (ipcDictionary[normalizedQuery] && !isKeywordSearch) {
+            if (ipcLookup(normalizedQuery) && !isKeywordSearch) {
                 const type = getClassificationType(normalizedQuery);
-                const content = displayExactMatch(normalizedQuery, type, ipcDictionary[normalizedQuery]);
+                const content = displayExactMatch(normalizedQuery, type, ipcLookup(normalizedQuery));
                 queryCache.set(cacheKey, { content, timestamp: Date.now() });
                 updateStatusDisplay('IPC 检索');
                 updateContentArea(content);
@@ -1024,6 +1209,8 @@
                             return `<div class="${highlightClass} rounded-lg p-3 cursor-pointer hover:bg-gray-100 transition-colors" onclick="document.getElementById('classificationInput').value='${safeCodeJs}'; queryIPC('${safeCodeJs}')">
                                 <div class="flex items-center gap-2 flex-wrap"><h4 class="font-semibold ${isExact ? 'text-[#2046B5] text-lg' : 'text-gray-700'}">${safeCodeText}</h4>${renderDotGroupBadge(titleInfo.dotGroup)}${renderClassificationTypeBadge(`${cls.type}${isExact ? '（精确）' : ''}`, 'text-[11px] px-1.5 py-0.5')}${renderDeletedIpcBadge(titleInfo.isDeleted)}</div>
                                 <div class="mt-1">${renderedTitle}</div>
+                                ${cls.alias ? '<p class="mt-1 text-xs text-gray-500">命中旧称　' + highlightText(cls.alias, query) + '</p>' : ''}
+                                ${cls.previous ? '<p class="mt-1 text-xs text-gray-500">命中 2026.01 版　' + highlightText(parseDeletedIpcTitle(cls.previous, cls.code).searchableTitle, query) + '</p>' : ''}
                             </div>`;
                         }).join('')}
                         ${hasMore ? `<div class="text-center py-2 text-xs text-gray-400">还有 ${uniqueResults.length - 50} 个结果，请输入更精确的关键词</div>` : ''}
@@ -1040,7 +1227,10 @@
         function displayExactMatch(code, type, title) {
             let content = '';
             const hierarchy = getHierarchyInfo(code);
-            if (type === '部') content = generateSectionContent(code, title, sortClassificationItems(getIndexedItems('sections', code)), hierarchy);
+            if (window.ipcHistory?.deleted[code]) {
+                // Avoid showing modern children under an obsolete definition.
+                content = '<div class="space-y-3">' + renderDetailDefault(code, type) + renderIpcRevision(code) + '</div>';
+            } else if (type === '部') content = generateSectionContent(code, title, sortClassificationItems(getIndexedItems('sections', code)), hierarchy);
             else if (type === '大类') content = generateClassContent(code, title, sortClassificationItems(getIndexedItems('classes', code)), hierarchy);
             else if (type === '小类') content = generateSubclassContent(code, title, sortClassificationItems(getIndexedItems('subclasses', code)), hierarchy);
             else if (type === '大组') content = generateMainGroupContent(code, title, getSubgroups(code), hierarchy);
@@ -1057,6 +1247,7 @@
                 <div class="border-b pb-3">
                     <div class="flex items-center gap-2 flex-wrap"><h3 class="text-lg font-bold text-[#2046B5]">${code}</h3>${renderDotGroupBadge(titleInfo.dotGroup)}${renderClassificationTypeBadge(getClassificationType(code), 'text-[11px] px-1.5 py-0.5')}${renderDeletedIpcBadge(titleInfo.isDeleted)}</div>
                     ${renderIpcTitleContent(titleInfo, 'text-gray-700 font-medium mt-2 text-sm', 'text-xs text-gray-500 italic')}
+                    ${renderIpcRevision(code)}
                 </div>
                 <div>
                     <h4 class="text-sm font-semibold text-gray-700 mb-2">下属大类 (${classes.length})</h4>
@@ -1083,6 +1274,7 @@
                 <div class="border-b pb-3">
                     <div class="flex items-center gap-2 flex-wrap"><h3 class="text-lg font-bold text-[#2046B5]">${code}</h3>${renderDotGroupBadge(titleInfo.dotGroup)}${renderClassificationTypeBadge(getClassificationType(code), 'text-[11px] px-1.5 py-0.5')}${renderDeletedIpcBadge(titleInfo.isDeleted)}</div>
                     ${renderIpcTitleContent(titleInfo, 'text-gray-700 font-medium mt-2 text-sm', 'text-xs text-gray-500 italic')}
+                    ${renderIpcRevision(code)}
                 </div>
                 ${generateHierarchyHTML(hierarchy, code)}
                 <div>
@@ -1106,6 +1298,7 @@
                 <div class="border-b pb-3">
                     <div class="flex items-center gap-2 flex-wrap"><h3 class="text-lg font-bold text-[#2046B5]">${code}</h3>${renderDotGroupBadge(titleInfo.dotGroup)}${renderClassificationTypeBadge(getClassificationType(code), 'text-[11px] px-1.5 py-0.5')}${renderDeletedIpcBadge(titleInfo.isDeleted)}</div>
                     ${renderIpcTitleContent(titleInfo, 'text-gray-700 font-medium mt-2 text-sm', 'text-xs text-gray-500 italic')}
+                    ${renderIpcRevision(code)}
                 </div>
                 ${generateHierarchyHTML(hierarchy, code)}
                 <div>
@@ -1135,6 +1328,7 @@
                 <div class="border-b pb-3">
                     <div class="flex items-center gap-2 flex-wrap"><h3 class="text-lg font-bold text-[#2046B5]">${code}</h3>${renderDotGroupBadge(titleInfo.dotGroup)}${renderClassificationTypeBadge(getClassificationType(code), 'text-[11px] px-1.5 py-0.5')}${renderDeletedIpcBadge(titleInfo.isDeleted)}</div>
                     ${renderIpcTitleContent(titleInfo, 'text-gray-700 font-medium mt-2 text-sm', 'text-xs text-gray-500 italic')}
+                    ${renderIpcRevision(code)}
                 </div>
                 ${generateHierarchyHTML(hierarchy, code)}
                 <div>
@@ -1150,6 +1344,7 @@
                 <div class="border-b pb-3">
                     <div class="flex items-center gap-2 flex-wrap"><h3 class="text-lg font-bold text-[#2046B5]">${code}</h3>${renderDotGroupBadge(titleInfo.dotGroup)}${renderClassificationTypeBadge(getClassificationType(code), 'text-[11px] px-1.5 py-0.5')}${renderDeletedIpcBadge(titleInfo.isDeleted)}</div>
                     ${renderIpcTitleContent(titleInfo, 'text-gray-700 font-medium mt-2 text-sm', 'text-xs text-gray-500 italic')}
+                    ${renderIpcRevision(code)}
                 </div>
                 ${generateHierarchyHTML(hierarchy, code)}
             </div>`;
@@ -1264,8 +1459,12 @@
                 return;
             } else if (/^[A-H]\d{2}[A-Z]$/.test(query)) {
                 displayType = '小类';
-                if (!ipcDictionary[query]) {
-                    updateContentArea(`<div class="space-y-4"><div class="text-center py-8"><div class="w-16 h-16 mx-auto mb-4 rounded-full bg-gray-50 flex items-center justify-center"><i class="fa fa-search text-2xl text-gray-400"></i></div><p class="text-gray-500">未找到该分类号的信息</p><p class="text-xs text-gray-400 mt-2">请检查小类代码是否正确</p></div></div>`);
+                if (!canQueryPreExamSubclass(query)) {
+                    if (ipcLookup(query)) {
+                        updateContentArea('<p class="p-6 text-center">此分类号已删除，预审原表未收录该原号。请核对对应机构的最新原表。</p>');
+                    } else {
+                        updateContentArea(`<div class="space-y-4"><div class="text-center py-8"><div class="w-16 h-16 mx-auto mb-4 rounded-full bg-gray-50 flex items-center justify-center"><i class="fa fa-search text-2xl text-gray-400"></i></div><p class="text-gray-500">未找到该分类号的信息</p><p class="text-xs text-gray-400 mt-2">请检查小类代码是否正确</p></div></div>`);
+                    }
                     updateStatusDisplay('预审查询');
                     showFloatingButtons(false);
                     return;
@@ -1274,7 +1473,7 @@
                 const subclassCode = query.substring(0, 4);
                 if (!ipcDictionary[normalizedQuery]) {
                     window.currentPreExamData = null;
-                    const fallback = ipcDictionary[subclassCode]
+                    const fallback = canQueryPreExamSubclass(subclassCode)
                         ? `<button type="button" onclick="queryPreExam('${subclassCode}')" class="mt-3 rounded bg-blue-600 px-4 py-2 text-white">按 ${subclassCode} 查询</button>` : '';
                     updateContentArea(`<div class="p-6 text-center"><p>内置词典未收录分类号 ${escapeHTML(query)}，请检查输入。</p>${fallback}</div>`);
                     updateStatusDisplay('分类号未收录');
@@ -1306,13 +1505,8 @@
             for (const [province, centers] of Object.entries(protectionCenterDatabase)) {
                 for (const [centerName, centerData] of Object.entries(centers)) {
                     const ipcClassifications = centerData.ipc || [];
-                    let isMatch = false;
-                    for (const centerClass of ipcClassifications) {
-                        if (targetCode === centerClass || targetCode.startsWith(centerClass) || centerClass.startsWith(targetCode)) {
-                            isMatch = true;
-                            break;
-                        }
-                    }
+                    if (!ipcClassifications.length) continue; // 仅收录外观设计的中心不参与 IPC 统计。
+                    const isMatch = matchesPreExamCode(targetCode, ipcClassifications);
                     allCenters.push({ 
                         province, 
                         name: centerName, 
@@ -1342,9 +1536,11 @@
             });
             
             let content = `<div class="space-y-4 pb-4" id="preExamResultContainer">`;
-            const targetTitleInfo = parseDeletedIpcTitle(ipcDictionary[targetCode] || '暂无描述', targetCode);
+            const targetTitleInfo = parseDeletedIpcTitle(ipcLookup(targetCode) || '暂无描述', targetCode);
+            const [matchedLabel, unmatchedLabel] = preExamLabels(targetTitleInfo.isDeleted);
             content += `<div class="border-b pb-3"><div class="flex items-center justify-between mb-2"><div class="flex-1"><div class="flex items-center gap-2 mb-1 flex-wrap"><h3 class="text-lg font-bold text-[#2046B5]">${targetCode}</h3>${renderDotGroupBadge(targetTitleInfo.dotGroup)}<span class="bg-blue-100 text-blue-800 text-[11px] px-1.5 py-0.5 rounded-full">${type}</span>${renderDeletedIpcBadge(targetTitleInfo.isDeleted)}</div>${renderIpcTitleContent(targetTitleInfo, 'text-gray-700 font-medium text-sm leading-snug', 'text-xs text-gray-500 italic')}</div></div></div>`;
             
+            content += renderPreExamWarning(targetTitleInfo);
             if (isGroupLevel) {
                 content += `<div class="mb-3 bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200 rounded-lg p-3 text-xs text-blue-700 flex items-start shadow-sm"><div class="w-5 h-5 rounded-full bg-blue-100 flex items-center justify-center mr-2 flex-shrink-0 mt-0.5"><i class="fa fa-info text-blue-600 text-[10px]"></i></div><div><p class="font-semibold mb-0.5">已自动切换至上级小类</p><p class="text-blue-600">输入 <span class="font-mono font-bold bg-white px-1 py-0.5 rounded border border-blue-200">${originalCode}</span> 的预审情况，已按上级小类 <span class="font-mono font-bold bg-white px-1 py-0.5 rounded border border-blue-200">${targetCode}</span> 查询</p></div></div>`;
             }
@@ -1362,19 +1558,19 @@
                         <div class="px-4 py-2 border-b ${isPreferred ? 'bg-blue-50 border-blue-200' : 'bg-gray-50 border-gray-200'}">
                             <div class="flex items-center justify-between">
                                 <h5 class="text-sm font-semibold ${isPreferred ? 'text-[#2046B5]' : 'text-gray-600'} flex items-center">${province}${isPreferred ? '<span class="flex-shrink-0 text-[9px] bg-[#2046B5] text-white px-1.5 py-0.5 rounded-full whitespace-nowrap ml-1">默认</span>' : ''}</h5>
-                                <span class="text-[10px] text-gray-400">${provinceData.matched.length}符合/${provinceData.unmatched.length}不符合</span>
+                                <span class="text-[10px] text-gray-400">${provinceData.matched.length}${matchedLabel}/${provinceData.unmatched.length}${unmatchedLabel}</span>
                             </div>
                         </div>
                         <div class="p-3">
                             <div class="grid grid-cols-2 gap-3">
                                 <div class="min-w-0">
-                                    <h6 class="text-xs font-semibold text-green-700 mb-1.5 text-center"><i class="fa fa-check-circle mr-1"></i>符合</h6>
+                                    <h6 class="text-xs font-semibold text-green-700 mb-1.5 text-center"><i class="fa fa-check-circle mr-1"></i>${matchedLabel}</h6>
                                     <div class="space-y-1">
                                         ${provinceData.matched.length > 0 ? provinceData.matched.map(center => `<div class="relative flex items-center rounded border border-green-100 bg-green-50 px-2 py-1.5 pr-9 text-xs" data-preexam-match-center="${escapeHTML(center.name)}" data-preexam-code="${escapeHTML(targetCode)}" title="${escapeHTML(center.name)}"><div class="bg-green-100 p-0.5 rounded-full mr-1.5 flex-shrink-0"><i class="fa fa-check text-green-600 text-[10px]"></i></div><h6 class="font-medium text-gray-800 truncate flex-1">${escapeHTML(center.name)}</h6></div>`).join('') : '<p class="text-xs text-gray-400 text-center py-2">无</p>'}
                                     </div>
                                 </div>
                                 <div class="min-w-0">
-                                    <h6 class="text-xs font-semibold text-gray-600 mb-1.5 text-center"><i class="fa fa-times-circle mr-1"></i>不符合</h6>
+                                    <h6 class="text-xs font-semibold text-gray-600 mb-1.5 text-center"><i class="fa fa-times-circle mr-1"></i>${unmatchedLabel}</h6>
                                     <div class="space-y-1">
                                         ${provinceData.unmatched.length > 0 ? provinceData.unmatched.map(center => `<div class="flex items-center px-2 py-1.5 rounded text-xs bg-gray-50 border border-gray-100" title="${center.name}"><div class="bg-gray-100 p-0.5 rounded-full mr-1.5 flex-shrink-0"><i class="fa fa-times text-gray-400 text-[10px]"></i></div><h6 class="font-medium text-gray-600 truncate flex-1">${center.name}</h6></div>`).join('') : '<p class="text-xs text-gray-400 text-center py-2">无</p>'}
                                     </div>
@@ -1399,7 +1595,9 @@
             window.currentPreExamData = {
                 code: targetCode,
                 originalCode: isGroupLevel ? originalCode : null,
-                title: targetTitleInfo.plainTextTitle || '暂无描述',
+                isDeleted: targetTitleInfo.isDeleted,
+                title: (targetTitleInfo.isDeleted ? '此分类号已删除，请按原号核对预审原表。\n' : '') +
+                    (targetTitleInfo.plainTextTitle || '暂无描述'),
                 type: type,
                 centersByProvince: centersByProvince,
                 queryTime: new Date().toLocaleDateString('zh-CN'),
@@ -1414,33 +1612,6 @@
   if (results) displayPreExamKeywordResults(keyword, results);
   else showQueryFailure(() => searchPreExamByKeyword(keyword));
 }
-
-        function findCentersByCode(targetCode) {
-            const centers = [];
-            const targetLower = targetCode.toLowerCase();
-            for (const [province, provinceCenters] of Object.entries(protectionCenterDatabase)) {
-                for (const [centerName, centerData] of Object.entries(provinceCenters)) {
-                    const ipcClassifications = centerData.ipc || [];
-                    for (const code of ipcClassifications) {
-                        if (code.toLowerCase() === targetLower || targetLower.startsWith(code.toLowerCase()) || code.toLowerCase().startsWith(targetLower)) {
-                            centers.push({ province: province, name: centerName, isProvinceCenter: centerName.includes('省保护中心') });
-                            break;
-                        }
-                    }
-                }
-            }
-            const preferredRegion = getPreferredRegion();
-            centers.sort((a, b) => {
-                if (preferredRegion) {
-                    if (a.province === preferredRegion && b.province !== preferredRegion) return -1;
-                    if (a.province !== preferredRegion && b.province === preferredRegion) return 1;
-                }
-                if (a.isProvinceCenter && !b.isProvinceCenter) return -1;
-                if (!a.isProvinceCenter && b.isProvinceCenter) return 1;
-                return a.name.localeCompare(b.name);
-            });
-            return centers;
-        }
 
         function displayPreExamKeywordResults(keyword, results) {
             updateStatusDisplay('预审关键词模式');
@@ -1818,18 +1989,18 @@
             let nextLevel = '';
             if (level === 'section') {
                 nextLevel = 'class';
-                for (const [key, value] of Object.entries(ipcDictionary)) {
-                    if (key.startsWith(code) && key.length === 3) items.push({ code: key, title: value, type: '大类' });
+                for (const key of Object.keys(ipcDictionary)) {
+                    if (key.startsWith(code) && key.length === 3) items.push({ code: key, title: ipcLookup(key), type: '大类' });
                 }
             } else if (level === 'class') {
                 nextLevel = 'subclass';
-                for (const [key, value] of Object.entries(ipcDictionary)) {
-                    if (key.startsWith(code) && key.length === 4 && /^[A-H]\d{2}[A-Z]$/.test(key)) items.push({ code: key, title: value, type: '小类' });
+                for (const key of Object.keys(ipcDictionary)) {
+                    if (key.startsWith(code) && key.length === 4 && /^[A-H]\d{2}[A-Z]$/.test(key)) items.push({ code: key, title: ipcLookup(key), type: '小类' });
                 }
             } else if (level === 'subclass') {
                 nextLevel = 'maingroup';
-                for (const [key, value] of Object.entries(ipcDictionary)) {
-                    if (key.startsWith(code) && /^[A-H]\d{2}[A-Z]?\d+\/00$/.test(key)) items.push({ code: key, title: value, type: '大组' });
+                for (const key of Object.keys(ipcDictionary)) {
+                    if (key.startsWith(code) && /^[A-H]\d{2}[A-Z]?\d+\/00$/.test(key)) items.push({ code: key, title: ipcLookup(key), type: '大组' });
                 }
             } else if (level === 'maingroup') {
                 items = getSubgroups(code).map(item => ({
@@ -2005,18 +2176,16 @@
             const pixelWidth = width * scale;
             
             function calculateTextLines(ctx, text, maxWidth) {
-                const chars = text.split('');
+                // Keep references such as C09K 5/00 and closing punctuation together.
+                const tokens = text.match(/(?:[A-H]\d{2}[A-Z]?(?: *\d+\/\d+)?|.)[，。、；：！？）】〕》,.;:!?)\]]*/gu) || [];
+                const lines = [];
                 let line = '';
-                let lines = [];
-                for (let i = 0; i < chars.length; i++) {
-                    const testLine = line + chars[i];
-                    const metrics = ctx.measureText(testLine);
-                    if (metrics.width > maxWidth && i > 0) {
+                for (const token of tokens) {
+                    if (line && ctx.measureText(line + token).width > maxWidth) {
                         lines.push(line);
-                        line = chars[i];
-                    } else {
-                        line = testLine;
+                        line = '';
                     }
+                    line += token;
                 }
                 if (line) lines.push(line);
                 return lines;
@@ -2028,7 +2197,9 @@
             const contentSidePadding = 400;
             mCtx.font = '40px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
             const titleText = data.title || '暂无描述';
-            const titleLines = calculateTextLines(mCtx, titleText, width - contentSidePadding);
+            const titleLines = titleText.split('\n').flatMap(line =>
+                calculateTextLines(mCtx, line.trim(), width - contentSidePadding));
+            const [matchedLabel, unmatchedLabel] = preExamLabels(data.isDeleted);
             const titleLineHeight = 64;
             const titleHeight = Math.max(titleLineHeight * 2, titleLines.length * titleLineHeight);
             
@@ -2085,29 +2256,6 @@
                 if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 1; ctx.stroke(); }
             }
             
-            function drawWrappedText(text, x, y, maxWidth, lineHeight, maxLines = 50) {
-                const chars = text.split('');
-                let line = '';
-                let lines = [];
-                for (let i = 0; i < chars.length; i++) {
-                    const testLine = line + chars[i];
-                    const metrics = ctx.measureText(testLine);
-                    if (metrics.width > maxWidth && i > 0) {
-                        lines.push(line);
-                        line = chars[i];
-                        if (lines.length >= maxLines - 1) {
-                            if (i < chars.length - 1) line += '...';
-                            break;
-                        }
-                    } else {
-                        line = testLine;
-                    }
-                }
-                if (lines.length < maxLines && line) lines.push(line);
-                lines.forEach((l, index) => { ctx.fillText(l, x, y + index * lineHeight); });
-                return lines.length * lineHeight;
-            }
-            
             let currentY = 80;
             const gradient = ctx.createLinearGradient(0, 0, width, 0);
             gradient.addColorStop(0, '#2046B5');
@@ -2118,17 +2266,7 @@
             
             const cardStartY = currentY;
             const cardContentStart = currentY;
-            ctx.fillStyle = '#2046B5';
-            ctx.font = 'bold 56px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-            ctx.textAlign = 'center';
-            ctx.fillText('专利预审查询报告', width / 2, cardContentStart + 70);
-            ctx.fillStyle = '#1e3a8a';
-            ctx.font = 'bold 90px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-            ctx.fillText(data.code, width / 2, cardContentStart + 175);
-            ctx.fillStyle = '#4b5563';
-            ctx.font = '40px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-            const actualTitleHeight = drawWrappedText(data.title || '暂无描述', width / 2, cardContentStart + 280, width - contentSidePadding, 64, 50);
-            const cardEndY = cardContentStart + 280 + actualTitleHeight + 40;
+            const cardEndY = cardContentStart + 280 + titleLines.length * titleLineHeight + 40;
             roundRect(80, cardStartY - 30, width - 160, cardEndY - cardStartY + 30, 24, '#ffffff', '#e2e8f0');
             ctx.fillStyle = '#2046B5';
             ctx.font = 'bold 56px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
@@ -2137,9 +2275,11 @@
             ctx.fillStyle = '#1e3a8a';
             ctx.font = 'bold 90px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
             ctx.fillText(data.code, width / 2, cardContentStart + 175);
-            ctx.fillStyle = '#4b5563';
-            ctx.font = '40px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-            drawWrappedText(data.title || '暂无描述', width / 2, cardContentStart + 280, width - contentSidePadding, 64, 50);
+            ctx.font = mCtx.font;
+            titleLines.forEach((line, index) => {
+                ctx.fillStyle = data.isDeleted && index === 0 ? '#a45407' : '#4b5563';
+                ctx.fillText(line, width / 2, cardContentStart + 280 + index * titleLineHeight);
+            });
             currentY = cardEndY + 50;
             
             if (data.isConverted && data.originalCode) {
@@ -2165,10 +2305,10 @@
             ctx.fillStyle = '#166534';
             ctx.font = 'bold 38px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
             ctx.textAlign = 'left';
-            ctx.fillText(`✓ 符合 ${totalMatched} 个中心`, 115, currentY + 68);
+            ctx.fillText(`✓ ${matchedLabel} ${totalMatched} 个中心`, 115, currentY + 68);
             ctx.fillStyle = '#6b7280';
             ctx.textAlign = 'right';
-            ctx.fillText(`✗ 不符合 ${totalUnmatched} 个`, width - 115, currentY + 68);
+            ctx.fillText(`✗ ${unmatchedLabel} ${totalUnmatched} 个`, width - 115, currentY + 68);
             currentY += 130;
             currentY += 50;
             
@@ -2187,7 +2327,7 @@
                 ctx.fillStyle = '#ffffff';
                 ctx.font = 'bold 36px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
                 ctx.textAlign = 'center';
-                ctx.fillText(`✓ 符合预审资格`, leftX + colWidth / 2, startY + 56);
+                ctx.fillText(data.isDeleted ? '原表匹配' : '✓ 符合预审资格', leftX + colWidth / 2, startY + 56);
                 ctx.textAlign = 'left';
                 let itemY = startY + headerHeight + 35;
                 if (provinceData.matched.length > 0) {
@@ -2223,7 +2363,7 @@
                 ctx.fillStyle = '#ffffff';
                 ctx.font = 'bold 36px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
                 ctx.textAlign = 'center';
-                ctx.fillText(`✗ 不符合资格`, rightX + colWidth / 2, startY + 56);
+                ctx.fillText(data.isDeleted ? '未匹配' : '✗ 不符合资格', rightX + colWidth / 2, startY + 56);
                 ctx.textAlign = 'left';
                 itemY = startY + headerHeight + 35;
                 if (provinceData.unmatched.length > 0) {

@@ -11,15 +11,22 @@ export function cadGearSelection(scene: CadScene, handles: readonly string[]): S
   let index = components.get(scene);
   if (!index) {
     index = new Map();
-    const graph = new Map(scene.entities.filter(e=>e.gear).map(e=>[e.handle,cadGearMates(e)]));
+    const graph = new Map(
+      scene.entities.filter((e) => e.gear).map((e) => [e.handle, cadGearMates(e)]),
+    );
     for (const root of graph.keys()) {
       if (index.has(root)) continue;
-      const members = new Set([root]), queue = [root];
-      for (let i=0;i<queue.length;i++) for (const mate of graph.get(queue[i]!) ?? [])
-        if (!members.has(mate)) { members.add(mate); queue.push(mate); }
-      for (const member of members) index.set(member,members);
+      const members = new Set([root]),
+        queue = [root];
+      for (let i = 0; i < queue.length; i++)
+        for (const mate of graph.get(queue[i]!) ?? [])
+          if (!members.has(mate)) {
+            members.add(mate);
+            queue.push(mate);
+          }
+      for (const member of members) index.set(member, members);
     }
-    components.set(scene,index);
+    components.set(scene, index);
   }
   const result = new Set(handles);
   const visited = new Set<ReadonlySet<string>>();

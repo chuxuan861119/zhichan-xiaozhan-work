@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="体能训练机" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="78.13" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.28" stroke-linejoin="round" stroke-linecap="round" transform="translate(60.63 8.61) scale(1.98734)">
+<rect x="10" y="81" width="80" height="7" rx="1"/>
+<circle cx="34" cy="62" r="20"/>
+<circle fill="#f6faff" cx="34" cy="62" r="12.8"/>
+<circle cx="56" cy="56" r="12"/>
+<circle fill="#f6faff" cx="56" cy="56" r="7.68"/>
+<path fill="none" d="M60 54 43 22 66 22"/>
+<path fill="none" d="M38 52 78 23 66 13"/>
+<circle cx="54" cy="56" r="4"/>
+<path fill="none" d="M54 56 73 63"/>
+<rect x="75" y="20" width="6" height="47" rx="1"/>
+<rect fill="#638ec8" x="66" y="9" width="20" height="13" rx="3"/>
+<rect x="69" y="12" width="14" height="7" rx="1"/>
+<path fill="none" d="M24 55 24 21 33 14"/>
+</g>
+</svg>

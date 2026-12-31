@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="畜力车辆" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="158.83" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round" transform="translate(64.93 0.84) scale(1.8907)">
+<g transform="translate(-7 0)">
+<path d="M11 33 89 33 74 65 26 65Z"/>
+<rect fill="url(#edge)" x="8" y="26" width="84" height="9" rx="2"/>
+</g>
+<path fill="none" d="M53 57H100"/>
+<circle fill="url(#edge)" cx="34" cy="63" r="21"/>
+<circle fill="#f6faff" cx="34" cy="63" r="18"/>
+<g transform="rotate(0 34 63)">
+<path fill="none" d="M34 63 34 45"/>
+</g>
+<g transform="rotate(45 34 63)">
+<path fill="none" d="M34 63 34 45"/>
+</g>
+<g transform="rotate(90 34 63)">
+<path fill="none" d="M34 63 34 45"/>
+</g>
+<g transform="rotate(135 34 63)">
+<path fill="none" d="M34 63 34 45"/>
+</g>
+<g transform="rotate(180 34 63)">
+<path fill="none" d="M34 63 34 45"/>
+</g>
+<g transform="rotate(225 34 63)">
+<path fill="none" d="M34 63 34 45"/>
+</g>
+<g transform="rotate(270 34 63)">
+<path fill="none" d="M34 63 34 45"/>
+</g>
+<g transform="rotate(315 34 63)">
+<path fill="none" d="M34 63 34 45"/>
+</g>
+<circle cx="34" cy="63" r="3"/>
+</g>
+</svg>

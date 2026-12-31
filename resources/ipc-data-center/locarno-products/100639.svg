@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="旋转式文件柜" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="56.55" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.46" stroke-linejoin="round" stroke-linecap="round" transform="translate(72.45 17.96) scale(1.75091)">
+<rect fill="url(#edge)" x="45" y="34" width="10" height="48" rx="2"/>
+<path d="M27 82v6a23 6.55 0 0 0 46 0V82"/>
+<ellipse fill="#f6faff" cx="50" cy="82" rx="23" ry="6.55"/>
+<path d="M18 14v14a32 9.12 0 0 0 64 0V14"/>
+<ellipse fill="#f6faff" cx="50" cy="14" rx="32" ry="9.12"/>
+<path fill="none" d="M24 24v9M30 24v9M36 24v9M42 24v9M48 24v9M54 24v9M60 24v9M66 24v9M72 24v9"/>
+<path d="M18 32v14a32 9.12 0 0 0 64 0V32"/>
+<ellipse fill="#f6faff" cx="50" cy="32" rx="32" ry="9.12"/>
+<path fill="none" d="M24 42v9M30 42v9M36 42v9M42 42v9M48 42v9M54 42v9M60 42v9M66 42v9M72 42v9"/>
+<path d="M18 50v14a32 9.12 0 0 0 64 0V50"/>
+<ellipse fill="#f6faff" cx="50" cy="50" rx="32" ry="9.12"/>
+<path fill="none" d="M24 60v9M30 60v9M36 60v9M42 60v9M48 60v9M54 60v9M60 60v9M66 60v9M72 60v9"/>
+</g>
+</svg>

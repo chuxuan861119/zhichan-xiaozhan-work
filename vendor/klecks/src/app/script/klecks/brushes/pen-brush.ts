@@ -51,6 +51,13 @@ export class PenBrush {
     private readonly alphaOpacityArr: number[] = [1, 0.9, 1, 1];
 
     private changedTiles: boolean[] = [];
+    private previewTiles: boolean[] = [];
+
+    takeHostPreviewTiles(): boolean[] {
+        const tiles = this.previewTiles;
+        this.previewTiles = [];
+        return tiles;
+    }
 
     private selection: MultiPolygon | undefined;
     private hostSelectionMask = false;
@@ -65,14 +72,9 @@ export class PenBrush {
         if (!boundsWithinSelection) {
             return;
         }
-        this.changedTiles = updateChangedTiles(
-            this.changedTiles,
-            getChangedTiles(
-                boundsWithinSelection,
-                this.context.canvas.width,
-                this.context.canvas.height,
-            ),
-        );
+        const tiles = getChangedTiles(boundsWithinSelection, this.context.canvas.width, this.context.canvas.height);
+        this.changedTiles = updateChangedTiles(this.changedTiles, tiles);
+        if (this.hostSelectionMask) this.previewTiles = updateChangedTiles(this.previewTiles, tiles);
     }
 
     private updateAlphaCanvas() {
@@ -281,6 +283,7 @@ export class PenBrush {
             : undefined;
 
         this.changedTiles = [];
+        this.previewTiles = [];
         p = BB.clamp(p, 0, 1);
         const localOpacity = this.calcOpacity(p);
         const localSize = this.settingHasSizePressure
@@ -374,7 +377,8 @@ export class PenBrush {
 
         this.bezierLine = null;
 
-        if (this.changedTiles.some((item) => item)) {
+        // A paused host commits the masked layer, never the intermediate brush canvas.
+        if (!this.klHistory.isPaused() && this.changedTiles.some((item) => item)) {
             this.klHistory.push(
                 getPushableLayerChange(
                     this.klHistory.getComposed(),

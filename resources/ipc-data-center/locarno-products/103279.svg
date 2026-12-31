@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="投币式自动售货机" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="58.84" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.39" stroke-linejoin="round" stroke-linecap="round" transform="translate(68.56 17.08) scale(1.82877)">
+<path fill="#f6faff" d="M18 11 27 5.15 82 5.15 73 11Z"/>
+<path fill="url(#edge)" d="M73 11 82 5.15 82 85.15 73 91Z"/>
+<rect x="18" y="11" width="55" height="80" rx="0"/>
+<rect fill="url(#edge)" x="24" y="71" width="42" height="12" rx="3"/>
+<circle fill="#638ec8" cx="61" cy="40" r="1.4"/>
+<circle fill="#638ec8" cx="67" cy="40" r="1.4"/>
+<circle fill="#638ec8" cx="61" cy="46" r="1.4"/>
+<circle fill="#638ec8" cx="67" cy="46" r="1.4"/>
+<circle fill="#638ec8" cx="61" cy="52" r="1.4"/>
+<circle fill="#638ec8" cx="67" cy="52" r="1.4"/>
+<rect x="24" y="19" width="31" height="42" rx="1"/>
+<circle cx="63" cy="26" r="6"/>
+<circle fill="#f6faff" cx="63" cy="26" r="3.84"/>
+<path fill="none" d="M26 29h27M26 40h27M26 51h27"/>
+<path fill="none" d="M35 20v41M44 20v41"/>
+</g>
+</svg>

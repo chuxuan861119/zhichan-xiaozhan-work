@@ -10,7 +10,9 @@ import {
   INSTALLATION_NOTICE,
   type InstallationUsage,
   InstallationUsageSchema,
+  LiveCounters,
   MAX_DAILY_RELEASES,
+  UsageEvent,
 } from "../../shared/usage-statistics/installation.js";
 import {
   AppVersionSchema,
@@ -36,7 +38,6 @@ import {
   usagePlatform,
   VersionGroupSchema,
 } from "../../shared/usage-statistics/model.js";
-import { LiveCounters, UsageEvent } from "../../shared/usage-statistics/installation.js";
 import {
   type UsageConfig,
   usageConfigAvailable,
@@ -90,6 +91,8 @@ const PreviousStoredSchema = LegacyStoredSchema.extend({
 const StoredSchema = PreviousStoredSchema.omit({ yesterday: true }).extend({
   schemaVersion: z.literal(3),
   diagnostics: z.boolean().optional(),
+  // Older clients stored a separate choice. New reports require the combined notice.
+  regionSharing: z.boolean().optional(),
   installationId: z.uuid().optional(),
   earlierReleases: z
     .array(CurrentSchema)
@@ -121,7 +124,11 @@ type Options = {
   foreground(): boolean | Promise<boolean>;
   awake?(): boolean;
   deviceForm?(): Promise<HarmonyUsageDeviceForm | undefined>;
-  send(payload: DailyAggregate | InstallationUsage, signal: AbortSignal): Promise<number>;
+  send(
+    payload: DailyAggregate | InstallationUsage,
+    signal: AbortSignal,
+    regionSharing?: boolean,
+  ): Promise<number>;
   clock?: () => Stamp;
   write?: (value: string) => Promise<void>;
   jitterMs?: () => number;
@@ -308,7 +315,12 @@ export class UsageStatisticsService {
               : `已参与统计，${this.installationMode ? "累计前台活跃与软件开启时长" : "仅累计前台可见使用时长"}。${this.stored.pending.length ? `有 ${this.stored.pending.length} 份日报等待在 7 天窗口内发送。` : ""}`);
     return {
       ...(this.installationMode ? { protocol: 6 as const } : {}),
-      ...(this.liveMode ? { diagnostics: !!this.stored.diagnostics } : {}),
+      ...(this.liveMode
+        ? {
+            diagnostics: !!this.stored.diagnostics,
+            regionSharing: enabled && accepted && this.available,
+          }
+        : {}),
       enabled,
       accepted,
       available: this.available,
@@ -681,12 +693,15 @@ export class UsageStatisticsService {
           throw new Error("Statistics notice not confirmed");
         if (this.stored.acceptedNotice !== this.options.config.noticeVersion) {
           // Preserve pending daily reports only for the same operator and endpoint.
-          const priorScope = usageScopeVersion({
+          const scopeConfig = {
             ...this.options.config,
             noticeVersion: this.options.config.noticeVersion.replace(/-[a-f0-9]{16}$/, ""),
-            liveReports: false,
-          });
-          if (!this.liveMode || !this.stored.enabled || this.stored.acceptedNotice !== priorScope) {
+          };
+          const sameRecipient =
+            this.stored.acceptedNotice ===
+              usageScopeVersion({ ...scopeConfig, liveReports: false }) ||
+            this.stored.acceptedNotice === usageScopeVersion(scopeConfig, true);
+          if (!this.liveMode || !this.stored.enabled || !sameRecipient) {
             this.stored.current = null;
             this.stored.pending = [];
             delete this.stored.earlierReleases;
@@ -714,6 +729,7 @@ export class UsageStatisticsService {
       }
       this.stored.diagnostics =
         choice.enabled && (choice.diagnostics ?? this.stored.diagnostics ?? false);
+      delete this.stored.regionSharing;
       this.stored.enabled = choice.enabled;
       if (!choice.enabled) {
         this.launched = false;
@@ -826,7 +842,11 @@ export class UsageStatisticsService {
     const timeout = setTimeout(() => controller.abort(), 5_000);
     let result: "received" | "rejected" | "unknown" = "unknown";
     try {
-      const status = await this.options.send(payload, controller.signal);
+      const status = await this.options.send(
+        payload,
+        controller.signal,
+        this.liveMode && payload.day === shanghaiDay(this.clock().wall),
+      );
       if (!controller.signal.aborted)
         result =
           status === 204
@@ -888,7 +908,7 @@ export class UsageStatisticsService {
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), 500);
         try {
-          await this.options.send(last.payload, controller.signal);
+          await this.options.send(last.payload, controller.signal, true);
         } catch {
         } finally {
           clearTimeout(timeout);

@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="导航装置" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="89.55" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1" stroke-linejoin="round" stroke-linecap="round" transform="translate(32.36 -44.98) scale(2.55285)">
+<rect fill="#638ec8" x="14" y="28" width="72" height="44" rx="3"/>
+<rect x="17" y="31" width="66" height="38" rx="1"/>
+<path fill="none" d="M19 66L40 49L34 32M60 66L76 46L68 32"/>
+<g transform="translate(13 13) scale(0.74)">
+<path fill="url(#edge)" d="M31 68L50 27L69 68L50 57Z"/>
+</g>
+<rect fill="url(#edge)" x="25" y="82.5" width="50" height="7" rx="2"/>
+<path fill="none" d="M46 73V83M54 73V83"/>
+</g>
+</svg>

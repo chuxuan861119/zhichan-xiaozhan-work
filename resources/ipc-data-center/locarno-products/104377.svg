@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="消防泵" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="85.05" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.16" stroke-linejoin="round" stroke-linecap="round" transform="translate(48.68 -9.53) scale(2.20233)">
+<path fill="#f6faff" d="M13 79 21 73.8 89 73.8 81 79Z"/>
+<path fill="url(#edge)" d="M81 79 89 73.8 89 81.8 81 87Z"/>
+<rect x="13" y="79" width="68" height="8" rx="0"/>
+<g transform="translate(0 11) scale(0.8)">
+<path fill="#f6faff" d="M15 79 22 74.45 89 74.45 82 79Z"/>
+<path fill="url(#edge)" d="M82 79 89 74.45 89 80.45 82 85Z"/>
+<rect fill="url(#edge)" x="15" y="79" width="67" height="6" rx="0"/>
+<rect x="23" y="23" width="17" height="32" rx="2"/>
+<rect fill="url(#edge)" x="18" y="19" width="27" height="7" rx="2"/>
+<circle fill="url(#edge)" cx="54" cy="52" r="30"/>
+<circle cx="47" cy="52" r="28"/>
+<circle fill="none" cx="47" cy="52" r="20"/>
+<circle fill="url(#edge)" cx="44" cy="52" r="13"/>
+<circle fill="#f6faff" cx="44" cy="52" r="8"/>
+<g transform="rotate(0 47 52)">
+<circle fill="#638ec8" cx="47" cy="28" r="1.5"/>
+</g>
+<g transform="rotate(60 47 52)">
+<circle fill="#638ec8" cx="47" cy="28" r="1.5"/>
+</g>
+<g transform="rotate(120 47 52)">
+<circle fill="#638ec8" cx="47" cy="28" r="1.5"/>
+</g>
+<g transform="rotate(180 47 52)">
+<circle fill="#638ec8" cx="47" cy="28" r="1.5"/>
+</g>
+<g transform="rotate(240 47 52)">
+<circle fill="#638ec8" cx="47" cy="28" r="1.5"/>
+</g>
+<g transform="rotate(300 47 52)">
+<circle fill="#638ec8" cx="47" cy="28" r="1.5"/>
+</g>
+</g>
+<g transform="rotate(-22 50 50)">
+<rect x="15" y="38" width="66" height="17" rx="5"/>
+<path d="M58 38 81 27 81 62 58 55Z"/>
+<path fill="none" d="M29 38v16M34 38v16M39 38v16M44 38v16M49 38v16"/>
+</g>
+</g>
+</svg>

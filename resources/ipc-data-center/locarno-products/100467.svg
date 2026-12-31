@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="织物" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="77.22" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.17" stroke-linejoin="round" stroke-linecap="round" transform="translate(50.97 -4.03) scale(2.18056)">
+<rect x="14" y="14" width="72" height="72" rx="1"/>
+<rect fill="none" x="18" y="18" width="64" height="64" rx="0"/>
+<path fill="none" d="M18 18v64M26 18v64M34 18v64M42 18v64M50 18v64M58 18v64M66 18v64M74 18v64"/>
+<path fill="none" d="M18 18h64M18 26h64M18 34h64M18 42h64M18 50h64M18 58h64M18 66h64M18 74h64"/>
+<path fill="#f6faff" d="M46 82 82 44 82 82Z"/>
+</g>
+</svg>

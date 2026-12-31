@@ -111,7 +111,7 @@ import {
 import { ExportIssueSchema, type ExportReport } from "../exports/report.js";
 import { FLOWCHART_MAX_OBJECTS, FLOWCHART_MAX_SOURCE_XML_BYTES } from "../flowcharts/limits.js";
 import { FlowchartProjectDescriptorSchema } from "../flowcharts/model.js";
-import type { IpcReportRequest } from "../ipc-data-center.js";
+import type { IpcReportRequest, PolicyFile } from "../ipc-data-center.js";
 import { LibraryEditBatchSchema } from "../library/edit-operations.js";
 import {
   LibraryDocumentIdSchema,
@@ -240,6 +240,8 @@ export const IPC_CHANNELS = {
   clipboardWriteImage: "clipboard:write-image",
   clipboardWriteText: "clipboard:write-text",
   ipcDataSaveReport: "ipc-data:save-report",
+  policyFileRead: "policy-file:read",
+  policyFileSave: "policy-file:save",
   documentsActivate: "documents:activate",
   documentsOpenDialog: "documents:open-dialog",
   documentsOpenPath: "documents:open-path",
@@ -380,6 +382,7 @@ export const IPC_CHANNELS = {
   exportsAuxiliaryDocx: "exports:auxiliary-docx",
   exportsAuxiliaryPdf: "exports:auxiliary-pdf",
   exportsDesignPatent: "exports:design-patent",
+  exportsOpenDesignResult: "exports:open-design-result",
   exportsChooseDesignPatentDestination: "exports:choose-design-patent-destination",
   exportsPdf: "exports:pdf",
   exportsPreview: "exports:preview",
@@ -487,6 +490,8 @@ export const PRELOAD_INVOKE_CHANNELS = [
   IPC_CHANNELS.clipboardWriteImage,
   IPC_CHANNELS.clipboardWriteText,
   IPC_CHANNELS.ipcDataSaveReport,
+  IPC_CHANNELS.policyFileRead,
+  IPC_CHANNELS.policyFileSave,
   IPC_CHANNELS.documentsActivate,
   IPC_CHANNELS.documentsOpenDialog,
   IPC_CHANNELS.documentsOpenPath,
@@ -624,6 +629,7 @@ export const PRELOAD_INVOKE_CHANNELS = [
   IPC_CHANNELS.exportsAuxiliaryDocx,
   IPC_CHANNELS.exportsAuxiliaryPdf,
   IPC_CHANNELS.exportsDesignPatent,
+  IPC_CHANNELS.exportsOpenDesignResult,
   IPC_CHANNELS.exportsChooseDesignPatentDestination,
   IPC_CHANNELS.exportsPdf,
   IPC_CHANNELS.exportsPreview,
@@ -916,12 +922,25 @@ export const AssetReferenceRequestSchema = z.object({
 });
 export type AssetReferenceRequest = z.infer<typeof AssetReferenceRequestSchema>;
 
+const ResizeSizeSchema = z
+  .object({
+    width: z.number().int().positive().max(10000),
+    height: z.number().int().positive().max(10000),
+  })
+  .strict()
+  .refine(({ width, height }) => width * height <= 40000000);
+export const DesignSourceResizeSchema = z
+  .object({ before: ResizeSizeSchema, after: ResizeSizeSchema })
+  .strict();
+export type DesignSourceResize = z.infer<typeof DesignSourceResizeSchema>;
 export const DesignImageProcessRequestSchema = z
   .object({
     sessionId: SessionIdSchema,
     assetId: StableIdSchema,
     operations: z.array(DesignPatentImageOperationSchema).max(100),
     analysisOnly: z.literal(true).optional(),
+    shrinkSource: DesignSourceResizeSchema.optional(),
+    workingScale: z.number().positive().max(1).optional(),
   })
   .strict();
 export type DesignImageProcessRequest = z.infer<typeof DesignImageProcessRequestSchema>;
@@ -940,6 +959,7 @@ export const DesignImageProcessResultSchema = z
     widthPx: z.number().int().positive(),
     heightPx: z.number().int().positive(),
     subjectBounds: DesignImageSubjectBoundsSchema.nullable(),
+    workingScale: z.number().positive().max(1).optional(),
   })
   .strict();
 export type DesignImageProcessResult = z.infer<typeof DesignImageProcessResultSchema>;
@@ -1918,6 +1938,13 @@ export const DesignPatentExportDestinationRequestSchema = DesignPatentExportRequ
   patentId: true,
 });
 
+export const OpenDesignResultSchema = z
+  .object({
+    sessionId: SessionIdSchema,
+    documentPath: LocalPathSchema,
+    target: z.enum(["folder", "brief"]),
+  })
+  .strict();
 export const DesignPatentExportReportSchema = z
   .object({
     outputDirectory: LocalPathSchema,
@@ -2257,7 +2284,11 @@ export interface PatentApi {
     ): Promise<AppResult<import("../library/content-search.js").ContentSearchState>>;
     activity(): void;
   };
-  ipcDataCenter?: { saveReport(request: IpcReportRequest): Promise<AppResult<string | null>> };
+  ipcDataCenter?: {
+    saveReport(request: IpcReportRequest): Promise<AppResult<string | null>>;
+    readPolicyFile?(request: PolicyFile): Promise<AppResult<Uint8Array>>;
+    savePolicyFile?(request: PolicyFile): Promise<AppResult<string | null>>;
+  };
   dataTransfer: {
     inspectLibrary(): Promise<AppResult<DataTransferLibraryInspection>>;
     selectExportDestination(): Promise<AppResult<TransferDestinationSelection | null>>;
@@ -2515,6 +2546,7 @@ export interface PatentApi {
     patentPdf(request: PatentDocxExportRequest): Promise<AppResult<ExportReport | null>>;
     auxiliaryDocx(request: AuxiliaryDocumentExportRequest): Promise<AppResult<ExportReport | null>>;
     auxiliaryPdf(request: AuxiliaryDocumentExportRequest): Promise<AppResult<ExportReport | null>>;
+    openDesignResult?(request: z.infer<typeof OpenDesignResultSchema>): Promise<AppResult<void>>;
     chooseDesignPatentDestination?(
       request: z.infer<typeof DesignPatentExportDestinationRequestSchema>,
     ): Promise<AppResult<string | null>>;

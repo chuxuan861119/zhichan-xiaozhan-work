@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="门或窗的接合铰链" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="78.12" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round" transform="translate(55.01 6.88) scale(1.9625)">
+<rect x="13" y="10" width="19" height="80" rx="1"/>
+<path d="M31 33 94 46 94 54 31 67Z"/>
+<circle fill="#638ec8" cx="44" cy="50" r="3"/>
+<circle fill="#638ec8" cx="64" cy="50" r="3"/>
+<circle fill="#638ec8" cx="84" cy="50" r="3"/>
+<g transform="translate(-15 0)">
+<rect fill="url(#edge)" x="43" y="12" width="14" height="76" rx="4"/>
+<path fill="none" d="M43 30h14M43 49h14M43 68h14"/>
+</g>
+</g>
+</svg>

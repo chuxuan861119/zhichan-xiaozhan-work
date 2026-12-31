@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="宠物家具" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="64.27" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.29" stroke-linejoin="round" stroke-linecap="round" transform="translate(63.86 16.98) scale(1.98232)">
+<path fill="#f6faff" d="M16 57 24 51.8 81 51.8 73 57Z"/>
+<path fill="url(#edge)" d="M73 57 81 51.8 81 78.8 73 84Z"/>
+<rect x="16" y="57" width="57" height="27" rx="0"/>
+<circle cx="42" cy="71" r="10"/>
+<circle fill="#f6faff" cx="42" cy="71" r="6.4"/>
+<path fill="#f6faff" d="M21 10 29 4.8 79 4.8 71 10Z"/>
+<path fill="url(#edge)" d="M71 10 79 4.8 79 12.8 71 18Z"/>
+<rect x="21" y="10" width="50" height="8" rx="0"/>
+<rect fill="url(#edge)" x="43" y="18" width="10" height="39" rx="1"/>
+<g transform="translate(48 35) scale(0.5)">
+<ellipse fill="url(#edge)" cx="50" cy="60" rx="9" ry="6"/>
+<circle fill="url(#edge)" cx="43" cy="50" r="2.7"/>
+<circle fill="url(#edge)" cx="50" cy="47" r="2.7"/>
+<circle fill="url(#edge)" cx="57" cy="50" r="2.7"/>
+</g>
+</g>
+</svg>

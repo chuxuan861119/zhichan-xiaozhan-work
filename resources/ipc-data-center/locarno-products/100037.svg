@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 224" aria-label="狗食饼干" role="img">
+<defs>
+<pattern id="grid" width="17" height="17" patternUnits="userSpaceOnUse">
+<path d="M17 0H0v17" stroke="#d9e7fa" fill="none" stroke-width=".85"/>
+</pattern>
+</defs>
+<rect width="320" y="10" height="204" fill="url(#grid)"/>
+<g stroke="#8caee1" fill="none" stroke-width="1">
+<path d="M46 34h84M46 175h47M174 196l69-32M76 181l96 21" stroke-dasharray="3 4"/>
+<path d="M54 34v141m-4-137 8-8m-8 149 8-8m15 11 8-4m87 27 8-6m-6 1 76-34m-6-3 7 7M76 180l97 22M241 42h33m-17-16v32" />
+</g>
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="85.18" ry="8" fill="#dfeafc"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width=".96" stroke-linejoin="round" stroke-linecap="round" transform="translate(73.23 19.43) scale(1.77944)">
+<g transform="rotate(-32 50 50)">
+<path fill="url(#edge)" d="M31 38H69C69 16 101 29 88 50C102 71 68 85 69 62H31C31 84-2 70 12 50C-2 29 31 16 31 38Z"/>
+<path d="M31 33H69C69 11 101 24 88 45C102 66 68 80 69 57H31C31 79-2 65 12 45C-2 24 31 11 31 33Z"/>
+<circle fill="#638ec8" cx="34" cy="45" r="1.4"/>
+<circle fill="#638ec8" cx="42" cy="45" r="1.4"/>
+<circle fill="#638ec8" cx="50" cy="45" r="1.4"/>
+<circle fill="#638ec8" cx="58" cy="45" r="1.4"/>
+<circle fill="#638ec8" cx="66" cy="45" r="1.4"/>
+</g>
+</g>
+</svg>

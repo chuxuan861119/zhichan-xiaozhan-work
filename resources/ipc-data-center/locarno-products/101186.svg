@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="手动操作块根切片器" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="81.53" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.1" stroke-linejoin="round" stroke-linecap="round" transform="translate(46.6 1.78) scale(2.3127)">
+<path fill="#f6faff" d="M14 62 22 56.8 81 56.8 73 62Z"/>
+<path fill="url(#edge)" d="M73 62 81 56.8 81 72.8 73 78Z"/>
+<rect x="14" y="62" width="59" height="16" rx="0"/>
+<circle fill="url(#edge)" cx="45" cy="41" r="30"/>
+<circle fill="#f6faff" cx="45" cy="41" r="27"/>
+<g transform="rotate(0 45 41)">
+<path fill="none" d="M45 41 45 14"/>
+</g>
+<g transform="rotate(45 45 41)">
+<path fill="none" d="M45 41 45 14"/>
+</g>
+<g transform="rotate(90 45 41)">
+<path fill="none" d="M45 41 45 14"/>
+</g>
+<g transform="rotate(135 45 41)">
+<path fill="none" d="M45 41 45 14"/>
+</g>
+<g transform="rotate(180 45 41)">
+<path fill="none" d="M45 41 45 14"/>
+</g>
+<g transform="rotate(225 45 41)">
+<path fill="none" d="M45 41 45 14"/>
+</g>
+<g transform="rotate(270 45 41)">
+<path fill="none" d="M45 41 45 14"/>
+</g>
+<g transform="rotate(315 45 41)">
+<path fill="none" d="M45 41 45 14"/>
+</g>
+<circle cx="45" cy="41" r="3"/>
+<path fill="none" d="M45 41 71 26 85 26"/>
+</g>
+</svg>

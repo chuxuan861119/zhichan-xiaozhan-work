@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="室内壁炉" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.19" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.19" stroke-linejoin="round" stroke-linecap="round" transform="translate(53.18 -4.81) scale(2.13636)">
+<path fill="#f6faff" d="M12 20 20 14.8 92 14.8 84 20Z"/>
+<path fill="url(#edge)" d="M84 20 92 14.8 92 79.8 84 85Z"/>
+<rect x="12" y="20" width="72" height="65" rx="0"/>
+<rect fill="#638ec8" x="21" y="32" width="54" height="47" rx="2"/>
+<path fill="url(#edge)" d="M49 69Q30 65 36 47L44 54Q38 40 53 31Q50 41 60 48Q75 66 49 69Z"/>
+<path fill="#f6faff" d="M50 69Q41 65 52 52Q61 66 50 69Z"/>
+<rect x="6" y="16" width="88" height="9" rx="1"/>
+<rect x="8" y="80" width="84" height="8" rx="1"/>
+<path fill="none" d="M27 64v15M33 64v15M39 64v15M45 64v15M51 64v15M57 64v15M63 64v15M69 64v15"/>
+</g>
+</svg>

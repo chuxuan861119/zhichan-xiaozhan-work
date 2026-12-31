@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="炉边座椅" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="77.7" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.23" stroke-linejoin="round" stroke-linecap="round" transform="translate(56.71 -0.36) scale(2.06579)">
+<path fill="url(#edge)" d="M22 62 29 62 26 89 20 89Z"/>
+<g transform="translate(100 0) scale(-1 1)">
+<path fill="url(#edge)" d="M22 62 29 62 26 89 20 89Z"/>
+</g>
+<path d="M20 65L12 21Q10 11 24 18Q50 8 76 18Q90 11 88 21L80 65Z"/>
+<path fill="url(#edge)" d="M22 18Q35 37 30 52L16 55L12 22Q13 15 22 18Z"/>
+<g transform="translate(100 0) scale(-1 1)">
+<path fill="url(#edge)" d="M22 18Q35 37 30 52L16 55L12 22Q13 15 22 18Z"/>
+</g>
+<rect fill="url(#edge)" x="19" y="53" width="62" height="15" rx="5"/>
+<rect x="15" y="40" width="12" height="27" rx="5"/>
+<g transform="translate(100 0) scale(-1 1)">
+<rect x="15" y="40" width="12" height="27" rx="5"/>
+</g>
+<circle fill="#638ec8" cx="38" cy="29" r="1.4"/>
+<circle fill="#638ec8" cx="50" cy="29" r="1.4"/>
+<circle fill="#638ec8" cx="62" cy="29" r="1.4"/>
+<circle fill="#638ec8" cx="44" cy="40" r="1.4"/>
+<circle fill="#638ec8" cx="56" cy="40" r="1.4"/>
+<path fill="none" stroke="#fff" stroke-width="2" d="M33 59H65"/>
+</g>
+</svg>

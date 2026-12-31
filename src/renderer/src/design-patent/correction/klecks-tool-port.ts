@@ -422,6 +422,16 @@ export function isKlecksToolCommand(value: unknown): value is KlecksToolCommand 
     )
   );
 }
+function toolFailure(
+  sequence: number,
+  error: unknown,
+): { sequence: number; code: PortCode; message?: string } {
+  return {
+    sequence,
+    code: isKlecksResourceLimit(error) ? "EDITOR_RESOURCE_LIMIT" : "COMMAND_FAILED",
+    ...(error instanceof KlecksOperationRejected ? { message: error.message.slice(0, 500) } : {}),
+  };
+}
 export function handleKlecksToolRequest(
   input: unknown,
   current: KlecksPortIdentity | null,
@@ -452,23 +462,30 @@ export function handleKlecksToolRequest(
     execute(input.command);
     return { sequence, code: "ACCEPTED" };
   } catch (error) {
-    return {
-      sequence,
-      code: isKlecksResourceLimit(error) ? "EDITOR_RESOURCE_LIMIT" : "COMMAND_FAILED",
-      ...(error instanceof KlecksOperationRejected ? { message: error.message.slice(0, 500) } : {}),
-    };
+    return toolFailure(sequence, error);
   }
 }
 export function bindKlecksToolPort(
   port: MessagePort,
   current: () => KlecksPortIdentity | null,
-  execute: (command: KlecksToolCommand) => void,
+  execute: (command: KlecksToolCommand) => void | Promise<void>,
 ): () => void {
   let sequence = 0;
-  const receive = (event: MessageEvent<unknown>) => {
+  let closed = false;
+  const receive = async (event: MessageEvent<unknown>) => {
     if (!record(event.data) || event.data.type !== "klecks:tools") return;
-    const result = handleKlecksToolRequest(event.data, current(), sequence, execute);
+    let completion: Promise<void> | undefined;
+    let result = handleKlecksToolRequest(event.data, current(), sequence, (command) => {
+      completion = execute(command) || undefined;
+    });
+    // Advance replay protection synchronously, but don't report success before the crop commits.
     sequence = result.sequence;
+    try {
+      if (completion) await completion;
+    } catch (error) {
+      result = toolFailure(result.sequence, error);
+    }
+    if (closed) return;
     port.postMessage({
       type: "klecks:tools:reply",
       version: 1,
@@ -479,7 +496,10 @@ export function bindKlecksToolPort(
   };
   port.addEventListener("message", receive);
   port.start();
-  return () => port.removeEventListener("message", receive);
+  return () => {
+    closed = true;
+    port.removeEventListener("message", receive);
+  };
 }
 export function createKlecksToolClient(port: MessagePort, timeoutMs = 10000) {
   let sequence = 0,
@@ -533,10 +553,13 @@ export function createKlecksToolClient(port: MessagePort, timeoutMs = 10000) {
         return Promise.reject(new Error("图片工具参数无效或连接已关闭。"));
       return new Promise((resolve, reject) => {
         const id = ++sequence;
-        const timer = setTimeout(() => {
-          pending.delete(id);
-          reject(new Error("图片工具操作等待超时。"));
-        }, timeoutMs);
+        const timer = setTimeout(
+          () => {
+            pending.delete(id);
+            reject(new Error("图片工具操作等待超时。"));
+          },
+          command.action === "autoTrim" ? Math.max(timeoutMs, 60000) : timeoutMs,
+        );
         pending.set(id, { resolve, reject, timer });
         try {
           port.postMessage({

@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="超声波诊断仪" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="68.82" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round" transform="translate(65.07 15.55) scale(1.82558)">
+<rect x="21" y="49" width="61" height="34" rx="4"/>
+<rect x="14" y="44" width="73" height="8" rx="3"/>
+<circle cx="27" cy="86" r="6"/>
+<circle fill="#f6faff" cx="27" cy="86" r="3.84"/>
+<circle cx="73" cy="86" r="6"/>
+<circle fill="#f6faff" cx="73" cy="86" r="3.84"/>
+<rect x="26" y="56" width="50" height="10" rx="1"/>
+<rect x="26" y="69" width="50" height="9" rx="1"/>
+<path fill="none" d="M46 61 55 61"/>
+<path fill="none" d="M46 74 55 74"/>
+<rect fill="#638ec8" x="23" y="6" width="45" height="32" rx="3"/>
+<rect x="26" y="9" width="39" height="26" rx="1"/>
+<path fill="url(#edge)" d="M46 11L30 29Q46 36 61 29Z"/>
+<circle fill="#638ec8" cx="31" cy="47" r="1.4"/>
+<circle fill="#638ec8" cx="37" cy="47" r="1.4"/>
+<circle fill="#638ec8" cx="43" cy="47" r="1.4"/>
+<circle fill="#638ec8" cx="49" cy="47" r="1.4"/>
+<circle fill="#638ec8" cx="55" cy="47" r="1.4"/>
+<circle fill="#638ec8" cx="61" cy="47" r="1.4"/>
+<path fill="none" d="M79 80Q96 63 85 34"/>
+<rect fill="url(#edge)" x="81" y="20" width="9" height="21" rx="4"/>
+</g>
+</svg>

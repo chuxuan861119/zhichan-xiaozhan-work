@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="脑电图仪" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="178.27" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" transform="translate(46.09 3.19) scale(2.21176)">
+<rect fill="#638ec8" x="9" y="12" width="51" height="38" rx="3"/>
+<rect x="12" y="15" width="45" height="32" rx="1"/>
+<path fill="none" d="M17 33 25 33 30 23 36 41 41 28 44 33 54 33"/>
+<rect x="25" y="50" width="17" height="7" rx="1"/>
+<rect x="13" y="56" width="43" height="6" rx="1"/>
+<path fill="#f6faff" d="M9 63 17 57.8 76 57.8 68 63Z"/>
+<path fill="url(#edge)" d="M68 63 76 57.8 76 74.8 68 80Z"/>
+<rect x="9" y="63" width="59" height="17" rx="0"/>
+<circle fill="#638ec8" cx="14" cy="69" r="1.4"/>
+<circle fill="#638ec8" cx="22" cy="69" r="1.4"/>
+<circle fill="#638ec8" cx="30" cy="69" r="1.4"/>
+<circle fill="#638ec8" cx="38" cy="69" r="1.4"/>
+<circle fill="#638ec8" cx="46" cy="69" r="1.4"/>
+<circle fill="#638ec8" cx="54" cy="69" r="1.4"/>
+<circle fill="#638ec8" cx="62" cy="69" r="1.4"/>
+<path fill="none" d="M69 69Q96 65 81 26M53 78Q96 91 89 22"/>
+<circle cx="81" cy="23" r="5"/>
+<circle fill="#f6faff" cx="81" cy="23" r="3.2"/>
+<circle cx="89" cy="17" r="5"/>
+<circle fill="#f6faff" cx="89" cy="17" r="3.2"/>
+</g>
+</svg>

@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="洗涤喷嘴" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="162.82" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.04" stroke-linejoin="round" stroke-linecap="round" transform="translate(36.7 -25.62) scale(2.44156)">
+<path d="M18 37L45 29 79 37 89 55H43L36 78H20L26 54Z"/>
+<rect fill="url(#edge)" x="73" y="31" width="13" height="29" rx="3"/>
+<path fill="none" d="M41 55 45 69 51 69"/>
+<path fill="none" d="M12 37v16M16 37v16M20 37v16"/>
+</g>
+</svg>

@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="残障、行动不便者用医疗喂食装置" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="79.03" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.22" stroke-linejoin="round" stroke-linecap="round" transform="translate(50.28 1.42) scale(2.08999)">
+<path d="M15 37v43a25 7.12 0 0 0 50 0V37"/>
+<ellipse fill="#f6faff" cx="40" cy="37" rx="25" ry="7.12"/>
+<path fill="url(#edge)" d="M14 31v10a26 7.41 0 0 0 52 0V31"/>
+<ellipse fill="#f6faff" cx="40" cy="31" rx="26" ry="7.41"/>
+<path d="M58 31L85 12 91 21 64 39Z"/>
+<circle cx="70" cy="55" r="15"/>
+<circle fill="#f6faff" cx="70" cy="55" r="9.6"/>
+<path fill="none" d="M26 47h17M26 54h17M26 61h17"/>
+</g>
+</svg>

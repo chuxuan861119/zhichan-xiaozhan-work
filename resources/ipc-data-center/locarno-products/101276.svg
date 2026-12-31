@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="管道卷边工具" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="44.63" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.38" stroke-linejoin="round" stroke-linecap="round" transform="translate(67.21 12.38) scale(1.85189)">
+<g transform="rotate(-23 50 47)">
+<rect fill="url(#edge)" x="44" y="59" width="12" height="36" rx="5"/>
+<circle fill="#638ec8" cx="50" cy="87" r="2"/>
+<rect x="48" y="47" width="4" height="15" rx="1"/>
+</g>
+<g transform="translate(100 0) scale(-1 1)">
+<g transform="rotate(-23 50 47)">
+<rect fill="url(#edge)" x="44" y="59" width="12" height="36" rx="5"/>
+<circle fill="#638ec8" cx="50" cy="87" r="2"/>
+<rect x="48" y="47" width="4" height="15" rx="1"/>
+</g>
+</g>
+<circle cx="50" cy="28" r="20"/>
+<circle fill="#f6faff" cx="50" cy="28" r="11"/>
+<circle fill="url(#edge)" cx="50" cy="47" r="5"/>
+<circle fill="#f6faff" cx="50" cy="47" r="2"/>
+<path fill="none" d="M30 28 39 28"/>
+<g transform="translate(100 0) scale(-1 1)">
+<path fill="none" d="M30 28 39 28"/>
+</g>
+</g>
+</svg>

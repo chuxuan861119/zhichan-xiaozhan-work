@@ -2006,9 +2006,15 @@ export function PatentProvider({
           if (snapshot.localRevision !== revision || snapshot.persistedRevision !== revision)
             throw new Error("材料已更新，请确认当前预览后重试。");
         };
-        const assigned = () =>
-          queue.snapshot().patent.designPatent?.views.filter(isAssignedDesignView) ?? [];
-        const ids = capturedIds ?? assigned().map((view) => view.viewId);
+        const applicable = () =>
+          queue
+            .snapshot()
+            .patent.designPatent?.views.filter(
+              (view) =>
+                isAssignedDesignView(view) ||
+                (expectedRevision === undefined && capturedIds?.includes(view.viewId)),
+            ) ?? [];
+        const ids = capturedIds ?? applicable().map((view) => view.viewId);
         const original = owner.frame.state.snapshot()?.identity;
         if (owner.frame.state.snapshot()?.pending || owner.frame.state.snapshot()?.locked)
           throw new Error("请先完成当前图片操作，再应用到视图。");
@@ -2018,12 +2024,12 @@ export function PatentProvider({
           // Recovery decisions must finish before taking the batch interaction lock.
           for (const id of ids) {
             requireCurrent();
-            const view = assigned().find((item) => item.viewId === id);
+            const view = applicable().find((item) => item.viewId === id);
             if (!view) throw new Error("待应用图片已移除。");
             if (!view.editor?.recovery && owner.frame.state.snapshot()) continue;
             const opened = await owner.controller.activate(id);
             await queue.flush();
-            const after = assigned().find((item) => item.viewId === id);
+            const after = applicable().find((item) => item.viewId === id);
             const discarded = Boolean(
               view.editor?.recovery && after?.editor && !after.editor.recovery,
             );
@@ -2035,7 +2041,7 @@ export function PatentProvider({
           if (!ids.length) return { count: 0, revision };
           const base = queue.snapshot().patent;
           const targets = ids.map((id) => {
-            const view = assigned().find((item) => item.viewId === id);
+            const view = applicable().find((item) => item.viewId === id);
             const identity = owner.controller.identity(id);
             if (!identity || !view) throw new Error("待应用图片已移除。");
             return { identity, sourceAssetId: view.assetId, expectedEditor: view.editor };

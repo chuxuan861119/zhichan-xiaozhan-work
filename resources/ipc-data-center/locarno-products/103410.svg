@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="滑雪板边刃" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="66.54" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.34" stroke-linejoin="round" stroke-linecap="round" transform="translate(62.96 15.96) scale(1.90895)">
+<g transform="rotate(37 50 50)">
+<path d="M37 5Q45 7 44 26V89H37Z"/>
+<rect x="53" y="5" width="8" height="84" rx="1"/>
+<path fill="none" d="M54 24h7M54 38h7M54 52h7M54 66h7M54 80h7"/>
+</g>
+</g>
+</svg>

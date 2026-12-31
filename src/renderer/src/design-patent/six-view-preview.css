@@ -94,6 +94,22 @@
   max-width: calc(100% - 24px);
   pointer-events: none;
 }
+.six-view-canvas-overlay .six-view-grip {
+  cursor: move;
+  touch-action: none;
+}
+.six-view-canvas-overlay:has([data-collapsed="true"]) {
+  width: 160px;
+}
+.six-view-canvas-overlay .six-view-preview[data-collapsed="true"] {
+  width: 160px;
+}
+.six-view-canvas-overlay .six-view-preview__model:hover:not(:active) {
+  opacity: 0.48;
+}
+.klecks-panels[data-focus-mode="true"] .six-view-canvas-overlay {
+  display: none;
+}
 .design-import-step__slot[data-model-selected="true"] {
   outline: 2px solid #2d9d8a;
   outline-offset: 3px;

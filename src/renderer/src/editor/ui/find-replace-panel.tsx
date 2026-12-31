@@ -5,6 +5,7 @@ import { MotionPresence } from "../../app/motion-presence";
 import { confirmAppAction } from "../../shared/app-dialog";
 import { DialogCloseIcon } from "../../shared/dialog-close-icon";
 import { SpatialCollapse } from "../../shared/spatial-collapse";
+import { blurTabletInputForNavigation, isTabletInteraction } from "../../shared/tablet-input";
 import { useDialogDrag } from "../../shared/use-dialog-drag";
 import { setFindReplaceHighlights } from "../extensions/find-replace-highlights";
 import {
@@ -426,7 +427,13 @@ export function FindReplacePanel({
   const specialValue = effectiveSpecialTarget === "replace" ? activeReplacement : activeQuery;
   const changeSpecialValue = effectiveSpecialTarget === "replace" ? changeReplacement : changeQuery;
 
-  useEffect(() => queryRef.current?.focus(), []);
+  useEffect(() => {
+    if (!isTabletInteraction()) queryRef.current?.focus();
+  }, []);
+  const closePanel = () => {
+    blurTabletInputForNavigation();
+    onClose();
+  };
 
   useEffect(() => {
     if (mode === "find") setSpecialTarget("find");
@@ -549,7 +556,7 @@ export function FindReplacePanel({
           if (document.querySelector(".special-character-dialog")) return;
           event.preventDefault();
           event.stopPropagation();
-          onClose();
+          closePanel();
           return;
         }
         const findMode = findShortcutMode(event);
@@ -583,7 +590,7 @@ export function FindReplacePanel({
           type="button"
           className="find-replace-panel__close dialog-close-button"
           aria-label="关闭查找"
-          onClick={onClose}
+          onClick={closePanel}
         >
           ×
         </button>

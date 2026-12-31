@@ -22,7 +22,10 @@ import {
   drawingLeaderWidth,
 } from "../../../shared/drawing-markup/output-settings";
 import { intersects } from "../../../shared/drawing-markup/tiles";
-import { insertedFigureMaximumHeightMm, insertedFigureWidthMm } from "../../../shared/patent/figure-insertion-size";
+import {
+  insertedFigureMaximumHeightMm,
+  insertedFigureWidthMm,
+} from "../../../shared/patent/figure-insertion-size";
 import { MIN_PATENT_FIGURE_WIDTH_MM } from "../../../shared/patent/model";
 import { prepareCadExportStrokes } from "./cad-export-strokes";
 import { cadExportViewport } from "./cad-export-viewport";
@@ -425,8 +428,8 @@ async function renderDrawingPass(
   // document image width and maximum height, without distorting the drawing.
   const pageBox = (box: { x: number; y: number; width: number; height: number }) => {
     if (!options.fitToPage) return box;
-    const minimum = box.height * MIN_PATENT_FIGURE_WIDTH_MM /
-      insertedFigureMaximumHeightMm(options.fitToPage);
+    const minimum =
+      (box.height * MIN_PATENT_FIGURE_WIDTH_MM) / insertedFigureMaximumHeightMm(options.fitToPage);
     return minimum > box.width
       ? { ...box, x: box.x - (minimum - box.width) / 2, width: minimum }
       : box;

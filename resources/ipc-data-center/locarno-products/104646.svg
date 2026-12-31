@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="PVC地板，地板革" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.33" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.14" stroke-linejoin="round" stroke-linecap="round" transform="translate(50.33 -0.19) scale(2.2381)">
+<path d="M16 26Q21 12 36 12H83V39Q66 43 66 82H7Q20 61 16 26Z"/>
+<ellipse fill="url(#edge)" cx="80" cy="26" rx="11" ry="14"/>
+<ellipse fill="#f6faff" cx="80" cy="26" rx="4" ry="6"/>
+<path fill="none" d="M25 37v45M36 37v45M47 37v45M58 37v45"/>
+<path fill="none" d="M14 56H36M36 69H47M47 49H69"/>
+</g>
+</svg>

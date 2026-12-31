@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="盐水抽吸及压注泵" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="80.81" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" transform="translate(48.65 -6.9) scale(2.22695)">
+<rect fill="url(#edge)" x="13" y="78.5" width="74" height="7" rx="1"/>
+<path d="M19 25v53a15 4.27 0 0 0 30 0V25"/>
+<ellipse fill="#f6faff" cx="34" cy="25" rx="15" ry="4.27"/>
+<path d="M53 37v41a14 3.99 0 0 0 28 0V37"/>
+<ellipse fill="#f6faff" cx="67" cy="37" rx="14" ry="3.99"/>
+<path fill="none" d="M27 26V15H66V36"/>
+<g transform="translate(17 35) scale(0.34)">
+<path d="M50 17C-19 109 119 109 50 17Z"/>
+<path fill="none" d="M33 57Q32 68 44 70"/>
+</g>
+</g>
+</svg>

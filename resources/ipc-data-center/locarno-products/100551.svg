@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 224" aria-label="床" role="img">
+<defs>
+<pattern id="grid" width="17" height="17" patternUnits="userSpaceOnUse">
+<path d="M17 0H0v17" stroke="#d9e7fa" fill="none" stroke-width=".85"/>
+</pattern>
+</defs>
+<rect width="320" y="10" height="204" fill="url(#grid)"/>
+<g stroke="#8caee1" fill="none" stroke-width="1">
+<path d="M46 34h84M46 175h47M174 196l69-32M76 181l96 21" stroke-dasharray="3 4"/>
+<path d="M54 34v141m-4-137 8-8m-8 149 8-8m15 11 8-4m87 27 8-6m-6 1 76-34m-6-3 7 7M76 180l97 22M241 42h33m-17-16v32" />
+</g>
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+</defs>
+<ellipse cx="160" cy="174.03" rx="91.48" ry="8" fill="#dfeafc"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width=".96" stroke-linejoin="round" stroke-linecap="round" transform="translate(46.99 -14.08) scale(2.11236)">
+<path fill="#f6faff" d="M9 26 14 22.75 59 22.75 54 26Z"/>
+<path fill="url(#edge)" d="M54 26 59 22.75 59 62.75 54 66Z"/>
+<rect x="9" y="26" width="45" height="40" rx="0"/>
+<path fill="#f6faff" d="M48 65 51 63.05 56 63.05 53 65Z"/>
+<path fill="url(#edge)" d="M53 65 56 63.05 56 88.05 53 90Z"/>
+<rect fill="url(#edge)" x="48" y="65" width="5" height="25" rx="0"/>
+<path fill="#f6faff" d="M91 53 93 51.7 98 51.7 96 53Z"/>
+<path fill="url(#edge)" d="M96 53 98 51.7 98 73.7 96 75Z"/>
+<rect x="91" y="53" width="5" height="22" rx="0"/>
+<path fill="#f6faff" d="M10 46L57 36L94 53L47 67Z"/>
+<path d="M10 46L47 67L94 53V68L47 82L10 60Z"/>
+<path fill="url(#edge)" d="M28 53L71 42L95 53L95 64L47 78L28 66Z"/>
+<path fill="#f6faff" d="M16 45L23 39L51 35L59 42L27 50Z"/>
+<path fill="none" d="M29 54L73 44M47 68V81"/>
+<path fill="url(#edge)" d="M10 60 16 64 16 72 10 72Z"/>
+<path fill="#f6faff" d="M25 52L70 40L76 43L31 56V68L25 65Z"/>
+<path fill="none" d="M47 67L94 53M31 64L47 74L95 60M21 44L47 39"/>
+</g>
+</svg>

@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 224" aria-label="假肢" role="img">
+<defs>
+<pattern id="grid" width="17" height="17" patternUnits="userSpaceOnUse">
+<path d="M17 0H0v17" stroke="#d9e7fa" fill="none" stroke-width=".85"/>
+</pattern>
+</defs>
+<rect width="320" y="10" height="204" fill="url(#grid)"/>
+<g stroke="#8caee1" fill="none" stroke-width="1">
+<path d="M46 34h84M46 175h47M174 196l69-32M76 181l96 21" stroke-dasharray="3 4"/>
+<path d="M54 34v141m-4-137 8-8m-8 149 8-8m15 11 8-4m87 27 8-6m-6 1 76-34m-6-3 7 7M76 180l97 22M241 42h33m-17-16v32" />
+</g>
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="49.54" ry="8" fill="#dfeafc"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width=".96" stroke-linejoin="round" stroke-linecap="round" transform="translate(63.95 19.44) scale(1.76404)">
+<path d="M27 9H71L61 42H38Z"/>
+<ellipse fill="url(#edge)" cx="49" cy="9" rx="22" ry="5"/>
+<rect fill="url(#edge)" x="39" y="40" width="21" height="9" rx="3"/>
+<rect x="44" y="50" width="9" height="31" rx="1"/>
+<circle fill="url(#edge)" cx="49" cy="49" r="9"/>
+<circle cx="49" cy="49" r="4"/>
+<path d="M40 76H55Q58 84 73 84Q86 86 80 93H36Z"/>
+<rect fill="url(#edge)" x="42" y="69" width="13" height="7" rx="2"/>
+</g>
+</svg>

@@ -17,6 +17,7 @@ const bundledState: AgreementState = {
   reason: "none",
   showStatistics: false,
   statistics: {
+    ...(channel.protocol === 6 ? { protocol: 6 as const } : {}),
     enabled: false,
     accepted: false,
     available: false,
@@ -28,17 +29,19 @@ const bundledState: AgreementState = {
   },
 };
 
-/** Startup policy viewing stays read-only; Help embeds the existing statistics choice. */
+/** Startup edits stay local until confirmation. Help changes the saved setting directly. */
 export function LegalPolicyDialog({
   document: requested,
   state,
   onClose,
   returnLabel = "关闭",
+  pendingStatistics,
 }: {
   document: LegalDocument | null;
   state?: AgreementState | null;
   onClose(): void;
   returnLabel?: string;
+  pendingStatistics?: { enabled: boolean; onChange(enabled: boolean): void } | undefined;
 }) {
   const retainedDocument = useRef<LegalDocument>("terms");
   if (requested !== null) retainedDocument.current = requested;
@@ -72,6 +75,7 @@ export function LegalPolicyDialog({
   }, [requested, state]);
   const resolvedState = state ?? liveState;
   const sections = legalSections(document, resolvedState);
+  const privacySettings = document === "privacy";
   const version =
     document === "terms"
       ? resolvedState.policy.termsVersion
@@ -108,6 +112,27 @@ export function LegalPolicyDialog({
           软件提供方名称及正式联系方式尚待发布前补充。统计服务未开放时不会计时或上报。
         </p>
       ) : null}
+      {privacySettings && pendingStatistics ? (
+        <div className="usage-settings usage-settings--embedded">
+          <label className="usage-setting-switch">
+            <span>参与使用统计</span>
+            <input
+              type="checkbox"
+              role="switch"
+              aria-checked={pendingStatistics.enabled}
+              aria-describedby="policy-usage-description"
+              checked={pendingStatistics.enabled}
+              onChange={(event) => pendingStatistics.onChange(event.target.checked)}
+            />
+          </label>
+          <p id="policy-usage-description">
+            {resolvedState.statistics?.regionSharing !== undefined
+              ? "按随机安装编号统计活跃与开启时长、版本、平台和 IP 估算的省份或境外地区。明细最多保存 90 天。"
+              : "统计使用时长、平台和版本。"}
+            返回并确认协议后生效。关闭不影响使用软件。
+          </p>
+        </div>
+      ) : null}
       <nav className="consent-contents" aria-label="协议目录">
         {sections.map((section, index) => (
           <button
@@ -136,7 +161,11 @@ export function LegalPolicyDialog({
             {section.paragraphs.map((paragraph) => (
               <p key={paragraph}>{paragraph}</p>
             ))}
-            {document === "terms" && section.title === "使用统计" && state === undefined ? (
+            {state === undefined &&
+            ((document === "terms" && section.title === "使用统计") ||
+              (privacySettings &&
+                window.patentApi?.usageStatistics &&
+                section.title === "使用统计：用途与独立选择")) ? (
               <UsageStatisticsSettings embedded />
             ) : null}
           </section>

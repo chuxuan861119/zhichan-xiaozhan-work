@@ -1,0 +1,110 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 224" aria-label="拖拉机" role="img">
+<defs>
+<pattern id="grid" width="17" height="17" patternUnits="userSpaceOnUse">
+<path d="M17 0H0v17" stroke="#d9e7fa" fill="none" stroke-width=".85"/>
+</pattern>
+</defs>
+<rect width="320" y="10" height="204" fill="url(#grid)"/>
+<g stroke="#8caee1" fill="none" stroke-width="1">
+<path d="M46 34h84M46 175h47M174 196l69-32M76 181l96 21" stroke-dasharray="3 4"/>
+<path d="M54 34v141m-4-137 8-8m-8 149 8-8m15 11 8-4m87 27 8-6m-6 1 76-34m-6-3 7 7M76 180l97 22M241 42h33m-17-16v32" />
+</g>
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+</defs>
+<ellipse cx="160" cy="174.11" rx="91.48" ry="8" fill="#dfeafc"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width=".96" stroke-linejoin="round" stroke-linecap="round" transform="translate(55.98 -10.8) scale(2.16704)">
+<path d="M12 57L19 31H44L51 46H86V69H14Z"/>
+<rect fill="url(#edge)" x="12" y="22" width="39" height="7" rx="2"/>
+<rect fill="#f6faff" x="20" y="29" width="22" height="20" rx="1"/>
+<rect fill="url(#edge)" x="69" y="24" width="6" height="22" rx="1"/>
+<rect x="67" y="21" width="10" height="4" rx="1"/>
+<circle fill="#638ec8" cx="26" cy="65" r="21"/>
+<circle fill="#f6faff" cx="26" cy="65" r="13.44"/>
+<circle fill="url(#edge)" cx="26" cy="65" r="6.09"/>
+<circle fill="#638ec8" cx="79" cy="74" r="12"/>
+<circle fill="#f6faff" cx="79" cy="74" r="7.68"/>
+<circle fill="url(#edge)" cx="79" cy="74" r="3.48"/>
+<path fill="none" d="M55 49v10M60 49v10M65 49v10M70 49v10M75 49v10"/>
+<circle fill="#638ec8" cx="26" cy="65" r="4"/>
+<g transform="rotate(0 26 65)">
+<path fill="none" d="M22 45 27 50"/>
+</g>
+<g transform="rotate(27.69 26 65)">
+<path fill="none" d="M22 45 27 50"/>
+</g>
+<g transform="rotate(55.38 26 65)">
+<path fill="none" d="M22 45 27 50"/>
+</g>
+<g transform="rotate(83.08 26 65)">
+<path fill="none" d="M22 45 27 50"/>
+</g>
+<g transform="rotate(110.77 26 65)">
+<path fill="none" d="M22 45 27 50"/>
+</g>
+<g transform="rotate(138.46 26 65)">
+<path fill="none" d="M22 45 27 50"/>
+</g>
+<g transform="rotate(166.15 26 65)">
+<path fill="none" d="M22 45 27 50"/>
+</g>
+<g transform="rotate(193.85 26 65)">
+<path fill="none" d="M22 45 27 50"/>
+</g>
+<g transform="rotate(221.54 26 65)">
+<path fill="none" d="M22 45 27 50"/>
+</g>
+<g transform="rotate(249.23 26 65)">
+<path fill="none" d="M22 45 27 50"/>
+</g>
+<g transform="rotate(276.92 26 65)">
+<path fill="none" d="M22 45 27 50"/>
+</g>
+<g transform="rotate(304.62 26 65)">
+<path fill="none" d="M22 45 27 50"/>
+</g>
+<g transform="rotate(332.31 26 65)">
+<path fill="none" d="M22 45 27 50"/>
+</g>
+<g transform="rotate(0 79 74)">
+<path fill="none" d="M77 63 80 66"/>
+</g>
+<g transform="rotate(40 79 74)">
+<path fill="none" d="M77 63 80 66"/>
+</g>
+<g transform="rotate(80 79 74)">
+<path fill="none" d="M77 63 80 66"/>
+</g>
+<g transform="rotate(120 79 74)">
+<path fill="none" d="M77 63 80 66"/>
+</g>
+<g transform="rotate(160 79 74)">
+<path fill="none" d="M77 63 80 66"/>
+</g>
+<g transform="rotate(200 79 74)">
+<path fill="none" d="M77 63 80 66"/>
+</g>
+<g transform="rotate(240 79 74)">
+<path fill="none" d="M77 63 80 66"/>
+</g>
+<g transform="rotate(280 79 74)">
+<path fill="none" d="M77 63 80 66"/>
+</g>
+<g transform="rotate(320 79 74)">
+<path fill="none" d="M77 63 80 66"/>
+</g>
+<circle fill="#638ec8" cx="55" cy="65" r="1"/>
+<circle fill="#638ec8" cx="59" cy="65" r="1"/>
+<circle fill="#638ec8" cx="63" cy="65" r="1"/>
+<path fill="none" d="M23 43L35 31M33 42L40 35"/>
+<rect fill="#f6faff" x="82" y="48" width="5" height="7" rx="1"/>
+</g>
+</svg>

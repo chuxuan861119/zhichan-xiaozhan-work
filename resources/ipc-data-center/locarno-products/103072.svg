@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="编号印字器" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="180.16" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="0.91" stroke-linejoin="round" stroke-linecap="round" transform="translate(12.69 -31.09) scale(2.80597)">
+<rect x="23" y="21" width="53" height="12" rx="4"/>
+<rect x="41" y="32" width="18" height="18" rx="1"/>
+<path fill="#f6faff" d="M19 52 27 46.8 86 46.8 78 52Z"/>
+<path fill="url(#edge)" d="M78 52 86 46.8 86 70.8 78 76Z"/>
+<rect x="19" y="52" width="59" height="24" rx="0"/>
+<path fill="none" d="M28 54v19M36 54v19M44 54v19M52 54v19M60 54v19M68 54v19"/>
+<circle fill="#638ec8" cx="32" cy="64" r="1.4"/>
+<circle fill="#638ec8" cx="40" cy="64" r="1.4"/>
+<circle fill="#638ec8" cx="48" cy="64" r="1.4"/>
+<circle fill="#638ec8" cx="56" cy="64" r="1.4"/>
+<circle fill="#638ec8" cx="64" cy="64" r="1.4"/>
+<circle fill="#638ec8" cx="72" cy="64" r="1.4"/>
+</g>
+</svg>

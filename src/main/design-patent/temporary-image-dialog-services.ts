@@ -1,5 +1,7 @@
-import { stat } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
+import { dirname, isAbsolute, join } from "node:path";
 import {
+  app,
   type BrowserWindow,
   dialog,
   type MessageBoxOptions,
@@ -15,7 +17,32 @@ import { writeTemporaryImageExclusive } from "./temporary-image-output.js";
 export function createTemporaryImageDialogServices(
   jobs: TemporaryImageJobs,
   parent?: BrowserWindow,
+  location?: { read(): Promise<string | undefined>; remember(directory: string): Promise<unknown> },
 ) {
+  const preferenceFile = () => join(app.getPath("userData"), "image-export-directory.txt");
+  const lastDirectory = async () => {
+    saved = undefined;
+    try {
+      const folder = location ? await location.read() : await readFile(preferenceFile(), "utf8");
+      return folder && isAbsolute(folder) && (await stat(folder)).isDirectory()
+        ? folder
+        : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+  let saved: string | undefined;
+  const remember = async (path: string) => {
+    const folder = dirname(path);
+    if (folder === saved) return;
+    try {
+      if (location) await location.remember(folder);
+      else await writeFileAtomic(preferenceFile(), folder);
+      saved = folder;
+    } catch {
+      /* Output already exists. Preferences are best effort. */
+    }
+  };
   const showSaveDialog = (options: SaveDialogOptions) =>
     parent ? dialog.showSaveDialog(parent, options) : dialog.showSaveDialog(options);
   const showMessageBox = (options: MessageBoxOptions) =>
@@ -26,9 +53,10 @@ export function createTemporaryImageDialogServices(
     choose: async (name, format) => {
       const extensions =
         format === "jpeg" ? ["jpg", "jpeg"] : format === "tiff" ? ["tif", "tiff"] : [format];
+      const folder = await lastDirectory();
       const selection = await showSaveDialog({
         title: "导出编辑后的图片",
-        defaultPath: name,
+        defaultPath: folder ? join(folder, name) : name,
         filters: [
           { name: format === "pdf" ? "PDF 文档" : `${format.toUpperCase()} 图片`, extensions },
         ],
@@ -62,12 +90,15 @@ export function createTemporaryImageDialogServices(
     encodePsd: (input) => jobs.encodePsd(input),
     writeAtomic: async (path, bytes) => {
       await writeFileAtomic(path, Buffer.from(bytes));
+      await remember(path);
     },
   });
   const batch = new TemporaryImageBatch({
     chooseDirectory: async () => {
+      const folder = await lastDirectory();
       const result = await showOpenDialog({
         title: "选择批量导出目录",
+        ...(folder ? { defaultPath: folder } : {}),
         properties: ["openDirectory", "createDirectory"],
       });
       return result.canceled ? null : (result.filePaths[0] ?? null);
@@ -75,7 +106,10 @@ export function createTemporaryImageDialogServices(
     encode: (bytes, options) =>
       jobs.encode({ bytes: Uint8Array.from(bytes), options, suggestedName: "image" }),
     encodePsd: (input) => jobs.encodePsd(input),
-    writeExclusive: writeTemporaryImageExclusive,
+    writeExclusive: async (path, bytes) => {
+      await writeTemporaryImageExclusive(path, bytes);
+      await remember(path);
+    },
   });
   return { files, batch };
 }

@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="吊扇灯" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="77.22" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.46" stroke-linejoin="round" stroke-linecap="round" transform="translate(72.56 17.56) scale(1.74871)">
+<g transform="rotate(0 50 50)">
+<path d="M46 47L39 14Q50 -3 61 14L54 47Z"/>
+</g>
+<g transform="rotate(90 50 50)">
+<path d="M46 47L39 14Q50 -3 61 14L54 47Z"/>
+</g>
+<g transform="rotate(180 50 50)">
+<path d="M46 47L39 14Q50 -3 61 14L54 47Z"/>
+</g>
+<g transform="rotate(270 50 50)">
+<path d="M46 47L39 14Q50 -3 61 14L54 47Z"/>
+</g>
+<circle cx="50" cy="50" r="19"/>
+<circle fill="#f6faff" cx="50" cy="50" r="12.16"/>
+<ellipse cx="50" cy="53" rx="14" ry="12"/>
+<path fill="none" d="M71 69 81 80"/>
+<path fill="none" d="M50 76 50 92"/>
+</g>
+</svg>

@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="医疗或实验室用滴管" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="160.78" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.05" stroke-linejoin="round" stroke-linecap="round" transform="translate(36.59 -20.81) scale(2.43193)">
+<g transform="rotate(-29 50 50)">
+<rect fill="url(#edge)" x="9" y="41" width="30" height="18" rx="8"/>
+<rect x="35" y="38" width="8" height="24" rx="1"/>
+<path d="M43 45H79L94 50 79 55H43Z"/>
+<path fill="none" d="M50 45v5M56 45v5M62 45v5M68 45v5M74 45v5"/>
+</g>
+</g>
+</svg>

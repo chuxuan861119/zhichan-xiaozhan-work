@@ -1,6 +1,14 @@
 import { z } from "zod";
+import { PolicyLinkSchema } from "./official-websites.js";
 
 export const IPC_DATA_ORIGIN = "patent-ipc://center";
+export const PolicyFileSchema = z
+  .object({
+    id: z.string().regex(/^[a-z0-9-]{2,70}$/),
+    index: z.number().int().min(0).max(30),
+  })
+  .strict();
+export type PolicyFile = z.infer<typeof PolicyFileSchema>;
 export const IpcReportRequestSchema = z
   .object({
     png: z
@@ -18,6 +26,13 @@ export const IpcReportRequestSchema = z
 export type IpcReportRequest = z.infer<typeof IpcReportRequestSchema>;
 
 export const IpcFrameMessageSchema = z.discriminatedUnion("action", [
+  z
+    .object({
+      source: z.literal("ipc-data-center"),
+      action: z.literal("policy-source"),
+      url: PolicyLinkSchema,
+    })
+    .strict(),
   z
     .object({
       source: z.literal("ipc-data-center"),
@@ -48,7 +63,7 @@ export function isIpcDataPageUrl(candidate: string): boolean {
     return (
       url.protocol === "patent-ipc:" &&
       url.host === "center" &&
-      url.pathname === "/index.html" &&
+      (url.pathname === "/index.html" || url.pathname === "/policy-start.html") &&
       !url.username &&
       !url.password &&
       !url.search &&

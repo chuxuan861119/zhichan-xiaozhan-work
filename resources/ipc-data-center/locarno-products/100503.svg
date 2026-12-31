@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="墙纸，壁纸" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.13" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" transform="translate(52.16 1.18) scale(2.20903)">
+<path d="M16 26Q21 12 36 12H83V39Q66 43 66 82H7Q20 61 16 26Z"/>
+<ellipse fill="url(#edge)" cx="80" cy="26" rx="11" ry="14"/>
+<ellipse fill="#f6faff" cx="80" cy="26" rx="4" ry="6"/>
+<path fill="none" d="M28 40v42M36 40v42M44 40v42M52 40v42M60 40v42"/>
+<g transform="rotate(0 44 61)">
+<ellipse cx="44" cy="53.16" rx="2.94" ry="6.58"/>
+</g>
+<g transform="rotate(60 44 61)">
+<ellipse cx="44" cy="53.16" rx="2.94" ry="6.58"/>
+</g>
+<g transform="rotate(120 44 61)">
+<ellipse cx="44" cy="53.16" rx="2.94" ry="6.58"/>
+</g>
+<g transform="rotate(180 44 61)">
+<ellipse cx="44" cy="53.16" rx="2.94" ry="6.58"/>
+</g>
+<g transform="rotate(240 44 61)">
+<ellipse cx="44" cy="53.16" rx="2.94" ry="6.58"/>
+</g>
+<g transform="rotate(300 44 61)">
+<ellipse cx="44" cy="53.16" rx="2.94" ry="6.58"/>
+</g>
+<circle fill="url(#edge)" cx="44" cy="61" r="3.36"/>
+</g>
+</svg>

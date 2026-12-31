@@ -44,6 +44,7 @@ export function CadTextEditor({
     document.addEventListener("pointerdown", outside, true);
     return () => document.removeEventListener("pointerdown", outside, true);
   }, [readOnly]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: A new width changes text wrapping and invalidates the measured height.
   useLayoutEffect(() => {
     const node = element.current;
     if (!node) return;
@@ -71,11 +72,14 @@ export function CadTextEditor({
       overflow="visible"
       pointerEvents={readOnly ? "none" : undefined}
     >
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: The editable state is a textbox; the display state does not receive pointer events. */}
       <div
         ref={element}
-        role={readOnly ? undefined : "textbox"}
-        aria-label={readOnly ? undefined : "画布文字"}
-        aria-multiline="true"
+        {...(!readOnly && {
+          role: "textbox",
+          "aria-label": "画布文字",
+          "aria-multiline": true,
+        })}
         contentEditable={readOnly ? false : "plaintext-only"}
         suppressContentEditableWarning
         spellCheck={false}
@@ -98,14 +102,14 @@ export function CadTextEditor({
           cursor: "text",
           userSelect: "text",
         }}
-        onPointerDown={(event) => event.stopPropagation()}
+        onPointerDown={(event) => {
+          if (event.button !== 1) event.stopPropagation();
+        }}
         onDoubleClick={(event) => event.stopPropagation()}
         onContextMenu={(event) => event.stopPropagation()}
         onInput={(event) => {
           const node = event.currentTarget;
-          onChange(
-            (node.innerText ?? node.textContent ?? "").replace(/\r\n?/g, "\n"),
-          );
+          onChange((node.innerText ?? node.textContent ?? "").replace(/\r\n?/g, "\n"));
           setHeight(Math.max(fontSize * 1.5, node.scrollHeight));
         }}
         onKeyDown={(event) => {

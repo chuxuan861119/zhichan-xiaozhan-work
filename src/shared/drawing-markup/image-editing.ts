@@ -1,7 +1,7 @@
 import { rotateBase, rotatePoint } from "./base-fragments.js";
 import { selectedDetailParts } from "./detail-selection.js";
 import { bounds, pointInside } from "./geometry.js";
-import { type DrawingProject, type DrawingRegion, DrawingProjectSchema } from "./model.js";
+import { type DrawingProject, DrawingProjectSchema, type DrawingRegion } from "./model.js";
 
 export function isImageDrawing(project?: Pick<DrawingProject, "sourceKind"> | null) {
   return project?.sourceKind === "image" || project?.sourceKind === "pdf";

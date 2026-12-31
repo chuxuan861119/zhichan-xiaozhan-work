@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="包装容器用铅印或铅封" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="52.64" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.25" stroke-linejoin="round" stroke-linecap="round" transform="translate(57.99 8.65) scale(2.04029)">
+<path fill="none" d="M42 56C-24 -7 124 -7 58 56"/>
+<path d="M30 57v23a20 5.7 0 0 0 40 0V57"/>
+<ellipse fill="#f6faff" cx="50" cy="57" rx="20" ry="5.7"/>
+<path fill="url(#edge)" d="M50 61 52.12 66.09 57.61 66.53 53.42 70.11 54.7 75.47 50 72.6 45.3 75.47 46.58 70.11 42.39 66.53 47.88 66.09Z"/>
+</g>
+</svg>

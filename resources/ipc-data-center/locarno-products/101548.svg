@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="装瓶箱，装瓶容器［运输用］" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="169.99" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.18" stroke-linejoin="round" stroke-linecap="round" transform="translate(53.03 7.76) scale(2.16092)">
+<g transform="translate(0 0)">
+<g transform="translate(8 21) scale(0.34)">
+<path d="M39 14V30Q17 34 17 49V87H83V49Q83 34 61 30V14Z"/>
+<rect fill="url(#edge)" x="38" y="10" width="24" height="7" rx="2"/>
+</g>
+</g>
+<g transform="translate(23 0)">
+<g transform="translate(8 21) scale(0.34)">
+<path d="M39 14V30Q17 34 17 49V87H83V49Q83 34 61 30V14Z"/>
+<rect fill="url(#edge)" x="38" y="10" width="24" height="7" rx="2"/>
+</g>
+</g>
+<g transform="translate(46 0)">
+<g transform="translate(8 21) scale(0.34)">
+<path d="M39 14V30Q17 34 17 49V87H83V49Q83 34 61 30V14Z"/>
+<rect fill="url(#edge)" x="38" y="10" width="24" height="7" rx="2"/>
+</g>
+</g>
+<path fill="#f6faff" d="M7 32 17 25.5 93 25.5 83 32Z"/>
+<path fill="url(#edge)" d="M83 32 93 25.5 93 69.5 83 76Z"/>
+<rect x="7" y="32" width="76" height="44" rx="0"/>
+<rect fill="url(#edge)" x="6" y="31" width="78" height="7" rx="2"/>
+<rect fill="#f6faff" x="29" y="44" width="32" height="7" rx="3"/>
+<path d="M34 24v-10h32v10h-5v-5H39v5Z"/>
+</g>
+</svg>

@@ -10,8 +10,8 @@ import {
 import { useSixViewPreview } from "../six-view-preview-context";
 import "./design-six-view-resize-panel.css";
 
-const axes = { width: "宽度", height: "高度", depth: "深度" } as const;
-const sides = ["width", "height", "depth"] as const;
+const axes = { width: "长度", height: "高度", depth: "宽度" } as const;
+const sides = ["width", "depth", "height"] as const;
 const textSize = ({ width, height }: { width: number; height: number }) => `${width} × ${height}`;
 const pixels = (text: string) => (/^[0-9]+$/.test(text) ? Number(text) : NaN);
 const validAxis = (value: number) =>
@@ -28,7 +28,7 @@ export function DesignSixViewResizePanel({
 }) {
   const preview = useSixViewPreview();
   const [draft, setDraft] = useState<Partial<Record<keyof SixViewResizeAxes, string>>>({});
-  const [ratioBase, setRatioBase] = useState<SixViewResizeAxes | null>(null);
+  const [ratioOverride, setRatioBase] = useState<SixViewResizeAxes | null>();
   const [result, setResult] = useState<{ error: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const model = preview?.model;
@@ -48,6 +48,7 @@ export function DesignSixViewResizePanel({
     depth: pixels(readValue("depth")),
   };
   const canLink = sides.every((axis) => validAxis(target[axis]));
+  const ratioBase = ratioOverride === undefined ? (canLink ? target : null) : ratioOverride;
   let request: SixViewResizeRequest | null = null;
   let invalid = "";
   if (sides.every((axis) => readValue(axis))) {
@@ -99,7 +100,7 @@ export function DesignSixViewResizePanel({
         try {
           const count = await onApply(request);
           setDraft({});
-          setRatioBase((base) => (base ? request.axes : null));
+          setRatioBase((base) => (base === null ? null : undefined));
           setResult({ error: false, text: `已调整 ${count} 张图片，可整批撤销。` });
         } catch (error) {
           setResult({
@@ -121,8 +122,8 @@ export function DesignSixViewResizePanel({
         <label className="design-six-resize__ratio">
           <input
             type="checkbox"
-            checked={ratioBase !== null}
-            disabled={disabled || busy || (!ratioBase && !canLink)}
+            checked={ratioOverride !== null}
+            disabled={disabled || busy || (ratioOverride === null && !canLink)}
             onChange={(event) => setRatioBase(event.currentTarget.checked ? target : null)}
           />
           等比缩放
@@ -148,6 +149,7 @@ export function DesignSixViewResizePanel({
               onChange={(event) => {
                 const value = event.currentTarget.value;
                 const pixelValue = pixels(value);
+                if (ratioOverride === undefined && ratioBase) setRatioBase(ratioBase);
                 setDraft((current) => {
                   const next = { ...current, [axis]: value };
                   if (ratioBase && validAxis(pixelValue)) {
@@ -212,10 +214,7 @@ export function DesignSixViewResizePanel({
           disabled={!Object.keys(draft).length || disabled || busy}
           onClick={() => {
             setDraft({});
-            if (ratioBase) {
-              const { width, height, depth } = defaultValues;
-              setRatioBase(width && height && depth ? { width, height, depth } : null);
-            }
+            setRatioBase(undefined);
             setResult(null);
           }}
         >

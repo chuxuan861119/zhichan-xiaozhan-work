@@ -46,7 +46,9 @@ function typeLabel(item: TrashItem) {
     ? "文档"
     : item.value.patentType === "invention"
       ? "发明"
-      : "实用新型";
+      : item.value.patentType === "design"
+        ? "外观设计"
+        : "实用新型";
 }
 function deletedTime(item: TrashItem) {
   return item.value.deletedAt ? Date.parse(item.value.deletedAt) : Number.NaN;

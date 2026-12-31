@@ -12,6 +12,30 @@ import {
 } from "./design-patent-exporter.js";
 
 describe("design patent exporter", () => {
+  it("pairs readable folder and zip names without replacing earlier exports", async () => {
+    const root = await mkdtemp(join(tmpdir(), "design-names-"));
+    try {
+      const input = {
+        patent: createBlankPatent({ patentType: "design", name: "起跑器运输推车" }),
+        outputRoot: root,
+        assetBytes: async () => new Uint8Array(),
+        confirmWarnings: true,
+        zip: true,
+      };
+      const base = join(root, "起跑器运输推车-外观");
+      const first = await exportDesignPatentDocx(input);
+      expect(first.outputDirectory).toBe(base);
+      expect(first.zipPath).toBe(`${base}.zip`);
+      await writeFile(`${base} (2).zip`, "existing");
+      const second = await exportDesignPatentDocx(input);
+      expect(second.outputDirectory).toBe(`${base} (3)`);
+      expect(second.zipPath).toBe(`${base} (3).zip`);
+      expect(await readFile(`${base} (2).zip`, "utf8")).toBe("existing");
+      expect((await readFile(first.documentPath)).length).toBeGreaterThan(0);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
   it("exports all multi images in user order using custom names", async () => {
     const root = await mkdtemp(join(tmpdir(), "multi-design-export-"));
     try {
@@ -372,7 +396,56 @@ describe("design patent exporter", () => {
     }
   });
 
-  it("requires explicit confirmation before exporting with any warning", async () => {
+  it("does not require confirmation for measurement hints alone", async () => {
+    const patent = createBlankPatent({ patentType: "design", name: "座椅" });
+    const d = patent.designPatent!;
+    d.brief.productUse = "用于就坐";
+    d.brief.designPoints = ["shape"];
+    d.views = (["front", "rear", "left", "right", "top", "bottom"] as const).map((kind) => ({
+      kind,
+      viewId: crypto.randomUUID(),
+      assetId: crypto.randomUUID(),
+      label: kind,
+      expression: "line-drawing",
+      subjectBounds: null,
+      subjectBoundsSource: null,
+      subjectBoundsConfirmed: false,
+      operations: [],
+      note: null,
+    }));
+    patent.assets = d.views.map(({ assetId }) => ({
+      assetId,
+      kind: "image",
+      originalName: "source.png",
+      mediaType: "image/png",
+      extension: "png",
+      byteLength: 1,
+      sha256: "A".repeat(64),
+      previewByteLength: 1,
+      previewSha256: "B".repeat(64),
+      widthPx: 20,
+      heightPx: 10,
+    }));
+    d.representativeViewId = d.views[0]!.viewId;
+    const root = await mkdtemp(join(tmpdir(), "design-measurement-hint-"));
+    try {
+      const image = await sharp({
+        create: { width: 20, height: 10, channels: 3, background: "white" },
+      })
+        .png()
+        .toBuffer();
+      const result = await exportDesignPatentDocx({
+        patent,
+        outputRoot: root,
+        assetBytes: async () => image,
+        confirmWarnings: false,
+      });
+      expect(result.imagePaths).toHaveLength(6);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+  it("requires explicit confirmation before exporting with material omissions", async () => {
     const root = await mkdtemp(join(tmpdir(), "design-patent-export-warning-"));
     try {
       const patent = createBlankPatent({ patentType: "design", name: "折叠椅" });

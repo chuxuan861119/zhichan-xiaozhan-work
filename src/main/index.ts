@@ -655,7 +655,8 @@ if (!tutorialSession && !allowMultipleTestInstances && !app.requestSingleInstanc
           foreground: () => usageActivity?.foreground() ?? false,
           awake: () => usageActivity?.isAwake() ?? false,
           deviceForm: () => usageHarmony.readUsageDeviceForm(),
-          send: (payload, signal) => sendUsageAggregate(usageConfig.endpoint, payload, signal),
+          send: (payload, signal, regionSharing) =>
+            sendUsageAggregate(usageConfig.endpoint, payload, signal, regionSharing),
           onChanged: (state) => {
             if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed())
               mainWindow.webContents.send(IPC_CHANNELS.usageStatisticsChanged, state);

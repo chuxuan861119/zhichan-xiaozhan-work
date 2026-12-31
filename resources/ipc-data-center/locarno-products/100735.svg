@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="门垫" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="173.5" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.09" stroke-linejoin="round" stroke-linecap="round" transform="translate(42.5 -12.5) scale(2.35)">
+<rect x="10" y="20" width="80" height="60" rx="2"/>
+<rect fill="none" x="15" y="25" width="70" height="50" rx="0"/>
+<path fill="none" d="M19 28v44M23 28v44M27 28v44M31 28v44M35 28v44M39 28v44M43 28v44M47 28v44M51 28v44M55 28v44M59 28v44M63 28v44M67 28v44M71 28v44M75 28v44M79 28v44"/>
+<rect x="27" y="39" width="46" height="21" rx="2"/>
+<ellipse fill="url(#edge)" cx="39" cy="49" rx="5" ry="8"/>
+<g transform="translate(100 0) scale(-1 1)">
+<ellipse fill="url(#edge)" cx="39" cy="49" rx="5" ry="8"/>
+</g>
+</g>
+</svg>

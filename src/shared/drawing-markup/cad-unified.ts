@@ -131,20 +131,35 @@ export function synchronizeCad(
   if (!plan.sourceCadAssetId) kernel.load_dxf(blank);
   if (!options.loaded || !project.cad.unified) run(kernel, "bridge.flatten_layers", {});
   let scene = getIndex(kernel);
-  const present = new Set(scene.entities.map(e => e.handle));
+  const present = new Set(scene.entities.map((e) => e.handle));
   const retainedProxies = new Set<string>();
   const unchanged = new Set<string>();
-  if (plan.sourceCadAssetId && previous?.cad?.unified && previous.cad.assetId === project.cad.assetId &&
-      drawingEditEqual(previous.cad.mapping, project.cad.mapping)) {
+  if (
+    plan.sourceCadAssetId &&
+    previous?.cad?.unified &&
+    previous.cad.assetId === project.cad.assetId &&
+    drawingEditEqual(previous.cad.mapping, project.cad.mapping)
+  ) {
     for (const object of project.cad.objects ?? []) {
-      const old = previous.cad.objects?.find(o => o.kind === object.kind && o.id === object.id);
-      const before = object.kind === "label" ? previous.annotations.find(a => a.id === object.id)
-        : previous.detailViews?.find(d => d.id === object.id);
-      const after = object.kind === "label" ? project.annotations.find(a => a.id === object.id)
-        : project.detailViews?.find(d => d.id === object.id);
+      const old = previous.cad.objects?.find((o) => o.kind === object.kind && o.id === object.id);
+      const before =
+        object.kind === "label"
+          ? previous.annotations.find((a) => a.id === object.id)
+          : previous.detailViews?.find((d) => d.id === object.id);
+      const after =
+        object.kind === "label"
+          ? project.annotations.find((a) => a.id === object.id)
+          : project.detailViews?.find((d) => d.id === object.id);
       const handles = [...(object.label ?? []), ...(object.frame ?? []), ...(object.source ?? [])];
-      if (old && before && after && handles.length && handles.every(h => present.has(h)) &&
-          drawingEditEqual(old, object) && drawingEditEqual(before, after)) {
+      if (
+        old &&
+        before &&
+        after &&
+        handles.length &&
+        handles.every((h) => present.has(h)) &&
+        drawingEditEqual(old, object) &&
+        drawingEditEqual(before, after)
+      ) {
         unchanged.add(`${object.kind}:${object.id}`);
         for (const handle of handles) retainedProxies.add(handle);
       }
@@ -159,11 +174,13 @@ export function synchronizeCad(
       id: o.id,
       kind: o.kind,
       ...(o.appearance ? { appearance: structuredClone(o.appearance) } : {}),
-      ...(unchanged.has(`${o.kind}:${o.id}`) ? {
-        ...(o.label ? { label: [...o.label] } : {}),
-        ...(o.frame ? { frame: [...o.frame] } : {}),
-        ...(o.source ? { source: [...o.source] } : {}),
-      } : {}),
+      ...(unchanged.has(`${o.kind}:${o.id}`)
+        ? {
+            ...(o.label ? { label: [...o.label] } : {}),
+            ...(o.frame ? { frame: [...o.frame] } : {}),
+            ...(o.source ? { source: [...o.source] } : {}),
+          }
+        : {}),
       ...(o.body !== undefined ? { body: plan.sourceCadAssetId ? [...o.body] : [] } : {}),
     }));
   // Clear changed/obsolete proxies, including interrupted legacy conversions;
@@ -192,8 +209,8 @@ export function synchronizeCad(
       ...(o.source ?? []),
     ]),
   ];
-  const erase = [...new Set([...obsolete, ...proxies, ...replacedBodies])].filter((h) =>
-    present.has(h) && !retainedProxies.has(h),
+  const erase = [...new Set([...obsolete, ...proxies, ...replacedBodies])].filter(
+    (h) => present.has(h) && !retainedProxies.has(h),
   );
   if (erase.length) run(kernel, "erase", { handles: erase });
   // Detail resizing/moving acts on the materialized body, retaining its independent edits.
@@ -215,8 +232,12 @@ export function synchronizeCad(
         run(kernel, "move", { handles: body, delta: [b.x - a.x, b.y - a.y] });
     }
   for (const command of plan.commands) {
-    if (command.owner && command.owner.role !== "body" &&
-        unchanged.has(`${command.owner.kind}:${command.owner.id}`)) continue;
+    if (
+      command.owner &&
+      command.owner.role !== "body" &&
+      unchanged.has(`${command.owner.kind}:${command.owner.id}`)
+    )
+      continue;
     const result = executeCadExportCommand(kernel, command);
     if (!command.owner) continue;
     const created = Array.isArray(result.handles)
@@ -262,7 +283,12 @@ export function synchronizeCad(
   scene = getScene(kernel);
   if (restoreDetailHatchOrder(kernel, scene, objects)) scene = getScene(kernel);
   assertCadDetailBounds(project, scene, objects);
-  return { bytes: options.deferExport ? new Uint8Array() : kernel.export_dxf(), objects, scene, warnings: plan.warnings };
+  return {
+    bytes: options.deferExport ? new Uint8Array() : kernel.export_dxf(),
+    objects,
+    scene,
+    warnings: plan.warnings,
+  };
 }
 
 /** The engine sends new hatches to the back of the entire drawing. A detail's

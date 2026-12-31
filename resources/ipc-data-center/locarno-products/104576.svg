@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="浆果梳集器" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="90.68" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="0.96" stroke-linejoin="round" stroke-linecap="round" transform="translate(29.61 -8.09) scale(2.66102)">
+<path fill="#f6faff" d="M14 41 26 33.2 84 33.2 72 41Z"/>
+<path fill="url(#edge)" d="M72 41 84 33.2 84 64.2 72 72Z"/>
+<rect x="14" y="41" width="58" height="31" rx="0"/>
+<path fill="none" d="M15 13v29M21 13v29M27 13v29M33 13v29M39 13v29M45 13v29M51 13v29M57 13v29M63 13v29M69 13v29"/>
+<rect fill="#f6faff" x="28" y="45" width="32" height="10" rx="5"/>
+</g>
+</svg>

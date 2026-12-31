@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="加速计" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="82.94" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.13" stroke-linejoin="round" stroke-linecap="round" transform="translate(30.11 17.46) scale(2.25899)">
+<path fill="#f6faff" d="M22 34.5 32 28 78 28 68 34.5Z"/>
+<path fill="url(#edge)" d="M68 34.5 78 28 78 67 68 73.5Z"/>
+<rect x="22" y="34.5" width="46" height="39" rx="0"/>
+<rect x="20" y="43" width="50" height="21" rx="5"/>
+<path fill="none" d="M45 31V4L41 9M45 4L49 9M70 50H95L90 45M95 50L90 55"/>
+<circle fill="#638ec8" cx="45" cy="53" r="5"/>
+</g>
+</svg>

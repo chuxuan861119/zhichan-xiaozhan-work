@@ -6,6 +6,7 @@ import {
   type TextMark,
   TextNodeSchema,
 } from "../document/model.js";
+import { startsWithManualFirstLineIndent } from "./formatting.js";
 
 export const ClaimsRichParagraphsSchema = z
   .array(
@@ -128,7 +129,9 @@ export function richDraftClipboardFormats(paragraphs: ClaimsRichParagraph[]): {
     .join("\n");
   const html = validated
     .map(({ attrs, content }) => {
-      const paragraphStyle = `white-space:pre-wrap;margin:0;color:#000000;text-align:${attrs.alignment};text-indent:${attrs.paragraphIndentMm}mm;line-height:${attrs.lineSpacing};font-family:${font(attrs.defaultFontFamily)};font-size:${attrs.defaultFontSizePt}pt`;
+      const firstLine = content.map((run) => (run.type === "text" ? run.text : "\n")).join("");
+      const indent = startsWithManualFirstLineIndent(firstLine) ? 0 : attrs.paragraphIndentMm;
+      const paragraphStyle = `white-space:pre-wrap;margin:0;color:#000000;text-align:${attrs.alignment};text-indent:${indent}mm;line-height:${attrs.lineSpacing};font-family:${font(attrs.defaultFontFamily)};font-size:${attrs.defaultFontSizePt}pt`;
       const body = content
         .map((run) => {
           if (run.type === "hard-break") return "<br>";

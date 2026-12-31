@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="焊接机，电焊机" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="84.86" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.21" stroke-linejoin="round" stroke-linecap="round" transform="translate(50.1 1.3) scale(2.10023)">
+<path fill="#f6faff" d="M11 28.5 23 20.7 61 20.7 49 28.5Z"/>
+<path fill="url(#edge)" d="M49 28.5 61 20.7 61 65.7 49 73.5Z"/>
+<rect x="11" y="28.5" width="38" height="45" rx="0"/>
+<path fill="none" d="M17 53h26M17 60h26M17 67h26M17 74h26"/>
+<circle fill="#f6faff" cx="30" cy="39" r="9"/>
+<path fill="none" d="M25 41q4 -12 10 0"/>
+<path fill="none" d="M30 43 32 37"/>
+<path fill="none" d="M40 71Q60 103 76 70L84 41"/>
+<rect x="79" y="24" width="11" height="29" rx="5"/>
+<path fill="url(#edge)" d="M87 12 88.85 16.45 93.66 16.84 90 19.97 91.11 24.66 87 22.15 82.89 24.66 84 19.97 80.34 16.84 85.15 16.45Z"/>
+</g>
+</svg>

@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="记转器［自行车电脑，车速表］" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="82.41" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.24" stroke-linejoin="round" stroke-linecap="round" transform="translate(57.39 18.29) scale(2.05229)">
+<rect x="22.5" y="19.5" width="55" height="61" rx="11"/>
+<g transform="translate(12 1) scale(0.76)">
+<rect fill="#f6faff" x="24" y="37" width="52" height="22" rx="2"/>
+<g transform="translate(0 0)">
+<rect fill="url(#edge)" x="28" y="41" width="9" height="14" rx="2"/>
+<path fill="none" d="M28 48 37 48"/>
+</g>
+<g transform="translate(12 0)">
+<rect fill="url(#edge)" x="28" y="41" width="9" height="14" rx="2"/>
+<path fill="none" d="M28 48 37 48"/>
+</g>
+<g transform="translate(24 0)">
+<rect fill="url(#edge)" x="28" y="41" width="9" height="14" rx="2"/>
+<path fill="none" d="M28 48 37 48"/>
+</g>
+<g transform="translate(36 0)">
+<rect fill="url(#edge)" x="28" y="41" width="9" height="14" rx="2"/>
+<path fill="none" d="M28 48 37 48"/>
+</g>
+</g>
+<circle fill="#638ec8" cx="39" cy="68" r="4"/>
+<circle fill="#638ec8" cx="50" cy="68" r="4"/>
+<circle fill="#638ec8" cx="61" cy="68" r="4"/>
+<path fill="none" d="M22 40H9V72H22M78 40H91V72H78"/>
+<rect x="44" y="7" width="12" height="12" rx="5"/>
+<rect x="39" y="4" width="22" height="6" rx="1"/>
+</g>
+</svg>

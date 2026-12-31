@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 224" aria-label="公园布置" role="img">
+<defs>
+<pattern id="grid" width="17" height="17" patternUnits="userSpaceOnUse">
+<path d="M17 0H0v17" stroke="#d9e7fa" fill="none" stroke-width=".85"/>
+</pattern>
+</defs>
+<rect width="320" y="10" height="204" fill="url(#grid)"/>
+<g stroke="#8caee1" fill="none" stroke-width="1">
+<path d="M46 34h84M46 175h47M174 196l69-32M76 181l96 21" stroke-dasharray="3 4"/>
+<path d="M54 34v141m-4-137 8-8m-8 149 8-8m15 11 8-4m87 27 8-6m-6 1 76-34m-6-3 7 7M76 180l97 22M241 42h33m-17-16v32" />
+</g>
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="80.74" ry="8" fill="#dfeafc"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width=".96" stroke-linejoin="round" stroke-linecap="round" transform="translate(64.27 9.27) scale(1.91463)">
+<rect x="7" y="9" width="86" height="82" rx="9"/>
+<path fill="#f6faff" d="M9 57Q36 59 36 91H47Q44 55 90 51V42Q54 43 50 9H41Q43 45 9 47Z"/>
+<ellipse cx="45" cy="49" rx="15" ry="13"/>
+<ellipse fill="url(#edge)" cx="45" cy="49" rx="10" ry="8"/>
+<ellipse fill="url(#edge)" cx="19" cy="21" rx="6" ry="7"/>
+<path fill="none" d="M19 22 19 31"/>
+<ellipse fill="url(#edge)" cx="31" cy="22" rx="6" ry="7"/>
+<path fill="none" d="M31 23 31 32"/>
+<ellipse fill="url(#edge)" cx="76" cy="28" rx="6" ry="7"/>
+<path fill="none" d="M76 29 76 38"/>
+<ellipse fill="url(#edge)" cx="22" cy="70" rx="6" ry="7"/>
+<path fill="none" d="M22 71 22 80"/>
+<ellipse fill="url(#edge)" cx="78" cy="70" rx="6" ry="7"/>
+<path fill="none" d="M78 71 78 80"/>
+<ellipse fill="url(#edge)" cx="66" cy="77" rx="6" ry="7"/>
+<path fill="none" d="M66 78 66 87"/>
+<path fill="none" d="M57 67Q67 57 81 58M59 17L68 28"/>
+<g transform="translate(0 0)">
+<circle fill="url(#edge)" cx="13" cy="34" r="2"/>
+<circle fill="url(#edge)" cx="57" cy="81" r="2"/>
+</g>
+<g transform="translate(5 0)">
+<circle fill="url(#edge)" cx="13" cy="34" r="2"/>
+<circle fill="url(#edge)" cx="57" cy="81" r="2"/>
+</g>
+<g transform="translate(10 0)">
+<circle fill="url(#edge)" cx="13" cy="34" r="2"/>
+<circle fill="url(#edge)" cx="57" cy="81" r="2"/>
+</g>
+<path fill="none" d="M39 49Q45 43 51 49M36 50Q45 58 54 50"/>
+<circle fill="#638ec8" cx="45" cy="49" r="1"/>
+</g>
+</svg>

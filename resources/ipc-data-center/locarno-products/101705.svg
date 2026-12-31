@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="测量尺" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="180.92" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.26" stroke-linejoin="round" stroke-linecap="round" transform="translate(58.47 3.15) scale(2.03064)">
+<g transform="rotate(54 50 50)">
+<rect x="38" y="1.5" width="24" height="97" rx="1"/>
+<path fill="none" d="M38 5h13M38 10h13M38 15h13M38 20h13M38 25h13M38 30h13M38 35h13M38 40h13M38 45h13M38 50h13M38 55h13M38 60h13M38 65h13M38 70h13M38 75h13M38 80h13M38 85h13M38 90h13M38 95h13"/>
+<path fill="none" d="M38 5h21M38 30h21M38 55h21M38 80h21"/>
+</g>
+</g>
+</svg>

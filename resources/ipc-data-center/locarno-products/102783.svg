@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="修理机动车身夹具" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="91.2" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.01" stroke-linejoin="round" stroke-linecap="round" transform="translate(33.39 -26.68) scale(2.53226)">
+<rect fill="url(#edge)" x="13" y="64.5" width="74" height="7" rx="1"/>
+<path d="M14 83V21H33V30H22V83Z"/>
+<rect x="23" y="47" width="13" height="11" rx="5"/>
+<path fill="none" d="M36 52H45M38 45V61"/>
+<g transform="translate(100 0) scale(-1 1)">
+<path d="M14 83V21H33V30H22V83Z"/>
+<rect x="23" y="47" width="13" height="11" rx="5"/>
+<path fill="none" d="M36 52H45M38 45V61"/>
+</g>
+</g>
+</svg>

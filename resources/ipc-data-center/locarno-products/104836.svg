@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="船内部布置" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="58.13" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.41" stroke-linejoin="round" stroke-linecap="round" transform="translate(69.77 19.28) scale(1.8046)">
+<path d="M18 91V43Q19 17 50 4Q81 17 82 43V91Z"/>
+<rect fill="url(#edge)" x="23" y="39" width="14" height="45" rx="5"/>
+<g transform="translate(100 0) scale(-1 1)">
+<rect fill="url(#edge)" x="23" y="39" width="14" height="45" rx="5"/>
+</g>
+<circle cx="50" cy="24" r="9"/>
+<rect x="42" y="49" width="16" height="19" rx="1"/>
+</g>
+</svg>

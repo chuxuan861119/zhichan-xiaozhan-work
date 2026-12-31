@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { IPC_DATA_ORIGIN } from "../../../shared/ipc-data-center";
+import { WorkspaceReady } from "../legal/agreement-gate";
 import { useDialogDrag } from "../shared/use-dialog-drag";
 import { IpcDataCenter } from "./ipc-data-center";
 
@@ -140,4 +141,38 @@ test("a higher floating tool keeps Escape from restoring IPC underneath it", () 
   );
   fireEvent.keyDown(editor, { key: "Escape" });
   expect(dialog.style.width).not.toBe("100%");
+});
+
+test("checks policies after consent, keeps the policy frame independent of IPC", () => {
+  const view = (ready: boolean) => (
+    <WorkspaceReady.Provider value={ready}>
+      <IpcDataCenter />
+    </WorkspaceReady.Provider>
+  );
+  const { rerender } = render(view(false));
+  expect(screen.queryByTitle("专利政策查询页面")).toBeNull();
+  rerender(view(true));
+  const sender = screen.getByTitle<HTMLIFrameElement>("专利政策查询页面").contentWindow;
+  expect(screen.queryByTitle("IPC数据中心查询页面")).toBeNull();
+  const data = { source: "ipc-data-center", action: "policy-news", unread: true };
+  const notify = (source: Window | null, origin: string, unread = true) =>
+    fireEvent(window, new MessageEvent("message", { source, origin, data: { ...data, unread } }));
+  notify(sender, "https://untrusted.test");
+  notify(window, IPC_DATA_ORIGIN);
+  expect(screen.queryByTitle("专利政策 · 有新政策")).toBeNull();
+  notify(sender, IPC_DATA_ORIGIN);
+  const button = screen.getByTitle("专利政策 · 有新政策");
+  const ipc = screen.getByTitle("IPC数据中心");
+  expect(button.nextElementSibling).toBe(ipc);
+  fireEvent.click(ipc);
+  expect(screen.getByTitle<HTMLIFrameElement>("专利政策查询页面").contentWindow).toBe(sender);
+  notify(
+    screen.getByTitle<HTMLIFrameElement>("IPC数据中心查询页面").contentWindow,
+    IPC_DATA_ORIGIN,
+    false,
+  );
+  expect(screen.getByTitle("专利政策 · 有新政策")).toBe(button);
+  notify(sender, IPC_DATA_ORIGIN, false);
+  expect(screen.queryByTitle("专利政策 · 有新政策")).toBeNull();
+  expect(screen.getByTitle("专利政策")).toBe(button);
 });

@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="漏勺、滤网［家用］" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="149.38" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.29" stroke-linejoin="round" stroke-linecap="round" transform="translate(62.44 1.86) scale(1.97862)">
+<g transform="translate(1 27)">
+<g transform="scale(0.61)">
+<path d="M10 39Q17 79 50 79Q83 79 90 39Z"/>
+<ellipse fill="#f6faff" cx="50" cy="39" rx="40" ry="9"/>
+<circle fill="#638ec8" cx="31" cy="47" r="2"/>
+<circle fill="#638ec8" cx="40" cy="47" r="2"/>
+<circle fill="#638ec8" cx="49" cy="47" r="2"/>
+<circle fill="#638ec8" cx="58" cy="47" r="2"/>
+<circle fill="#638ec8" cx="67" cy="47" r="2"/>
+<circle fill="#638ec8" cx="31" cy="55" r="2"/>
+<circle fill="#638ec8" cx="40" cy="55" r="2"/>
+<circle fill="#638ec8" cx="49" cy="55" r="2"/>
+<circle fill="#638ec8" cx="58" cy="55" r="2"/>
+<circle fill="#638ec8" cx="67" cy="55" r="2"/>
+<circle fill="#638ec8" cx="31" cy="63" r="2"/>
+<circle fill="#638ec8" cx="40" cy="63" r="2"/>
+<circle fill="#638ec8" cx="49" cy="63" r="2"/>
+<circle fill="#638ec8" cx="58" cy="63" r="2"/>
+<circle fill="#638ec8" cx="67" cy="63" r="2"/>
+<circle cx="9" cy="39" r="7"/>
+<circle fill="#f6faff" cx="9" cy="39" r="4"/>
+<g transform="translate(100 0) scale(-1 1)">
+<circle cx="9" cy="39" r="7"/>
+<circle fill="#f6faff" cx="9" cy="39" r="4"/>
+</g>
+</g>
+</g>
+<g transform="translate(0 4)">
+<g transform="rotate(-20 54 43)">
+<rect fill="url(#edge)" x="54" y="39" width="45" height="8" rx="4"/>
+<circle fill="#638ec8" cx="93" cy="43" r="1.5"/>
+</g>
+</g>
+</g>
+</svg>

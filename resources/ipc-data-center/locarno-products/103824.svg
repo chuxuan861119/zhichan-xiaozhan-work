@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="温热疗法设备" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="79.25" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" transform="translate(46.12 8.81) scale(2.21127)">
+<path fill="none" d="M34 29Q40 25 34 19T34 8M50 29Q56 25 50 19T50 8M66 29Q72 25 66 19T66 8"/>
+<path fill="#f6faff" d="M15 38 23 32.8 88 32.8 80 38Z"/>
+<path fill="url(#edge)" d="M80 38 88 32.8 88 73.8 80 79Z"/>
+<rect x="15" y="38" width="65" height="41" rx="0"/>
+<rect fill="url(#edge)" x="21" y="44" width="51" height="21" rx="6"/>
+<path fill="none" d="M27 45v18M34 45v18M41 45v18M48 45v18M55 45v18M62 45v18M69 45v18"/>
+<circle fill="#638ec8" cx="31" cy="71" r="1.4"/>
+<circle fill="#638ec8" cx="40" cy="71" r="1.4"/>
+<circle fill="#638ec8" cx="49" cy="71" r="1.4"/>
+<circle fill="#638ec8" cx="58" cy="71" r="1.4"/>
+</g>
+</svg>

@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="手动操作啤酒唧筒，啤酒泵" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="78.5" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.22" stroke-linejoin="round" stroke-linecap="round" transform="translate(55.8 7.29) scale(2.08407)">
+<rect fill="url(#edge)" x="12" y="76" width="76" height="8" rx="2"/>
+<path d="M38 45v31a12 3.42 0 0 0 24 0V45"/>
+<ellipse fill="#f6faff" cx="50" cy="45" rx="12" ry="3.42"/>
+<g transform="rotate(28 50 45)">
+<rect fill="url(#edge)" x="45" y="6" width="10" height="42" rx="4"/>
+</g>
+<path fill="none" d="M41 51 18 51 18 63"/>
+</g>
+</svg>

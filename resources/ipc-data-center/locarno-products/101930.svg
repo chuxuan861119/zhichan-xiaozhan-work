@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="手链" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="77.22" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.28" stroke-linejoin="round" stroke-linecap="round" transform="translate(60.23 5.23) scale(1.99532)">
+<g transform="rotate(0 50 50)">
+<circle cx="50" cy="17" r="6"/>
+</g>
+<g transform="rotate(22.5 50 50)">
+<circle cx="50" cy="17" r="6"/>
+</g>
+<g transform="rotate(45 50 50)">
+<circle cx="50" cy="17" r="6"/>
+</g>
+<g transform="rotate(67.5 50 50)">
+<circle cx="50" cy="17" r="6"/>
+</g>
+<g transform="rotate(90 50 50)">
+<circle cx="50" cy="17" r="6"/>
+</g>
+<g transform="rotate(112.5 50 50)">
+<circle cx="50" cy="17" r="6"/>
+</g>
+<g transform="rotate(135 50 50)">
+<circle cx="50" cy="17" r="6"/>
+</g>
+<g transform="rotate(157.5 50 50)">
+<circle cx="50" cy="17" r="6"/>
+</g>
+<g transform="rotate(180 50 50)">
+<circle cx="50" cy="17" r="6"/>
+</g>
+<g transform="rotate(202.5 50 50)">
+<circle cx="50" cy="17" r="6"/>
+</g>
+<g transform="rotate(225 50 50)">
+<circle cx="50" cy="17" r="6"/>
+</g>
+<g transform="rotate(247.5 50 50)">
+<circle cx="50" cy="17" r="6"/>
+</g>
+<g transform="rotate(270 50 50)">
+<circle cx="50" cy="17" r="6"/>
+</g>
+<g transform="rotate(292.5 50 50)">
+<circle cx="50" cy="17" r="6"/>
+</g>
+<g transform="rotate(315 50 50)">
+<circle cx="50" cy="17" r="6"/>
+</g>
+<g transform="rotate(337.5 50 50)">
+<circle cx="50" cy="17" r="6"/>
+</g>
+<path fill="url(#edge)" d="M50 12 52.91 19 60.46 19.6 54.71 24.53 56.47 31.9 50 27.95 43.53 31.9 45.29 24.53 39.54 19.6 47.09 19Z"/>
+</g>
+</svg>

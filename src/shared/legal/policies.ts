@@ -9,6 +9,10 @@ export const LEGAL_TITLES: Record<LegalDocument, string> = {
   privacy: "隐私政策",
   statistics: "使用统计告知",
 };
+export const REGION_NOTICE = [
+  "为了解各地的使用情况，地区分布与其他使用统计共用“参与使用统计”开关。开启后，服务器仅在同步当日使用统计时，通过本地地址库将网络出口 IP 估算为省级地区或境外国家和地区。不会获取 GPS、精确位置或把 IP 交给外部定位服务。代理和移动网络可能影响估算。",
+  "估算地区与随机安装编号、当日使用时长及版本一起保存最多 90 天。后台仅按组展示地区，地区或版本分组至少包含 3 个活跃安装编号才展示。您可在帮助 → 软件使用协议 → 使用统计中关闭或重新开启两项统计。",
+] as const;
 const section = (title: string, ...paragraphs: string[]): PolicySection => ({ title, paragraphs });
 export function legalSections(document: LegalDocument, state: AgreementState): PolicySection[] {
   const operator = state.policy.operator || "软件提供方（正式名称待发布前填写）";
@@ -22,6 +26,7 @@ export function legalSections(document: LegalDocument, state: AgreementState): P
     section("前台时长的统计口径", usageTerms[1]),
     section("发送字段、频率与统计限制", usageTerms[2]),
     section("不收集的内容与网络连接", usageTerms[3]),
+    ...(installationMode ? [section("地区分布的统计方式", ...REGION_NOTICE)] : []),
     section("关闭、撤回与已汇总数据", usageTerms[4]),
     section(
       "接收方与存储",
@@ -76,16 +81,19 @@ export function legalSections(document: LegalDocument, state: AgreementState): P
       },
       section(
         "使用统计",
-        USAGE_TERMS[0],
+        usageTerms[0],
         installationMode
           ? INSTALLATION_TERMS[2]
           : "统计发送活跃贡献、每日累计前台时长（整秒）、前台时长区间次数、运行平台、公开完整软件版本和发行渠道，不发送操作系统精确版本、硬件配置或专利文档等私人内容。前台静置可能计入，数据不是精确人数或实际工作时长。具体字段、接收方、日志和期限见隐私政策及使用统计告知。",
+        ...(installationMode ? [REGION_NOTICE[0]] : []),
         "您可随时在帮助 → 软件使用协议 → 使用统计关闭。协议确认不会自动恢复已关闭的统计。统计处理目的、方式或信息范围变化时，原授权不能自动覆盖变化后的处理。",
       ),
       section(
         "更新、维护与协议变更",
         "软件可按您的版本检测设置读取公开版本信息，并提供官方下载安装入口。应用商店版本遵循相应渠道的更新方式；更新提示不代表自动下载安装或自动提交材料。",
-        "协议版本变化时，将提供完整正文供您确认。有统计确认历史的用户，普通软件更新不重复弹出协议确认；无统计确认历史的用户，每个软件新版本显示一次确认。同一已确认版本不重复提示。统计告知变化时须重新确认：Windows 版确认包含统计说明的完整协议，其他平台重新作出统计选择；不会恢复已关闭的统计。",
+        installationMode
+          ? "统计范围变化时会重新展示告知并提供关闭选项。此前已关闭的统计会保持关闭。"
+          : "协议版本变化时，将提供完整正文供您确认。有统计确认历史的用户，普通软件更新不重复弹出协议确认；无统计确认历史的用户，每个软件新版本显示一次确认。同一已确认版本不重复提示。统计告知变化时须重新确认：Windows 和 Mac 版确认包含统计说明的完整协议，其他平台重新作出统计选择；不会恢复已关闭的统计。",
       ),
       {
         ...section(
@@ -129,6 +137,8 @@ export function legalSections(document: LegalDocument, state: AgreementState): P
     section(
       "版本检测与外部链接",
       "启用版本检测时，软件访问配置的发布渠道读取公开版本信息，连接会使渠道接收网络连接所需的来源 IP、访问时间等信息。该检测不发送专利材料，也不替代可选统计授权。您可在软件设置中关闭自动检测。",
+      "专利政策在后台自动同步，独立于使用统计和软件版本检测。工作台启动后、运行期间约每 20 分钟、网络恢复或进入政策中心时，软件会按需从 https://zcxzz.cn/policies/ 读取公开目录及有变化的分页。服务器可能收到来源 IP、访问时间等连接信息。政策请求不携带 Cookie、安装编号、案件资料、正文或检索词。",
+      "主动预览或下载未内置的政策附件时，软件会访问对应的官方来源，来源网站可能收到来源 IP、访问时间等信息。离线时可查阅内置资料和已缓存的政策。",
       "主动打开官方网站、法规来源或第三方服务页面后，对应网站按其规则处理网络信息。离线协议正文可在软件内查看，不要求先打开外部网站。",
     ),
     section(

@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 224" aria-label="暖气片" role="img">
+<defs>
+<pattern id="grid" width="17" height="17" patternUnits="userSpaceOnUse">
+<path d="M17 0H0v17" stroke="#d9e7fa" fill="none" stroke-width=".85"/>
+</pattern>
+</defs>
+<rect width="320" y="10" height="204" fill="url(#grid)"/>
+<g stroke="#8caee1" fill="none" stroke-width="1">
+<path d="M46 34h84M46 175h47M174 196l69-32M76 181l96 21" stroke-dasharray="3 4"/>
+<path d="M54 34v141m-4-137 8-8m-8 149 8-8m15 11 8-4m87 27 8-6m-6 1 76-34m-6-3 7 7M76 180l97 22M241 42h33m-17-16v32" />
+</g>
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+</defs>
+<ellipse cx="160" cy="172.48" rx="91.48" ry="8" fill="#dfeafc"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width=".96" stroke-linejoin="round" stroke-linecap="round" transform="translate(59.87 2.83) scale(2.04348)">
+<rect fill="url(#edge)" x="5" y="25" width="90" height="9" rx="2"/>
+<rect fill="url(#edge)" x="5" y="66" width="90" height="9" rx="2"/>
+<rect x="12" y="16" width="11" height="68" rx="5"/>
+<path fill="none" d="M15 24 15 75"/>
+<rect x="25" y="16" width="11" height="68" rx="5"/>
+<path fill="none" d="M28 24 28 75"/>
+<rect x="38" y="16" width="11" height="68" rx="5"/>
+<path fill="none" d="M41 24 41 75"/>
+<rect x="51" y="16" width="11" height="68" rx="5"/>
+<path fill="none" d="M54 24 54 75"/>
+<rect x="64" y="16" width="11" height="68" rx="5"/>
+<path fill="none" d="M67 24 67 75"/>
+<rect x="77" y="16" width="11" height="68" rx="5"/>
+<path fill="none" d="M80 24 80 75"/>
+<rect x="3" y="17" width="6" height="10" rx="1"/>
+</g>
+</svg>

@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="码尺" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="154.72" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.09" stroke-linejoin="round" stroke-linecap="round" transform="translate(42.79 -12.39) scale(2.34029)">
+<g transform="rotate(22 50 50)">
+<rect x="10" y="42.5" width="80" height="15" rx="1"/>
+<path fill="none" d="M12 50v8M17 50v8M22 50v8M27 50v8M32 50v8M37 50v8M42 50v8M47 50v8M52 50v8M57 50v8M62 50v8M67 50v8M72 50v8M77 50v8M82 50v8M87 50v8"/>
+<path fill="none" d="M30 43 30 57"/>
+<g transform="translate(100 0) scale(-1 1)">
+<path fill="none" d="M30 43 30 57"/>
+</g>
+</g>
+</g>
+</svg>

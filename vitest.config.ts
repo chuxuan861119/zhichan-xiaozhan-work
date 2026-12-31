@@ -11,6 +11,25 @@ const { dependencyAllowPaths } = createRequire(import.meta.url)(
 ) as { dependencyAllowPaths(root: string): string[] };
 
 export default defineConfig({
+  plugins: [
+    {
+      name: "unit-test-electron-node-worker",
+      enforce: "pre",
+      resolveId(source) {
+        return source.endsWith("temporary-image-worker?nodeWorker") ||
+          source.endsWith("temporary-image-worker.ts?nodeWorker")
+          ? "\0temporary-image-worker-unit-test"
+          : undefined;
+      },
+      load(id) {
+        if (
+          id === "\0temporary-image-worker-unit-test" ||
+          /temporary-image-worker\.ts\?nodeWorker$/.test(id)
+        )
+          return 'export default () => { throw new Error("Use the Electron acceptance test for temporary image workers"); };';
+      },
+    },
+  ],
   // Match development resolution for junctions and partial worktree installations.
   server: { fs: { allow: dependencyAllowPaths(process.cwd()) } },
   test: {

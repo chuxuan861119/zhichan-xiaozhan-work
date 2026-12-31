@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="边几，边桌" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="69.63" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="0.83" stroke-linejoin="round" stroke-linecap="round" transform="translate(-5.07 -45.55) scale(3.08533)">
+<g transform="translate(19 9)">
+<g transform="scale(0.69)">
+<rect fill="url(#edge)" x="45" y="34" width="10" height="48" rx="2"/>
+<path d="M27 82v6a23 6.55 0 0 0 46 0V82"/>
+<ellipse fill="#f6faff" cx="50" cy="82" rx="23" ry="6.55"/>
+<path fill="#f6faff" d="M17 26 25 20.8 83 20.8 75 26Z"/>
+<path fill="url(#edge)" d="M75 26 83 20.8 83 28.8 75 34Z"/>
+<rect x="17" y="26" width="58" height="8" rx="0"/>
+</g>
+</g>
+<g transform="translate(22 33)">
+<g transform="scale(0.58)">
+<path d="M22 42v6a28 7.98 0 0 0 56 0V42"/>
+<ellipse fill="#f6faff" cx="50" cy="42" rx="28" ry="7.98"/>
+</g>
+</g>
+</g>
+</svg>

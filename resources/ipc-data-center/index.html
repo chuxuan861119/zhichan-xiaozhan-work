@@ -62,6 +62,19 @@
     </style>
 <link rel="stylesheet" href="desktop.css"><link rel="stylesheet" href="help-guide.css"><link rel="stylesheet" href="workbench-ui.css"><script src="workbench-ui.js"></script></head>
 <body class="bg-gray-50 min-h-screen font-sans">
+    <div id="classificationModes" role="group" aria-label="分类体系">
+        <div class="mode-brand"><i class="fa fa-database" aria-hidden="true"></i> IPC 数据中心</div>
+        <div class="mode-toggle">
+          <button id="ipcMode" type="button" aria-pressed="true">发明 / 实用新型 <b>IPC</b></button>
+          <button id="locMode" type="button" aria-pressed="false" disabled>外观设计 <b>LOC</b></button>
+        </div>
+        <label for="locEdition" hidden>洛迦诺版本</label>
+        <select id="locEdition" aria-label="洛迦诺版本" hidden>
+          <option value="16">第 16 版</option>
+          <option value="15">第 15 版</option>
+        </select>
+    </div>
+    <div id="locarnoView" hidden></div>
     <!-- 输入区域 -->
     <div id="topControlPanel" class="fixed top-16 left-0 right-0 bg-white/80 backdrop-blur-md shadow-sm z-30 border-b border-gray-100">
         <div class="container mx-auto px-4 py-2.5">
@@ -74,7 +87,7 @@
                 </div>
                 
                 <div class="flex flex-col items-center">
-                    <span class="text-[10px] text-gray-400 uppercase tracking-wider font-medium mb-0">当前状态</span>
+                    <span class="text-[10px] text-gray-400 uppercase tracking-wider font-medium mb-0" id="ipcEdition">IPC 2027.01</span>
                     <div id="statusDisplay" class="text-[11px] text-[#2046B5] font-semibold bg-blue-50/50 px-2 py-0.5 rounded-md whitespace-nowrap min-w-[76px] text-center transition-all duration-300">
                         知产小栈
                     </div>
@@ -265,13 +278,13 @@
         </div>
         <div class="guide-scroll">
           <section id="guide-page-0" role="tabpanel" aria-labelledby="guide-tab-0" tabindex="0">
-            <div class="guide-intro"><h3>先想清楚：你要查什么？</h3><p>同一个输入框，三种用途。</p></div>
+            <div class="guide-intro"><h3>先想清楚：你要查什么？</h3><p>选择发明 / 实用新型可查 IPC、预审和优先审查。选择外观设计可查洛迦诺号、产品和预审。</p></div>
             <figure class="guide-search-demo" aria-label="查询界面示意：输入 A01B1/02，再选择查询方式">
               <figcaption class="guide-caption">操作示意</figcaption><div class="guide-input"><i class="fa fa-search" aria-hidden="true"></i><code>A01B1/02</code><span>输入分类号或关键词</span></div>
               <div class="guide-paths"><div><i class="fa fa-search" aria-hidden="true"></i><b>查询IPC</b><span>这个分类号是什么意思？</span></div><div><i class="fa fa-shield" aria-hidden="true"></i><b>预审</b><span>哪些已收录中心匹配？</span></div><div><i class="fa fa-star" aria-hidden="true"></i><b>优先审查</b><span>对应哪些技术条目？</span></div></div>
             </figure>
             <div class="guide-two"><article class="guide-card"><span class="guide-icon"><i class="fa fa-keyboard-o" aria-hidden="true"></i></span><h4>有分类号，直接输入</h4><p><code>A01B</code> 查小类；<code>A01B1</code> 是大组简写；<code>A01B1/02</code> 查具体小组。大小写、分类号中的空格会自动整理。</p></article><article class="guide-card"><span class="guide-icon guide-icon--mint"><i class="fa fa-lightbulb-o" aria-hidden="true"></i></span><h4>没有分类号，从关键词开始</h4><p>试试“手动工具”或“人工智能”。想扩大范围，可用 <code>A01B*</code> 查询相关下级分类。</p></article></div>
-            <p class="guide-tip"><i class="fa fa-book" aria-hidden="true"></i> 想逐级浏览？点击底部“分类号词典”，从 A—H 部向下展开。</p>
+            <p class="guide-tip"><i class="fa fa-book" aria-hidden="true"></i> 外观设计可输入 06-01、座椅或产品序列号。点击“分类号词典”逐级浏览，在“版本记录”中查看产品转移。</p>
           </section>
           <section id="guide-page-1" role="tabpanel" aria-labelledby="guide-tab-1" tabindex="0" hidden>
             <div class="guide-intro"><h3>看结果时，留意分类层级和匹配范围</h3><p>先看代码，再看说明；不要只看“有结果”。</p></div>
@@ -295,7 +308,7 @@
               <figcaption class="guide-caption">窗口操作示意</figcaption><div class="guide-desktop-lines"><span></span><span></span><span></span><span></span></div><div class="guide-mini-window"><div><b>IPC数据中心</b><span><i class="fa fa-square-o" aria-hidden="true"></i><i class="fa fa-times" aria-hidden="true"></i></span></div><p><i class="fa fa-arrows" aria-hidden="true"></i> 拖标题栏移动</p><small>将鼠标移到四角，出现斜向箭头后拖动缩放</small></div>
             </figure>
             <div class="guide-shortcuts"><div><i class="fa fa-square-o" aria-hidden="true"></i><span><b>最大化 / 还原</b><small>放大查看，或回到原来的大小。</small></span></div><div><i class="fa fa-times" aria-hidden="true"></i><span><b>返回编辑器</b><small>隐藏浮窗；本次运行中保留查询内容。</small></span></div><div><kbd>Esc</kbd><span><b>逐层返回</b><small>先关查询页内弹层，再还原最大化窗口。</small></span></div><div><i class="fa fa-refresh" aria-hidden="true"></i><span><b>查询没有完成？</b><small>点击“重试查询”；加载失败时点“重新加载”。</small></span></div></div>
-            <details class="guide-data-note"><summary>数据范围与版本</summary><p>查询使用内置离线数据。IPC 内部版本：20260411-1。预审目前收录55家保护中心，数据库仍在持续完善。我们会持续跟进各保护中心的调整，尽量保持数据库处于最新状态。部分中心或最新版分类号可能尚未收录。欢迎联系我们分享缺失资料或更新版本，我们会在核对后补充更新。实际受理范围请结合对应官方文件复核。</p></details>
+            <details class="guide-data-note"><summary>数据范围与版本</summary><p>查询使用内置离线数据。IPC 2027.01 自 2027 年 1 月 1 日启用。查询旧号可查看新版去向，查询新号可回查旧号。对照仅供检索参考，预审和优先审查仍按各自文件匹配。<span id="preExamCoverage"></span>预审数据库仍在持续完善。我们会持续跟进各保护中心的调整，尽量保持数据库处于最新状态。部分中心或最新版分类号可能尚未收录。欢迎联系我们分享缺失资料或更新版本，我们会在核对后补充更新。实际受理范围请结合对应官方文件复核。</p></details>
           </section>
         </div>
         <footer class="guide-footer"><span id="guideProgress" aria-live="polite">1 / 4 · 开始查询</span><div><button id="guidePrevious" type="button" onclick="stepHelpPage(-1)" disabled>上一页</button><button id="guideNext" type="button" onclick="stepHelpPage(1)">下一页 <i class="fa fa-angle-right" aria-hidden="true"></i></button></div></footer>
@@ -348,4 +361,4 @@
     
 
 
-<script src="js/tailwindcss.local.js"></script><script src="tailwind-config.js"></script><script src="query-core.js"></script><script src="app.js"></script><script src="platform.js"></script><script src="help-guide.js"></script><script src="surface-adaptation.js"></script></body></html>
+<script src="js/tailwindcss.local.js"></script><script src="tailwind-config.js"></script><script src="query-core.js"></script><script src="app.js"></script><script src="platform.js"></script><script src="help-guide.js"></script><script src="surface-adaptation.js"></script><script src="locarno-view.js"></script></body></html>

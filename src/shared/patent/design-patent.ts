@@ -19,6 +19,19 @@ export const MAX_DESIGN_IMAGE_PIXELS = 16_000_000;
 export const MAX_DESIGN_IMAGE_SOURCE_EDGE_PX = 10_000;
 export const MAX_DESIGN_IMAGE_SOURCE_PIXELS = 40_000_000;
 export const MAX_DESIGN_IMAGE_SOURCE_BYTES = 50 * 1024 * 1024;
+
+// Return a common scalar, never a per-face adjustment of an individual edge.
+export function designWorkingScale(width: number, height: number) {
+  let scale = Math.min(
+    1,
+    MAX_DESIGN_IMAGE_SOURCE_EDGE_PX / Math.max(width, height),
+    Math.sqrt(MAX_DESIGN_IMAGE_SOURCE_PIXELS / (width * height)),
+  );
+  if (Math.round(width * scale) * Math.round(height * scale) > MAX_DESIGN_IMAGE_SOURCE_PIXELS) {
+    scale = Math.min(Math.floor(width * scale) / width, Math.floor(height * scale) / height);
+  }
+  return scale;
+}
 export const MAX_DESIGN_EXPORT_HISTORY = 1_000;
 
 export const DesignPatentSubjectSchema = z.enum(["whole-product", "partial-design"]);
@@ -102,6 +115,7 @@ export const DesignPatentViewSchema = z
     kind: DesignPatentViewKindSchema,
     label: z.string().trim().min(1).max(100),
     assetId: z.string().uuid(),
+    originalAssetId: z.string().uuid().optional(),
     expression: DesignPatentExpressionSchema,
     subjectBounds: z
       .object({
@@ -687,7 +701,7 @@ export function inspectDesignViewDimensions(
   return [
     compareDimensionGroup(
       "view-width-mismatch",
-      "宽度",
+      "长度",
       [
         dimensions.get("front"),
         dimensions.get("rear"),
@@ -711,7 +725,7 @@ export function inspectDesignViewDimensions(
     ),
     compareDimensionGroup(
       "view-depth-mismatch",
-      "深度",
+      "宽度",
       [
         ...[dimensions.get("left"), dimensions.get("right")].map(
           (dimension) => dimension && { ...dimension, value: dimension.width },

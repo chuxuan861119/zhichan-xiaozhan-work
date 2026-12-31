@@ -1,14 +1,18 @@
 import sharp from "sharp";
 import {
   type DesignPatentImageOperation,
+  designWorkingScale,
   MAX_DESIGN_IMAGE_EDGE_PX,
   MAX_DESIGN_IMAGE_PIXELS,
   MAX_DESIGN_IMAGE_SOURCE_BYTES,
   MAX_DESIGN_IMAGE_SOURCE_EDGE_PX,
   MAX_DESIGN_IMAGE_SOURCE_PIXELS,
 } from "../../shared/patent/design-patent.js";
+import { MAX_IMAGE_DIMENSION } from "../assets/image-importer.js";
+import { editorOperationPool } from "./editor-operation-pool.js";
 
 export type ProcessedDesignImage = {
+  workingScale?: number;
   bytes: Uint8Array;
   widthPx: number;
   heightPx: number;
@@ -191,10 +195,48 @@ async function detectSubjectBounds(
   };
 }
 
-export async function analyzeDesignSource(source: Uint8Array): Promise<ProcessedDesignImage> {
+export async function analyzeDesignSource(
+  source: Uint8Array,
+  workingScale = 1,
+): Promise<ProcessedDesignImage> {
   if (source.byteLength > MAX_DESIGN_IMAGE_SOURCE_BYTES)
     throw new Error("Design image source exceeds the safe byte limit.");
-  const { width, height } = (await sharp(source, { failOn: "error" }).metadata()).autoOrient;
+  const input = sharp(source, { failOn: "error", limitInputPixels: MAX_IMAGE_DIMENSION ** 2 });
+  const { width, height } = (await input.metadata()).autoOrient;
+  if (width > MAX_IMAGE_DIMENSION || height > MAX_IMAGE_DIMENSION)
+    throw new Error("图片超过解码安全范围。");
+  let scale = Math.min(workingScale, designWorkingScale(width, height));
+  if (scale < 1) {
+    const release = editorOperationPool.reserve(
+      width * height * 4 + Math.ceil(width * height * scale * scale) * 12,
+    );
+    try {
+      // Keep the external file untouched. Stage a lossless, orientation-normalized working copy.
+      for (;;) {
+        const { data, info } = await input
+          .clone()
+          .autoOrient()
+          .resize(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)), {
+            fit: "fill",
+          })
+          .png()
+          .toBuffer({ resolveWithObject: true });
+        if (data.length <= MAX_DESIGN_IMAGE_SOURCE_BYTES) {
+          assertSafeSourceDimensions(info.width, info.height);
+          return {
+            bytes: data,
+            workingScale: scale,
+            widthPx: info.width,
+            heightPx: info.height,
+            subjectBounds: await detectSubjectBounds(data),
+          };
+        }
+        scale *= 0.8;
+      }
+    } finally {
+      release();
+    }
+  }
   return {
     bytes: new Uint8Array(),
     widthPx: width,

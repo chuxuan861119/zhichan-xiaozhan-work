@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="炉［加热用］" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="67.88" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.31" stroke-linejoin="round" stroke-linecap="round" transform="translate(62.36 9.71) scale(1.95274)">
+<path d="M21 24v56a29 8.26 0 0 0 58 0V24"/>
+<ellipse fill="#f6faff" cx="50" cy="24" rx="29" ry="8.26"/>
+<path d="M17 18v9a33 9.4 0 0 0 66 0V18"/>
+<ellipse fill="#f6faff" cx="50" cy="18" rx="33" ry="9.4"/>
+<rect fill="#638ec8" x="29" y="33" width="42" height="37" rx="5"/>
+<path fill="url(#edge)" d="M49 69Q30 65 36 47L44 54Q38 40 53 31Q50 41 60 48Q75 66 49 69Z"/>
+<path fill="#f6faff" d="M50 69Q41 65 52 52Q61 66 50 69Z"/>
+<path fill="none" d="M37 74h26M37 79h26"/>
+<rect x="15" y="83" width="70" height="6" rx="1"/>
+</g>
+</svg>

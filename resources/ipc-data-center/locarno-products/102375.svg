@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="绝缘体［电力］" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="39.86" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.41" stroke-linejoin="round" stroke-linecap="round" transform="translate(69.77 14.77) scale(1.8046)">
+<rect x="44" y="6.5" width="12" height="87" rx="4"/>
+<g transform="translate(0 0)">
+<path fill="url(#edge)" d="M29 19v5a21 5.98 0 0 0 42 0V19"/>
+<ellipse fill="#f6faff" cx="50" cy="19" rx="21" ry="5.98"/>
+</g>
+<g transform="translate(0 11)">
+<path fill="url(#edge)" d="M29 19v5a21 5.98 0 0 0 42 0V19"/>
+<ellipse fill="#f6faff" cx="50" cy="19" rx="21" ry="5.98"/>
+</g>
+<g transform="translate(0 22)">
+<path fill="url(#edge)" d="M29 19v5a21 5.98 0 0 0 42 0V19"/>
+<ellipse fill="#f6faff" cx="50" cy="19" rx="21" ry="5.98"/>
+</g>
+<g transform="translate(0 33)">
+<path fill="url(#edge)" d="M29 19v5a21 5.98 0 0 0 42 0V19"/>
+<ellipse fill="#f6faff" cx="50" cy="19" rx="21" ry="5.98"/>
+</g>
+<g transform="translate(0 44)">
+<path fill="url(#edge)" d="M29 19v5a21 5.98 0 0 0 42 0V19"/>
+<ellipse fill="#f6faff" cx="50" cy="19" rx="21" ry="5.98"/>
+</g>
+<g transform="translate(0 55)">
+<path fill="url(#edge)" d="M29 19v5a21 5.98 0 0 0 42 0V19"/>
+<ellipse fill="#f6faff" cx="50" cy="19" rx="21" ry="5.98"/>
+</g>
+</g>
+</svg>

@@ -553,9 +553,11 @@ export function SnapshotManager({
                         style={versionCardStyle}
                       >
                         <div
+                          className="snapshot-manager__version-summary"
                           style={{
                             display: "grid",
-                            gridTemplateColumns: "70px minmax(150px, 1fr) 100px 90px auto",
+                            gridTemplateColumns:
+                              "var(--snapshot-version-columns, 70px minmax(150px, 1fr) 100px 90px auto)",
                             gap: 10,
                             alignItems: "center",
                           }}
@@ -574,9 +576,10 @@ export function SnapshotManager({
                             {formatBytes(entry.sizeBytes)}
                           </span>
                           <span
+                            className="snapshot-manager__version-actions"
                             style={{
                               display: "flex",
-                              justifyContent: "flex-end",
+                              justifyContent: "var(--snapshot-version-action-align, flex-end)",
                               gap: 6,
                               flexWrap: "wrap",
                             }}

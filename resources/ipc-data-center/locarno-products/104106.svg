@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="桥［土木工程］" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="150" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round" transform="translate(62.08 5.12) scale(1.95833)">
+<path d="M4 75V42H96V75H87C86 32 14 32 13 75Z"/>
+<rect fill="url(#edge)" x="2" y="37" width="96" height="6" rx="1"/>
+<path fill="none" d="M12 28v9M21 28v9M30 28v9M39 28v9M48 28v9M57 28v9M66 28v9M75 28v9M84 28v9"/>
+<path fill="none" d="M7 27 92 27"/>
+</g>
+</svg>

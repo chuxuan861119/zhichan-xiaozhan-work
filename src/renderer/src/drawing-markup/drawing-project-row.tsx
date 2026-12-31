@@ -1,8 +1,8 @@
 import { MoreHorizontal } from "lucide-react";
 import { useState } from "react";
-import { StandardDialog } from "../shared/standard-dialog";
 import type { DrawingProject } from "../../../shared/drawing-markup/model";
 import { useObjectContextMenu } from "../editor/ui/object-context-menu";
+import { StandardDialog } from "../shared/standard-dialog";
 
 export function DrawingProjectRow({
   project,

@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="水听器，水中测音器" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="58.96" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.17" stroke-linejoin="round" stroke-linecap="round" transform="translate(31.83 13.47) scale(2.17241)">
+<path d="M35 36v38a15 4.27 0 0 0 30 0V36"/>
+<ellipse fill="#f6faff" cx="50" cy="36" rx="15" ry="4.27"/>
+<path fill="url(#edge)" d="M32 65v8a18 5.13 0 0 0 36 0V65"/>
+<ellipse fill="#f6faff" cx="50" cy="65" rx="18" ry="5.13"/>
+<path fill="none" d="M50 34Q50 15 86 6"/>
+<circle fill="#638ec8" cx="42" cy="50" r="1.4"/>
+<circle fill="#638ec8" cx="50" cy="50" r="1.4"/>
+<circle fill="#638ec8" cx="58" cy="50" r="1.4"/>
+</g>
+</svg>

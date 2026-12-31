@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="交通工具用无线电装置" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="132.57" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.21" stroke-linejoin="round" stroke-linecap="round" transform="translate(54.38 -0.62) scale(2.11236)">
+<rect x="5.5" y="36" width="89" height="28" rx="4"/>
+<circle fill="url(#edge)" cx="16" cy="50" r="7"/>
+<g transform="translate(100 0) scale(-1 1)">
+<circle fill="url(#edge)" cx="16" cy="50" r="7"/>
+</g>
+<rect fill="#638ec8" x="27.5" y="41.5" width="45" height="15" rx="3"/>
+<rect x="30.5" y="44.5" width="39" height="9" rx="1"/>
+<path fill="none" d="M34 47v5M39 47v5M44 47v5M49 47v5M54 47v5M59 47v5M64 47v5"/>
+</g>
+</svg>

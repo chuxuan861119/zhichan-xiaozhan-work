@@ -11,8 +11,7 @@ export function nativeCadLabelHandles(project: DrawingProject, id: string): stri
 }
 
 export function nativeCadLabelIds(project: DrawingProject): Set<string> {
-  if (!project.cad?.unified || !cadSemanticKeyMatches(project))
-    return new Set();
+  if (!project.cad?.unified || !cadSemanticKeyMatches(project)) return new Set();
   const ids = new Set(project.annotations.map((annotation) => annotation.id));
   return new Set(
     project.cad.objects

@@ -1,6 +1,6 @@
-# 2.3.0 源码构建
+# 2.3.1 源码构建
 
-本指南适用于 GitHub 的 2.3.0 源码发行。另见[发行说明](releases/2.3.0-open-source.md)和[官网使用手册](official-user-guide.md)。
+本指南适用于 GitHub 的 2.3.1 源码发行。另见[发行说明](releases/2.3.1-open-source.md)和[官网使用手册](official-user-guide.md)。
 
 ## Windows 开发环境
 
@@ -16,7 +16,7 @@
 ```powershell
 git clone https://github.com/chuxuan861119/zhichan-xiaozhan-work.git
 cd zhichan-xiaozhan-work
-git switch main
+git switch --detach v2.3.1
 npm ci
 npm ci --prefix vendor/klecks
 node node_modules/electron/install.js
@@ -67,7 +67,7 @@ typecheck 与完整 CAD 测试需要先准备 CAD WASM。dev 还会核验本工�
 
 自行分发二进制时，除应用源码外，还需满足第三方组件的对应源码、声明及动态库替换等要求。原 build/open-source-distribution.cjs 会验证官方源码托管地址；自行改变组件后，该地址不会自动提供你的新材料，须为自己的发行配置对应源码托管及校验流程，不能把旧官网地址当作自有构建的源码证明。请勿仅关闭这些检查后分发。
 
-v2.3.0 标签保留首次发布时的源码。该快照缺少 CAD 图块粘贴所需的方法。要构建包含补正的 2.3.0，请使用包含 `7ab6d5a` 的提交，记录 `git rev-parse HEAD` 的完整结果。
+v2.3.1 已包含 CAD 图块粘贴补正。构建前用 `git rev-parse HEAD` 记录源码提交。
 
 ### GitHub 上的 Windows 构建
 
@@ -85,6 +85,8 @@ v2.3.0 标签保留首次发布时的源码。该快照缺少 CAD 图块粘贴�
 - resources/usage-statistics-channel.json 的 endpoint、acceptedPlatforms、releases 为空，不向官网生产统计汇入自行构建数据。
 - 版本检测、统计客户端和匿名统计接收实现仍保留，可供研究或自行部署。
 
+专利政策同步独立于以上两个渠道。程序会从 https://zcxzz.cn/policies/ 读取公开目录及变化的内容，具体见[隐私政策](privacy-policy.md)。
+
 配置自有服务前，应更新主体、接收方、地域、保存期限和告知版本，并验证用户选择、TLS、发行分组及补发去重等行为。不要以其他发行主体继续使用官方服务披露。
 
 ## 其他平台
@@ -92,4 +94,4 @@ v2.3.0 标签保留首次发布时的源码。该快照缺少 CAD 图块粘贴�
 - macOS：阅读 [对应构建说明](changes/macos-migration/build-and-acceptance.md)。原生依赖与目标架构、签名、系统权限需在 macOS 上验证，不能通过 Windows 构建代替。
 - HarmonyOS：阅读 [平台说明](../platforms/harmony/README.md)，使用相应工具链与设备完成验证。官方签名材料不在仓库中。
 
-2.3.0 的核验范围见[本次发行说明](releases/2.3.0-open-source.md)。历史构建记录见 [1.1.8 发行记录](releases/1.1.8-open-source.md)。`npm run verify:source-release` 用于核验历史 1.1.8 快照，请在 `v1.1.8` 标签运行。
+2.3.1 的核验范围见[本次发行说明](releases/2.3.1-open-source.md)。历史构建记录见 [1.1.8 发行记录](releases/1.1.8-open-source.md)。`npm run verify:source-release` 用于核验历史 1.1.8 快照，请在 `v1.1.8` 标签运行。

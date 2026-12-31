@@ -1,0 +1,82 @@
+{
+  "effective": "2027-01-01",
+  "sources": {
+    "第16版大类和小类表": {
+      "url": "https://www.cnipa.gov.cn/art/2026/12/29/art_3163_209929.html",
+      "sha256": "56e589fdbbd6305b9366fd0c4532ebdbc6733328b03f0cebda63ac616d6a6eaf"
+    },
+    "第16版产品项列表": {
+      "url": "https://www.cnipa.gov.cn/art/2026/12/29/art_3163_209930.html",
+      "sha256": "699ffb0588fe882a986526cc5bb87947d349c4de45e8f97a3086a11d061ecd9c"
+    },
+    "产品项转移表": {
+      "url": "https://www.cnipa.gov.cn/art/2026/12/29/art_3163_209928.html",
+      "sha256": "0875ef842a238a6e0fef78700a98985d8b7e44f5b841ea1bc853902d9021d2a5"
+    },
+    "第15版产品项列表": {
+      "url": "https://www.cnipa.gov.cn/module/download/down.jsp?i_ID=196881&colID=3163",
+      "sha256": "0b7ff786aa7036671831e009d3360153b9df96c500f77406d8a51b9cb869a76b"
+    }
+  },
+  "counts": {
+    "classes": 32,
+    "subclasses": 243,
+    "vacant": 4,
+    "products": 5356,
+    "previous": 5219,
+    "moved": 37,
+    "newSerials": 146,
+    "removedSerials": 9,
+    "transferRows": 281
+  },
+  "review": [
+    "大类小类名称和注释按大类和小类表，产品表的不同标题作为别名。",
+    "用序列号逐项核对第 15、16 版，37 条转移全部与转移表一致。第 15 版 100827 的跨行产品名按原表核对。",
+    "转移表 101658 两条同号异名均留存。字段不一致的早期记录展示原文，不据此推断现行号。",
+    "地方预审资格仅按保护中心原表匹配。23-02 仍可检索。",
+    "第 15 版跨页注释按产品表第 6、45、50、64、87 页接续，02-07 原文有重复用语。",
+    "两版所有序列号和所属小类均与 WIPO 主表相符。第 16 版 4 处英文截断和 1 处拼写按 WIPO 核正。中文名称与地方预审原表不随之调整。"
+  ],
+  "flagged": [
+    "100092",
+    "101041",
+    "101313",
+    "100569",
+    "103705",
+    "103696",
+    "104328"
+  ],
+  "resources": {
+    "db-locarno.js": "258625bfdf997c1852e74171b78d6c6c8c6020cd589643f69eb0ebd9a87c4fe1",
+    "locarno-catalog.js": "39feea09c2cb2394ddd0a58fac52b9e5f06801335dc35a4278398465b13ef54f"
+  },
+  "cnipaEnglishBeforeCorrection": {
+    "100103": "Trouserss / Pants",
+    "101292": "Grinding wheels [hand tools] for sharpening, straightening, smoothing and",
+    "101305": "Pumps for inflating tyres, hand-operated / Pumps for inflating tires, hand-",
+    "102769": "Grinding wheels [machines] for sharpening, straightening, smoothing and",
+    "103610": "Atomizers for insecticides [except aerosol dispensers and agricultural"
+  },
+  "wipoSources": {
+    "loc-20270101-classification_texts-20260806.zip": {
+      "url": "https://www.wipo.int/classifications/data/locarno/ITSupport_and_download_area/20270101/MasterFiles/loc-20270101-classification_texts-20260806.zip",
+      "sha256": "653168880f8a495017dac53b8fb1084fd24c624bfb1d53e81035f3213741244e"
+    },
+    "loc-20270101-classification_top_structure-20260220.zip": {
+      "url": "https://www.wipo.int/classifications/data/locarno/ITSupport_and_download_area/20270101/MasterFiles/loc-20270101-classification_top_structure-20260220.zip",
+      "sha256": "0e542dd30bec78b5b91fe7186ab5f4fde926b67af2c516406ea25dd9d0b8092a"
+    },
+    "loc-20250101-classification_texts-20240213.zip": {
+      "url": "https://www.wipo.int/classifications/data/locarno/ITSupport_and_download_area/20250101/MasterFiles/loc-20250101-classification_texts-20240213.zip",
+      "sha256": "a16ca577972f857fbe980cf6adb2287581f625b2ff83108919f94e99de85b8de"
+    },
+    "loc-20250101-classification_top_structure-20240213.zip": {
+      "url": "https://www.wipo.int/classifications/data/locarno/ITSupport_and_download_area/20250101/MasterFiles/loc-20250101-classification_top_structure-20240213.zip",
+      "sha256": "4b135ec55d92abb12b81f5f5d0e307e79d0da110a6cf81262f3ea3b2d43d5166"
+    }
+  },
+  "wipoProductHashes": {
+    "15": "cf6f4a805aac8472a90a213f4e8831090935f9bb18564b66837c07183b59680f",
+    "16": "02b002c86bc03587570c9a87199889ffab68bd5e0a66c3a4ebcd9540d7593e35"
+  }
+}

@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="电动压碎研磨机［家用］" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="71.93" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="0.99" stroke-linejoin="round" stroke-linecap="round" transform="translate(29.46 -31.29) scale(2.57155)">
+<rect x="23" y="23" width="54" height="54" rx="10"/>
+<circle fill="url(#edge)" cx="50" cy="50" r="21"/>
+<g transform="rotate(0 50 50)">
+<path fill="url(#edge)" d="M50 49 45 33 57 38Z"/>
+</g>
+<g transform="rotate(72 50 50)">
+<path fill="url(#edge)" d="M50 49 45 33 57 38Z"/>
+</g>
+<g transform="rotate(144 50 50)">
+<path fill="url(#edge)" d="M50 49 45 33 57 38Z"/>
+</g>
+<g transform="rotate(216 50 50)">
+<path fill="url(#edge)" d="M50 49 45 33 57 38Z"/>
+</g>
+<g transform="rotate(288 50 50)">
+<path fill="url(#edge)" d="M50 49 45 33 57 38Z"/>
+</g>
+<path fill="#f6faff" d="M24 65 32 59.8 78 59.8 70 65Z"/>
+<path fill="url(#edge)" d="M70 65 78 59.8 78 77.8 70 83Z"/>
+<rect x="24" y="65" width="46" height="18" rx="0"/>
+<circle fill="#638ec8" cx="34" cy="74" r="4"/>
+<circle fill="#638ec8" cx="49" cy="74" r="1.4"/>
+<circle fill="#638ec8" cx="55" cy="74" r="1.4"/>
+<circle fill="#638ec8" cx="61" cy="74" r="1.4"/>
+</g>
+</svg>

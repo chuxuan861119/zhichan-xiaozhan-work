@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="装花盆的篮筐" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="178.65" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.14" stroke-linejoin="round" stroke-linecap="round" transform="translate(48.1 10.55) scale(2.2381)">
+<g transform="translate(10 -10) scale(0.8)">
+<path d="M20 37 80 37 69 85 31 85Z"/>
+<rect fill="url(#edge)" x="16" y="29" width="68" height="12" rx="3"/>
+<ellipse cx="50" cy="29" rx="34" ry="6"/>
+</g>
+<path d="M8 39H92L76 76H24Z"/>
+<path fill="none" d="M25 39v36M35 39v36M45 39v36M55 39v36M65 39v36M75 39v36"/>
+<path fill="none" d="M20 47h60M20 57h60M20 67h60"/>
+<path fill="none" d="M18 55C18 -5 82 -5 82 55"/>
+</g>
+</svg>

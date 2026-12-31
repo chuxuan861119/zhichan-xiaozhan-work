@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="供热锅炉" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="60.68" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.43" stroke-linejoin="round" stroke-linecap="round" transform="translate(71 10.84) scale(1.78005)">
+<path fill="#f6faff" d="M16 14 24 8.8 84 8.8 76 14Z"/>
+<path fill="url(#edge)" d="M76 14 84 8.8 84 83.8 76 89Z"/>
+<rect x="16" y="14" width="60" height="75" rx="0"/>
+<rect fill="#638ec8" x="26" y="23" width="40" height="20" rx="3"/>
+<rect x="29" y="26" width="34" height="14" rx="1"/>
+<circle fill="#638ec8" cx="30" cy="53" r="1.4"/>
+<circle fill="#638ec8" cx="38" cy="53" r="1.4"/>
+<circle fill="#638ec8" cx="46" cy="53" r="1.4"/>
+<circle fill="#638ec8" cx="54" cy="53" r="1.4"/>
+<circle fill="#638ec8" cx="62" cy="53" r="1.4"/>
+<circle fill="url(#edge)" cx="47" cy="69" r="8"/>
+<path fill="none" d="M25 90 25 97"/>
+<path fill="none" d="M48 90 48 97"/>
+<path fill="none" d="M68 90 68 97"/>
+</g>
+</svg>

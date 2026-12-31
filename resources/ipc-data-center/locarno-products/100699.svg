@@ -1,0 +1,138 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="画框用模压件" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="130.72" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.17" stroke-linejoin="round" stroke-linecap="round" transform="translate(53.15 6.6) scale(2.18071)">
+<path fill="#f6faff" d="M7 39 16 33.15 91 33.15 82 39Z"/>
+<path fill="url(#edge)" d="M82 39 91 33.15 91 51.15 82 57Z"/>
+<rect x="7" y="39" width="75" height="18" rx="0"/>
+<g transform="rotate(0 15 48)">
+<ellipse cx="15" cy="44.64" rx="1.26" ry="2.82"/>
+</g>
+<g transform="rotate(60 15 48)">
+<ellipse cx="15" cy="44.64" rx="1.26" ry="2.82"/>
+</g>
+<g transform="rotate(120 15 48)">
+<ellipse cx="15" cy="44.64" rx="1.26" ry="2.82"/>
+</g>
+<g transform="rotate(180 15 48)">
+<ellipse cx="15" cy="44.64" rx="1.26" ry="2.82"/>
+</g>
+<g transform="rotate(240 15 48)">
+<ellipse cx="15" cy="44.64" rx="1.26" ry="2.82"/>
+</g>
+<g transform="rotate(300 15 48)">
+<ellipse cx="15" cy="44.64" rx="1.26" ry="2.82"/>
+</g>
+<circle fill="url(#edge)" cx="15" cy="48" r="1.44"/>
+<g transform="rotate(0 27 48)">
+<ellipse cx="27" cy="44.64" rx="1.26" ry="2.82"/>
+</g>
+<g transform="rotate(60 27 48)">
+<ellipse cx="27" cy="44.64" rx="1.26" ry="2.82"/>
+</g>
+<g transform="rotate(120 27 48)">
+<ellipse cx="27" cy="44.64" rx="1.26" ry="2.82"/>
+</g>
+<g transform="rotate(180 27 48)">
+<ellipse cx="27" cy="44.64" rx="1.26" ry="2.82"/>
+</g>
+<g transform="rotate(240 27 48)">
+<ellipse cx="27" cy="44.64" rx="1.26" ry="2.82"/>
+</g>
+<g transform="rotate(300 27 48)">
+<ellipse cx="27" cy="44.64" rx="1.26" ry="2.82"/>
+</g>
+<circle fill="url(#edge)" cx="27" cy="48" r="1.44"/>
+<g transform="rotate(0 39 48)">
+<ellipse cx="39" cy="44.64" rx="1.26" ry="2.82"/>
+</g>
+<g transform="rotate(60 39 48)">
+<ellipse cx="39" cy="44.64" rx="1.26" ry="2.82"/>
+</g>
+<g transform="rotate(120 39 48)">
+<ellipse cx="39" cy="44.64" rx="1.26" ry="2.82"/>
+</g>
+<g transform="rotate(180 39 48)">
+<ellipse cx="39" cy="44.64" rx="1.26" ry="2.82"/>
+</g>
+<g transform="rotate(240 39 48)">
+<ellipse cx="39" cy="44.64" rx="1.26" ry="2.82"/>
+</g>
+<g transform="rotate(300 39 48)">
+<ellipse cx="39" cy="44.64" rx="1.26" ry="2.82"/>
+</g>
+<circle fill="url(#edge)" cx="39" cy="48" r="1.44"/>
+<g transform="rotate(0 51 48)">
+<ellipse cx="51" cy="44.64" rx="1.26" ry="2.82"/>
+</g>
+<g transform="rotate(60 51 48)">
+<ellipse cx="51" cy="44.64" rx="1.26" ry="2.82"/>
+</g>
+<g transform="rotate(120 51 48)">
+<ellipse cx="51" cy="44.64" rx="1.26" ry="2.82"/>
+</g>
+<g transform="rotate(180 51 48)">
+<ellipse cx="51" cy="44.64" rx="1.26" ry="2.82"/>
+</g>
+<g transform="rotate(240 51 48)">
+<ellipse cx="51" cy="44.64" rx="1.26" ry="2.82"/>
+</g>
+<g transform="rotate(300 51 48)">
+<ellipse cx="51" cy="44.64" rx="1.26" ry="2.82"/>
+</g>
+<circle fill="url(#edge)" cx="51" cy="48" r="1.44"/>
+<g transform="rotate(0 63 48)">
+<ellipse cx="63" cy="44.64" rx="1.26" ry="2.82"/>
+</g>
+<g transform="rotate(60 63 48)">
+<ellipse cx="63" cy="44.64" rx="1.26" ry="2.82"/>
+</g>
+<g transform="rotate(120 63 48)">
+<ellipse cx="63" cy="44.64" rx="1.26" ry="2.82"/>
+</g>
+<g transform="rotate(180 63 48)">
+<ellipse cx="63" cy="44.64" rx="1.26" ry="2.82"/>
+</g>
+<g transform="rotate(240 63 48)">
+<ellipse cx="63" cy="44.64" rx="1.26" ry="2.82"/>
+</g>
+<g transform="rotate(300 63 48)">
+<ellipse cx="63" cy="44.64" rx="1.26" ry="2.82"/>
+</g>
+<circle fill="url(#edge)" cx="63" cy="48" r="1.44"/>
+<g transform="rotate(0 75 48)">
+<ellipse cx="75" cy="44.64" rx="1.26" ry="2.82"/>
+</g>
+<g transform="rotate(60 75 48)">
+<ellipse cx="75" cy="44.64" rx="1.26" ry="2.82"/>
+</g>
+<g transform="rotate(120 75 48)">
+<ellipse cx="75" cy="44.64" rx="1.26" ry="2.82"/>
+</g>
+<g transform="rotate(180 75 48)">
+<ellipse cx="75" cy="44.64" rx="1.26" ry="2.82"/>
+</g>
+<g transform="rotate(240 75 48)">
+<ellipse cx="75" cy="44.64" rx="1.26" ry="2.82"/>
+</g>
+<g transform="rotate(300 75 48)">
+<ellipse cx="75" cy="44.64" rx="1.26" ry="2.82"/>
+</g>
+<circle fill="url(#edge)" cx="75" cy="48" r="1.44"/>
+</g>
+</svg>

@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="土木工程机械" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="87.4" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.21" stroke-linejoin="round" stroke-linecap="round" transform="translate(55.68 3.32) scale(2.10738)">
+<rect fill="url(#edge)" x="7" y="64.5" width="66" height="21" rx="10"/>
+<g transform="translate(0 0)">
+<circle fill="#638ec8" cx="16" cy="75" r="7"/>
+<circle fill="#f6faff" cx="16" cy="75" r="4.48"/>
+<circle fill="url(#edge)" cx="16" cy="75" r="2.03"/>
+</g>
+<g transform="translate(16 0)">
+<circle fill="#638ec8" cx="16" cy="75" r="7"/>
+<circle fill="#f6faff" cx="16" cy="75" r="4.48"/>
+<circle fill="url(#edge)" cx="16" cy="75" r="2.03"/>
+</g>
+<g transform="translate(32 0)">
+<circle fill="#638ec8" cx="16" cy="75" r="7"/>
+<circle fill="#f6faff" cx="16" cy="75" r="4.48"/>
+<circle fill="url(#edge)" cx="16" cy="75" r="2.03"/>
+</g>
+<g transform="translate(48 0)">
+<circle fill="#638ec8" cx="16" cy="75" r="7"/>
+<circle fill="#f6faff" cx="16" cy="75" r="4.48"/>
+<circle fill="url(#edge)" cx="16" cy="75" r="2.03"/>
+</g>
+<rect x="12" y="40" width="44" height="24" rx="5"/>
+<path d="M44 40L70 11L92 42H84L70 25L54 46Z"/>
+<path fill="none" d="M88 43V67H79"/>
+</g>
+</svg>

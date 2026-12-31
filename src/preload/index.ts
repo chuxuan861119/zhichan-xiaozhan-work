@@ -134,6 +134,7 @@ import {
   NullableStringResultSchema,
   NullableTransferDestinationSelectionResultSchema,
   NullableTransferSourceSelectionResultSchema,
+  OpenDesignResultSchema,
   OpenedDocumentResultSchema,
   OpenedLibraryDocumentResultSchema,
   OpenedPatentResultSchema,
@@ -244,7 +245,7 @@ import {
   TemporaryRasterExportSchema,
   TemporaryRasterResultSchema,
 } from "../shared/ipc/temporary-images.js";
-import { IpcReportRequestSchema } from "../shared/ipc-data-center.js";
+import { IpcReportRequestSchema, PolicyFileSchema } from "../shared/ipc-data-center.js";
 import { AgreementAcceptSchema } from "../shared/legal/model.js";
 import { LegislationActionSchema } from "../shared/legislation.js";
 import {
@@ -634,6 +635,20 @@ const api: PatentApi = {
       ),
   },
   ipcDataCenter: {
+    readPolicyFile: (request) =>
+      invokeWithInput(
+        IPC_CHANNELS.policyFileRead,
+        PolicyFileSchema,
+        PreviewBytesResultSchema,
+        request,
+      ),
+    savePolicyFile: (request) =>
+      invokeWithInput(
+        IPC_CHANNELS.policyFileSave,
+        PolicyFileSchema,
+        NullableStringResultSchema,
+        request,
+      ),
     saveReport: (request) =>
       invokeWithInput(
         IPC_CHANNELS.ipcDataSaveReport,
@@ -1496,6 +1511,13 @@ const api: PatentApi = {
         IPC_CHANNELS.exportsAuxiliaryPdf,
         AuxiliaryDocumentExportRequestSchema,
         NullableExportReportResultSchema,
+        request,
+      ),
+    openDesignResult: (request) =>
+      invokeWithInput(
+        IPC_CHANNELS.exportsOpenDesignResult,
+        OpenDesignResultSchema,
+        VoidResultSchema,
         request,
       ),
     chooseDesignPatentDestination: (request) =>

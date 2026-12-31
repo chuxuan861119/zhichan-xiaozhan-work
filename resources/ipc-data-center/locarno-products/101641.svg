@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="卫生便池" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="68" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.41" stroke-linejoin="round" stroke-linecap="round" transform="translate(69.89 23.11) scale(1.80216)">
+<path d="M16 35L25 82Q50 96 75 82L84 35Z"/>
+<path fill="none" d="M18 44Q50 80 82 44"/>
+<circle fill="#638ec8" cx="18" cy="44" r="2"/>
+<g transform="translate(100 0) scale(-1 1)">
+<circle fill="#638ec8" cx="18" cy="44" r="2"/>
+</g>
+<path fill="url(#edge)" d="M21 32Q6 0 50 2Q94 0 79 32Z"/>
+<path fill="url(#edge)" d="M12 33v6a38 12 0 0 0 76 0V33"/>
+<ellipse fill="#f6faff" cx="50" cy="33" rx="38" ry="12"/>
+<ellipse fill="#638ec8" cx="50" cy="33" rx="29" ry="8"/>
+<ellipse fill="#f6faff" cx="50" cy="31" rx="20" ry="4"/>
+<rect fill="#f6faff" x="41" y="56" width="19" height="6" rx="3"/>
+<path fill="none" stroke="#fff" stroke-width="2" d="M28 63L30 76"/>
+</g>
+</svg>

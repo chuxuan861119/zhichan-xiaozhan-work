@@ -14,6 +14,23 @@ import { DEFAULT_SNAPSHOT_SETTINGS } from "../../shared/snapshot/model.js";
 import { SettingsService } from "./settings-service.js";
 
 describe("local settings", () => {
+  test("persists design export and auto trim defaults without changing unrelated settings", async () => {
+    const path = join(directory, "design-defaults.json");
+    const service = new SettingsService(path);
+    const defaults = {
+      designBriefExportFormat: "pdf" as const,
+      designExportDirectory: "D:\\外观导出",
+      designAutoTrimDefaults: { mode: "solid" as const, tolerance: 12 },
+    };
+    await service.update(defaults);
+    await service.update({ zoomPercent: 120 });
+    expect(await new SettingsService(path).read()).toMatchObject({ ...defaults, zoomPercent: 120 });
+    expect(
+      AppSettingsPatchSchema.safeParse({
+        designAutoTrimDefaults: { mode: "solid", tolerance: 51 },
+      }).success,
+    ).toBe(false);
+  });
   test("persists custom book and tool presets across a new settings service", async () => {
     const path = join(directory, "custom-tool-presets.json");
     const presets = [

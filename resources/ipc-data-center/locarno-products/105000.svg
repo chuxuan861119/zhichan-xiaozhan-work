@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="数控机床" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="166.94" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.17" stroke-linejoin="round" stroke-linecap="round" transform="translate(50.7 -5.94) scale(2.18605)">
+<path fill="#f6faff" d="M7 28 17 21.5 93 21.5 83 28Z"/>
+<path fill="url(#edge)" d="M83 28 93 21.5 93 73.5 83 80Z"/>
+<rect x="7" y="28" width="76" height="52" rx="0"/>
+<rect fill="#f6faff" x="13" y="34" width="42" height="35" rx="2"/>
+<g transform="translate(14 31) scale(0.4)">
+<rect fill="url(#edge)" x="13" y="78.5" width="74" height="7" rx="1"/>
+<rect x="18" y="21" width="13" height="58" rx="5"/>
+<rect x="13" y="13" width="45" height="21" rx="5"/>
+<rect x="41" y="34" width="12" height="10" rx="5"/>
+<rect x="35" y="66" width="44" height="10" rx="5"/>
+<rect x="45" y="43" width="5" height="19" rx="5"/>
+<path fill="none" d="M41 61H54"/>
+</g>
+<g transform="translate(48.5 31.5) scale(0.39)">
+<rect x="19.5" y="13.5" width="61" height="73" rx="4"/>
+<rect fill="#f6faff" x="26" y="21" width="48" height="31" rx="2"/>
+<g transform="translate(24.5 12.5) scale(0.51)">
+<path fill="none" d="M16 53H28L34 44L42 60L50 26L61 69L70 53H85"/>
+</g>
+<g transform="translate(0 0)">
+<g transform="translate(0 0)">
+<rect x="29" y="58" width="5" height="5" rx="5"/>
+</g>
+<g transform="translate(9 0)">
+<rect x="29" y="58" width="5" height="5" rx="5"/>
+</g>
+<g transform="translate(18 0)">
+<rect x="29" y="58" width="5" height="5" rx="5"/>
+</g>
+<g transform="translate(27 0)">
+<rect x="29" y="58" width="5" height="5" rx="5"/>
+</g>
+<g transform="translate(36 0)">
+<rect x="29" y="58" width="5" height="5" rx="5"/>
+</g>
+</g>
+<g transform="translate(0 8)">
+<g transform="translate(0 0)">
+<rect x="29" y="58" width="5" height="5" rx="5"/>
+</g>
+<g transform="translate(9 0)">
+<rect x="29" y="58" width="5" height="5" rx="5"/>
+</g>
+<g transform="translate(18 0)">
+<rect x="29" y="58" width="5" height="5" rx="5"/>
+</g>
+<g transform="translate(27 0)">
+<rect x="29" y="58" width="5" height="5" rx="5"/>
+</g>
+<g transform="translate(36 0)">
+<rect x="29" y="58" width="5" height="5" rx="5"/>
+</g>
+</g>
+<g transform="translate(0 16)">
+<g transform="translate(0 0)">
+<rect x="29" y="58" width="5" height="5" rx="5"/>
+</g>
+<g transform="translate(9 0)">
+<rect x="29" y="58" width="5" height="5" rx="5"/>
+</g>
+<g transform="translate(18 0)">
+<rect x="29" y="58" width="5" height="5" rx="5"/>
+</g>
+<g transform="translate(27 0)">
+<rect x="29" y="58" width="5" height="5" rx="5"/>
+</g>
+<g transform="translate(36 0)">
+<rect x="29" y="58" width="5" height="5" rx="5"/>
+</g>
+</g>
+</g>
+</g>
+</svg>

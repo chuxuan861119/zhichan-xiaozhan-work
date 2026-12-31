@@ -162,7 +162,7 @@ export class HostWorkspace {
         if (ids.some(id => !id.trim()) || new Set(ids).size !== ids.length) throw new Error('Invalid document identifiers');
         const removingActive = this.current && !ids.includes(this.current.id);
         // Capture is also the idle guard: fail before changing either collection.
-        if (removingActive) this.current!.document.capture();
+        if (removingActive) this.current!.document.suspend();
         const next = new Map(ids.map(id => [id, this.states.get(id) ?? null]));
         if (removingActive) {
             this.current!.document.destroy();
@@ -183,11 +183,11 @@ export class HostWorkspace {
         this.openRequest++;
         if (this.current?.id === id) return this.current.document;
         const previous = this.current;
-        const previousState = previous?.document.capture();
+        const previousState = previous?.document.suspend();
         const saved = this.states.get(id);
         if (this.cached.has(id) && !saved) throw new Error('请先恢复该图片的完整编辑会话。');
         // Construct before destroying the previous engine; failure must preserve it.
-        const next = saved ? HostDocument.restore(saved) : initialize();
+        const next = saved ? HostDocument.resumeSuspended(saved) : initialize();
         if (previous && previousState) {
             this.states.set(previous.id, previousState);
             previous.document.destroy();

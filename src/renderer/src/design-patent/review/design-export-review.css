@@ -260,6 +260,45 @@
   color: #21796e;
   overflow-wrap: anywhere;
 }
+.der-success .der-path {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  user-select: text;
+  color: #526980;
+  font-size: 12px;
+  margin: 6px 0 10px;
+}
+.der-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.der-actions button {
+  background: white;
+  color: #156d62;
+  border: 1px solid #c4ddd7;
+  border-radius: 5px;
+  padding: 6px 8px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.der-actions button:hover {
+  border-color: #21796e;
+}
+.der-success strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.der-actions button {
+  flex: 1;
+  min-height: 32px;
+}
+.der-actions button:first-child {
+  color: white;
+  background: #176c62;
+}
 .der-error {
   margin: 0;
   color: #b44940;

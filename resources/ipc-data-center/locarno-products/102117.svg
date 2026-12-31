@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="筏子" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="70.17" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.33" stroke-linejoin="round" stroke-linecap="round" transform="translate(66.18 9.27) scale(1.91463)">
+<g transform="translate(0 0)">
+<rect x="12" y="11" width="74" height="12" rx="6"/>
+</g>
+<g transform="translate(0 13)">
+<rect x="12" y="11" width="74" height="12" rx="6"/>
+</g>
+<g transform="translate(0 26)">
+<rect x="12" y="11" width="74" height="12" rx="6"/>
+</g>
+<g transform="translate(0 39)">
+<rect x="12" y="11" width="74" height="12" rx="6"/>
+</g>
+<g transform="translate(0 52)">
+<rect x="12" y="11" width="74" height="12" rx="6"/>
+</g>
+<g transform="translate(0 65)">
+<rect x="12" y="11" width="74" height="12" rx="6"/>
+</g>
+<rect fill="url(#edge)" x="26" y="9" width="5" height="82" rx="1"/>
+<g transform="translate(100 0) scale(-1 1)">
+<rect fill="url(#edge)" x="26" y="9" width="5" height="82" rx="1"/>
+</g>
+</g>
+</svg>

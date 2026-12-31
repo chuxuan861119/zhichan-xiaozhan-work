@@ -16,15 +16,16 @@ import type {
   ReferenceMarkDescriptionState,
   ReferenceMarkSyncState,
 } from "../../../shared/patent/reference-mark-operations";
+import { isNetworkAiAvailable } from "../../../shared/platform";
 import { shortcutTooltip } from "../../../shared/settings/shortcuts";
 import { useConfiguredShortcut, useShortcutAction } from "../app/shortcut-dispatcher";
 import { AiExperimentalEntry } from "../shared/ai-experimental-notice";
 import type { OperationFeedback } from "../shared/operation-feedback";
 import { ClaimsToDescriptionPanel } from "./claims-to-description-panel";
 import type { PatentSession } from "./patent-reducer";
+import type { AddReferenceMarkAction } from "./reference-marks/add-reference-mark";
 import { ReferenceMarkLocatorPanel } from "./reference-marks/reference-mark-locator-panel";
 import { ReferenceMarkPanel } from "./reference-marks/reference-mark-panel";
-import type { AddReferenceMarkAction } from "./reference-marks/add-reference-mark";
 
 type PatentBookToolsProps = {
   session: PatentSession;
@@ -204,10 +205,14 @@ export function PatentBookTools({
     onCheckProblems();
     return true;
   });
-  useShortcutAction("ai-correction", isTextBook && shortcutsEnabled, () => {
-    onAiCorrection();
-    return true;
-  });
+  useShortcutAction(
+    "ai-correction",
+    isTextBook && shortcutsEnabled && isNetworkAiAvailable(),
+    () => {
+      onAiCorrection();
+      return true;
+    },
+  );
   useShortcutAction("insert-dependent-claim", bookKind === "claims" && shortcutsEnabled, () => {
     onInsertDependentClaim();
     return true;
@@ -245,7 +250,7 @@ export function PatentBookTools({
       </button>
     </div>
   );
-  const intelligentAssistance = (
+  const intelligentAssistance = isNetworkAiAvailable() ? (
     <div className="patent-book-tools__problem-check">
       <span className="compact-tool-actions__label compact-tool-actions__label--separated">
         智能辅助
@@ -274,7 +279,7 @@ export function PatentBookTools({
         </button>
       </AiExperimentalEntry>
     </div>
-  );
+  ) : null;
   const referencePanel = session.patent.drawingBooksEnabled ? (
     <ReferenceMarkPanel
       shortcutsEnabled={shortcutsEnabled}

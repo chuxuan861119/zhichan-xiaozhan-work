@@ -29,3 +29,51 @@ test("serves bundled data under its own origin and excludes application files", 
     resolveIpcDataRoot({ isPackaged: true, resourcesPath: "C:/app/resources", cwd: "C:/unused" }),
   ).toBe(resolve("C:/app/resources/resources/ipc-data-center"));
 });
+
+test("only the fixed policy feed is fetched without a redirect or user input", async () => {
+  const fetchFeed = vi.fn().mockResolvedValue(new Response('{"schema":1}'));
+  vi.stubGlobal("fetch", fetchFeed);
+  try {
+    const handler = createIpcDataProtocolHandler(resolve("resources/ipc-data-center"));
+    const url = "patent-ipc://center/policy-feed.json";
+    expect((await handler(new Request(url + "?q=secret"))).status).toBe(404);
+    expect((await handler(new Request(url, { method: "POST" }))).status).toBe(404);
+    expect(await (await handler(new Request(url))).json()).toEqual({ schema: 1 });
+    expect(fetchFeed).toHaveBeenCalledTimes(1);
+    expect(fetchFeed).toHaveBeenCalledWith(
+      "https://zcxzz.cn/policies/v1.json",
+      expect.objectContaining({ redirect: "error" }),
+    );
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+test("policy requests only send fixed catalog or content hash paths", async () => {
+  const handler = createIpcDataProtocolHandler(resolve("resources/ipc-data-center"));
+  const base = "patent-ipc://center/policy/";
+  const page = "page-" + "a".repeat(64) + ".json";
+  const request = vi.fn(async () => new Response("[]"));
+  vi.stubGlobal("fetch", request);
+  try {
+    for (const path of ["catalog.json?q=abc", "page-private.json", page + "#query"]) {
+      expect((await handler({ url: base + path, method: "GET" } as Request)).status).toBe(404);
+    }
+    for (const path of ["catalog.json", page]) {
+      const response = await handler(
+        new Request(base + path, { headers: { "X-Private": "test" } }),
+      );
+      expect(response.status).toBe(200);
+      expect(request).toHaveBeenCalledWith("https://zcxzz.cn/policies/" + path, {
+        method: "GET",
+        credentials: "omit",
+        referrerPolicy: "no-referrer",
+        redirect: "error",
+        signal: expect.anything(),
+      });
+    }
+    expect(request).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

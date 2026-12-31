@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="短柄除尘掸子" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="67.13" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.32" stroke-linejoin="round" stroke-linecap="round" transform="translate(49.66 15.45) scale(1.93684)">
+<g transform="rotate(35 50 50)">
+<rect fill="url(#edge)" x="44" y="56" width="12" height="37" rx="6"/>
+<circle fill="#638ec8" cx="50" cy="86" r="2"/>
+<path d="M43 61Q10 15 31 11Q50 -1 69 11Q90 15 57 61Z"/>
+<path fill="none" d="M35 17 48 52"/>
+<path fill="none" d="M45 11 49 41"/>
+<g transform="translate(100 0) scale(-1 1)">
+<path fill="none" d="M35 17 48 52"/>
+<path fill="none" d="M45 11 49 41"/>
+</g>
+<rect x="39" y="51" width="22" height="12" rx="2"/>
+</g>
+</g>
+</svg>

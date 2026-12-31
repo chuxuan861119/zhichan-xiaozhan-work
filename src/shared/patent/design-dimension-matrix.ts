@@ -25,7 +25,7 @@ type DimensionGroupDefinition = {
 export const DESIGN_DIMENSION_GROUPS: readonly DimensionGroupDefinition[] = [
   {
     axis: "width",
-    label: "宽度",
+    label: "长度",
     entries: [
       { kind: "front", dimension: "width" },
       { kind: "rear", dimension: "width" },
@@ -45,7 +45,7 @@ export const DESIGN_DIMENSION_GROUPS: readonly DimensionGroupDefinition[] = [
   },
   {
     axis: "depth",
-    label: "深度",
+    label: "宽度",
     entries: [
       { kind: "left", dimension: "width" },
       { kind: "right", dimension: "width" },

@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="指甲刷" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="164.3" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="0.94" stroke-linejoin="round" stroke-linecap="round" transform="translate(25.13 -35.32) scale(2.72464)">
+<path fill="#f6faff" d="M15 47 24 41.15 84 41.15 75 47Z"/>
+<path fill="url(#edge)" d="M75 47 84 41.15 84 55.15 75 61Z"/>
+<rect x="15" y="47" width="60" height="14" rx="0"/>
+<path fill="none" d="M18 61v13M22.5 61v13M27 61v13M31.5 61v13M36 61v13M40.5 61v13M45 61v13M49.5 61v13M54 61v13M58.5 61v13M63 61v13M67.5 61v13M72 61v13"/>
+<path fill="none" d="M24 29v12M28 29v12M32 29v12M36 29v12M40 29v12M44 29v12M48 29v12M52 29v12M56 29v12M60 29v12M64 29v12M68 29v12"/>
+</g>
+</svg>

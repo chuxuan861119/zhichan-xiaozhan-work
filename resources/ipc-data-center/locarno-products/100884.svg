@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="深煎锅，深炸锅" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="175.66" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" transform="translate(39.72 -2.87) scale(2.2111)">
+<path fill="#f6faff" d="M13 42 23 35.5 81 35.5 71 42Z"/>
+<path fill="url(#edge)" d="M71 42 81 35.5 81 74.5 71 81Z"/>
+<rect x="13" y="42" width="58" height="39" rx="0"/>
+<g transform="translate(10 2)">
+<g transform="scale(0.65)">
+<rect x="10" y="22" width="80" height="56" rx="6"/>
+<path fill="none" d="M17 30v40M23 30v40M29 30v40M35 30v40M41 30v40M47 30v40M53 30v40M59 30v40M65 30v40M71 30v40M77 30v40M83 30v40"/>
+<path fill="none" d="M13 31h74M13 40h74M13 49h74M13 58h74M13 67h74"/>
+</g>
+</g>
+<g transform="rotate(-20 54 43)">
+<rect fill="url(#edge)" x="54" y="39" width="45" height="8" rx="4"/>
+<circle fill="#638ec8" cx="93" cy="43" r="1.5"/>
+</g>
+</g>
+</svg>

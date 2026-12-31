@@ -42,8 +42,9 @@ export function CadAppearancePanel(props: {
   // biome-ignore lint/correctness/useExhaustiveDependencies: Default appearance objects may be recreated by callers; their three scalar fields completely determine the summary.
   const [color = "", weight = "", type = ""] = useMemo(() => {
     const values = props.selected.length ? props.selected : [props.defaults];
-    return (["color", "lineweight", "linetype"] as const).map(key =>
-      values.every(v => v[key] === values[0]![key]) ? String(values[0]![key]) : "");
+    return (["color", "lineweight", "linetype"] as const).map((key) =>
+      values.every((v) => v[key] === values[0]![key]) ? String(values[0]![key]) : "",
+    );
   }, [props.selected, props.defaults.color, props.defaults.lineweight, props.defaults.linetype]);
   async function change(patch: Partial<CadAppearance>) {
     if (busy || props.disabled) return;

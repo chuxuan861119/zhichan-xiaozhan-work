@@ -1,19 +1,19 @@
 import { memo, type Ref, useImperativeHandle, useState } from "react";
 import { baseFragments } from "../../../shared/drawing-markup/base-fragments";
+import { cadLabelScreenWidth } from "../../../shared/drawing-markup/cad-label-style";
 import { cadToPage } from "../../../shared/drawing-markup/cad-state";
 import type { DrawingPoint, DrawingProject } from "../../../shared/drawing-markup/model";
-import { type CadGripTarget, cadGripPreviewPaths, cadTextGripPreview } from "./cad-grip-preview";
+import { CadAffineSurface } from "./cad-affine-surface";
 import { cadGearColor } from "./cad-gear-feedback";
-import { CadTextEditor } from "./cad-text-editor";
+import { CadGpuScalePreview } from "./cad-gpu-scale-preview";
+import { type CadGripTarget, cadGripPreviewPaths, cadTextGripPreview } from "./cad-grip-preview";
 import { type CadTool, cadPreviewGeometry } from "./cad-interaction";
+import { CadMirrorPreview } from "./cad-mirror-preview";
 import type { CadTransform } from "./cad-modify-gesture";
 import type { CadSnapType } from "./cad-object-snap";
 import { CadPrimitiveBatch, CadPrimitiveHighlight } from "./cad-primitive-highlight";
+import { CadTextEditor } from "./cad-text-editor";
 import type { CadScene } from "./cadcraft-client";
-import { cadLabelScreenWidth } from "../../../shared/drawing-markup/cad-label-style";
-import { CadAffineSurface } from "./cad-affine-surface";
-import { CadMirrorPreview } from "./cad-mirror-preview";
-import { CadGpuScalePreview } from "./cad-gpu-scale-preview";
 
 const primitiveBounds = new WeakMap<
   CadScene["primitives"][number],
@@ -26,12 +26,30 @@ const NativePrimitives = memo(function NativePrimitives({
 }) {
   return <CadPrimitiveBatch primitives={primitives} />;
 });
-const CurvePrimitives = memo(function CurvePrimitives({paths, mapping}: {
-  paths: DrawingPoint[][]; mapping: NonNullable<DrawingProject["cad"]>["mapping"];
+const CurvePrimitives = memo(function CurvePrimitives({
+  paths,
+  mapping,
+}: {
+  paths: DrawingPoint[][];
+  mapping: NonNullable<DrawingProject["cad"]>["mapping"];
 }) {
-  return <g data-cad-curve-preview="true" transform={`matrix(${mapping.scale} 0 0 ${-mapping.scale} ${-mapping.originX * mapping.scale} ${mapping.originY * mapping.scale})`}>
-    <CadPrimitiveBatch primitives={paths.map((points,index)=>({handle:String(index),kind:"polyline",points:points.map(p=>[p.x,p.y]),color:[0,0,0],aci7:true,lineweight:0}))}/>
-  </g>;
+  return (
+    <g
+      data-cad-curve-preview="true"
+      transform={`matrix(${mapping.scale} 0 0 ${-mapping.scale} ${-mapping.originX * mapping.scale} ${mapping.originY * mapping.scale})`}
+    >
+      <CadPrimitiveBatch
+        primitives={paths.map((points, index) => ({
+          handle: String(index),
+          kind: "polyline",
+          points: points.map((p) => [p.x, p.y]),
+          color: [0, 0, 0],
+          aci7: true,
+          lineweight: 0,
+        }))}
+      />
+    </g>
+  );
 });
 const AffinePrimitives = memo(function AffinePrimitives({
   scene,
@@ -43,11 +61,23 @@ const AffinePrimitives = memo(function AffinePrimitives({
   project: DrawingProject;
 }) {
   const selected = new Set(handles);
-  const labels=new Set(project.cad?.objects?.filter(o=>o.kind==="label").flatMap(o=>o.label??[]));
-  const text=new Set(scene.entities.filter(e=>["Text","MText"].includes(e.type)).map(e=>e.handle));
+  const labels = new Set(
+    project.cad?.objects?.filter((o) => o.kind === "label").flatMap((o) => o.label ?? []),
+  );
+  const text = new Set(
+    scene.entities.filter((e) => ["Text", "MText"].includes(e.type)).map((e) => e.handle),
+  );
   return (
-    <CadPrimitiveBatch primitives={scene.primitives.filter(p => selected.has(p.handle))}
-      strokeWidth={p => labels.has(p.handle) ? (text.has(p.handle) ? Math.max(0.5,p.lineweight/0.25) : cadLabelScreenWidth(p.lineweight)) : undefined} />
+    <CadPrimitiveBatch
+      primitives={scene.primitives.filter((p) => selected.has(p.handle))}
+      strokeWidth={(p) =>
+        labels.has(p.handle)
+          ? text.has(p.handle)
+            ? Math.max(0.5, p.lineweight / 0.25)
+            : cadLabelScreenWidth(p.lineweight)
+          : undefined
+      }
+    />
   );
 });
 function boundsOf(primitive: CadScene["primitives"][number]) {
@@ -81,14 +111,14 @@ export type CadPreview = {
   gripTarget?: CadGripTarget;
   gripHint?: string | undefined;
   rotationAngle?: number;
-  gearControl?: {handle:string;index:number;point:DrawingPoint;active:boolean};
+  gearControl?: { handle: string; index: number; point: DrawingPoint; active: boolean };
   text?: string;
   height?: number;
   curvePaths?: DrawingPoint[][];
   trimOriginal?: CadScene["primitives"];
   hideOriginal?: boolean;
   cornerGrips?: DrawingPoint[];
-  cornerKind?: "fillet"|"chamfer";
+  cornerKind?: "fillet" | "chamfer";
   trimResult?: CadScene["primitives"];
   trimFence?: DrawingPoint[];
   trimCrossing?: boolean;
@@ -177,7 +207,10 @@ function CadTrimPreview({
   const result = preview.trimResult ?? [];
   const muted = new Set(originals.map((p) => p.handle));
   const gearGrip = preview.scene.entities.some(
-    (entity) => entity.gear && (entity.handle === preview.gripTarget?.handle || preview.handles.includes(entity.handle) && entity.gearMate),
+    (entity) =>
+      entity.gear &&
+      (entity.handle === preview.gripTarget?.handle ||
+        (preview.handles.includes(entity.handle) && entity.gearMate)),
   );
   let x0 = Infinity,
     y0 = Infinity,
@@ -200,10 +233,24 @@ function CadTrimPreview({
   };
   function paint(p: CadScene["primitives"][number], i: number, gray: boolean) {
     const selectedGear = gearGrip && !gray && muted.has(p.handle);
-    const gear=selectedGear?preview.scene.entities.find(e=>e.handle===p.handle):undefined;
-    const color = gray ? "#c4c4c4" : selectedGear ? gear?cadGearColor(gear):"#007aff" : p.aci7 ? "black" : `rgb(${p.color.join(",")})`;
+    const gear = selectedGear
+      ? preview.scene.entities.find((e) => e.handle === p.handle)
+      : undefined;
+    const color = gray
+      ? "#c4c4c4"
+      : selectedGear
+        ? gear
+          ? cadGearColor(gear)
+          : "#007aff"
+        : p.aci7
+          ? "black"
+          : `rgb(${p.color.join(",")})`;
     const points = p.points.map(([x, y]) => page({ x, y }));
-    const attrs = { "data-trim-original": gray ? "true" : undefined, "data-cad-preview-handle": p.handle, strokeDasharray: "none" };
+    const attrs = {
+      "data-trim-original": gray ? "true" : undefined,
+      "data-cad-preview-handle": p.handle,
+      strokeDasharray: "none",
+    };
     const key = `${p.handle}:${i}:${gray}`;
     if (p.kind === "triangles" || p.kind === "mask") {
       let d = "";
@@ -220,11 +267,13 @@ function CadTrimPreview({
       <polyline
         key={key}
         {...attrs}
-        points={(p.kind==="point"?[points[0]!,points[0]!]:points).map((v) => `${v.x},${v.y}`).join(" ")}
+        points={(p.kind === "point" ? [points[0]!, points[0]!] : points)
+          .map((v) => `${v.x},${v.y}`)
+          .join(" ")}
         strokeLinecap="round"
         fill="none"
         stroke={color}
-        strokeWidth={selectedGear ? 2 : Math.max(0.5,p.lineweight/0.25)}
+        strokeWidth={selectedGear ? 2 : Math.max(0.5, p.lineweight / 0.25)}
         vectorEffect="non-scaling-stroke"
       />
     );
@@ -255,7 +304,7 @@ function CadTrimPreview({
               Math.min(...corners.map((p) => p.y)) <= rect.y + rect.height
             );
           })
-          .filter(p=>!preview.hideOriginal||!muted.has(p.handle))
+          .filter((p) => !preview.hideOriginal || !muted.has(p.handle))
           .map((p, i) => paint(p, i, muted.has(p.handle)))}
         {result.map((p, i) => paint(p, i, false))}
       </g>
@@ -338,7 +387,15 @@ export function CadGesturePreview({
       : [];
   const geometry = (
     <>
-      {preview.mode === "mirror" && preview.points[0] && <CadMirrorPreview scene={preview.scene} handles={preview.handles} project={project} base={preview.points[0]} cursor={preview.cursor}/>}
+      {preview.mode === "mirror" && preview.points[0] && (
+        <CadMirrorPreview
+          scene={preview.scene}
+          handles={preview.handles}
+          project={project}
+          base={preview.points[0]}
+          cursor={preview.cursor}
+        />
+      )}
       {preview.trimFence && (
         <polyline
           data-trim-fence="true"
@@ -365,7 +422,31 @@ export function CadGesturePreview({
           id={`cad-trim-${project.projectId}`}
         />
       )}
-      {preview.cornerGrips?.map((p,index)=>{const q=page(p);return <circle key={`corner-${index}`} data-cad-corner-grip={index} aria-label={preview.cornerKind==="fillet"?"圆角半径":index===0?"倒角大小":`倒角侧长${index}`} cx={q.x} cy={q.y} r={5*unit} fill="white" stroke="var(--drawing-grip, #c45a00)" strokeWidth={1.5} strokeDasharray="none" vectorEffect="non-scaling-stroke"/>;})}
+      {preview.cornerGrips?.map((p, index) => {
+        const q = page(p);
+        return (
+          <circle
+            // biome-ignore lint/suspicious/noArrayIndexKey: Corner number remains stable during dragging.
+            key={`corner-${index}`}
+            data-cad-corner-grip={index}
+            aria-label={
+              preview.cornerKind === "fillet"
+                ? "圆角半径"
+                : index === 0
+                  ? "倒角大小"
+                  : `倒角侧长${index}`
+            }
+            cx={q.x}
+            cy={q.y}
+            r={5 * unit}
+            fill="white"
+            stroke="var(--drawing-grip, #c45a00)"
+            strokeWidth={1.5}
+            strokeDasharray="none"
+            vectorEffect="non-scaling-stroke"
+          />
+        );
+      })}
       {preview.hatchContext &&
         (() => {
           const [minX, minY, maxX, maxY] = preview.hatchContext.bounds;
@@ -412,7 +493,7 @@ export function CadGesturePreview({
                         key={`${key}:${p.x}:${p.y}`}
                         cx={p.x}
                         cy={p.y}
-                        r={unit*Math.max(0.5,primitive.lineweight/0.25)/2}
+                        r={(unit * Math.max(0.5, primitive.lineweight / 0.25)) / 2}
                         fill={color}
                         stroke="none"
                       />
@@ -423,7 +504,7 @@ export function CadGesturePreview({
                       points={list(points)}
                       fill="none"
                       stroke={color}
-                      strokeWidth={Math.max(0.5,primitive.lineweight/0.25)}
+                      strokeWidth={Math.max(0.5, primitive.lineweight / 0.25)}
                       vectorEffect="non-scaling-stroke"
                     />
                   );
@@ -439,19 +520,38 @@ export function CadGesturePreview({
         transform={`matrix(${mapping.scale} 0 0 ${-mapping.scale} ${-mapping.originX * mapping.scale} ${mapping.originY * mapping.scale})`}
       >
         {preview.nativePrimitives && <NativePrimitives primitives={preview.nativePrimitives} />}
-        {preview.gapPoints?.map(([x,y],i) => <circle key={`gap-${i}`} data-hatch-gap="true" cx={x} cy={y} r={5 * unit / mapping.scale} fill="none" stroke="#dc2626" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />)}
+        {preview.gapPoints?.map(([x, y], i) => (
+          <circle
+            // biome-ignore lint/suspicious/noArrayIndexKey: Diagnostic markers have no persistent identity.
+            key={`gap-${i}`}
+            data-hatch-gap="true"
+            cx={x}
+            cy={y}
+            r={(5 * unit) / mapping.scale}
+            fill="none"
+            stroke="#dc2626"
+            strokeWidth={1.5}
+            vectorEffect="non-scaling-stroke"
+          />
+        ))}
       </g>
-      {preview.curvePaths && !preview.trimOriginal && !preview.invalid ? <CadAffineSurface enabled={preview.mode === "mirror"}><CurvePrimitives paths={preview.curvePaths} mapping={mapping}/></CadAffineSurface> : shapes.paths.map((ps, i) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: Stateless temporary geometry keeps its order during one gesture.
-        <polyline
-          key={`preview-${i}`}
-          points={path(ps)}
-          stroke={preview.trimOriginal ? "black" : undefined}
-          strokeWidth={preview.trimOriginal ? 0.75 : undefined}
-          strokeDasharray={preview.trimOriginal ? "none" : undefined}
-          vectorEffect="non-scaling-stroke"
-        />
-      ))}
+      {preview.curvePaths && !preview.trimOriginal && !preview.invalid ? (
+        <CadAffineSurface enabled={preview.mode === "mirror"}>
+          <CurvePrimitives paths={preview.curvePaths} mapping={mapping} />
+        </CadAffineSurface>
+      ) : (
+        shapes.paths.map((ps, i) => (
+          <polyline
+            // biome-ignore lint/suspicious/noArrayIndexKey: Stateless temporary geometry keeps its order during one gesture.
+            key={`preview-${i}`}
+            points={path(ps)}
+            stroke={preview.trimOriginal ? "black" : undefined}
+            strokeWidth={preview.trimOriginal ? 0.75 : undefined}
+            strokeDasharray={preview.trimOriginal ? "none" : undefined}
+            vectorEffect="non-scaling-stroke"
+          />
+        ))
+      )}
       {shapes.circle && (
         <circle
           cx={page(shapes.circle.center).x}
@@ -461,26 +561,49 @@ export function CadGesturePreview({
         />
       )}
       {(delta || preview.transform) && !preview.trimOriginal && (
-        <CadGpuScalePreview scene={preview.scene} handles={delta || preview.transform?.command === "scale" ? preview.handles : []} project={project} translation={delta ?? undefined}
-          factor={preview.transform?.command === "scale" ? preview.transform.factor : 1} base={preview.transform?.base ?? [0,0]}>
-        <CadAffineSurface enabled={!!project.cad?.unified && preview.handles.length >= 64 && preview.transform?.command !== "scale"}
-          delta={delta ? { x: delta.x * mapping.scale, y: -delta.y * mapping.scale } : undefined}
-          rotation={preview.transform?.command === "rotate" ? { base: page({ x: preview.transform.base[0], y: preview.transform.base[1] }), angle: -preview.transform.angle } : undefined}>
-        <g
-          data-cad-affine-preview
-          transform={`matrix(${mapping.scale} 0 0 ${-mapping.scale} ${-mapping.originX * mapping.scale} ${mapping.originY * mapping.scale})`}
+        <CadGpuScalePreview
+          scene={preview.scene}
+          handles={delta || preview.transform?.command === "scale" ? preview.handles : []}
+          project={project}
+          translation={delta ?? undefined}
+          factor={preview.transform?.command === "scale" ? preview.transform.factor : 1}
+          base={preview.transform?.base ?? [0, 0]}
         >
-          <g
-            transform={
-              preview.transform?.command === "scale"
-                    ? `translate(${preview.transform.base.join(" ")}) scale(${preview.transform.factor}) translate(${-preview.transform.base[0]} ${-preview.transform.base[1]})`
-                    : undefined
+          <CadAffineSurface
+            enabled={
+              !!project.cad?.unified &&
+              preview.handles.length >= 64 &&
+              preview.transform?.command !== "scale"
+            }
+            delta={delta ? { x: delta.x * mapping.scale, y: -delta.y * mapping.scale } : undefined}
+            rotation={
+              preview.transform?.command === "rotate"
+                ? {
+                    base: page({ x: preview.transform.base[0], y: preview.transform.base[1] }),
+                    angle: -preview.transform.angle,
+                  }
+                : undefined
             }
           >
-            <AffinePrimitives scene={preview.scene} handles={preview.handles} project={preview.clipboardProject??project} />
-          </g>
-        </g>
-        </CadAffineSurface>
+            <g
+              data-cad-affine-preview
+              transform={`matrix(${mapping.scale} 0 0 ${-mapping.scale} ${-mapping.originX * mapping.scale} ${mapping.originY * mapping.scale})`}
+            >
+              <g
+                transform={
+                  preview.transform?.command === "scale"
+                    ? `translate(${preview.transform.base.join(" ")}) scale(${preview.transform.factor}) translate(${-preview.transform.base[0]} ${-preview.transform.base[1]})`
+                    : undefined
+                }
+              >
+                <AffinePrimitives
+                  scene={preview.scene}
+                  handles={preview.handles}
+                  project={preview.clipboardProject ?? project}
+                />
+              </g>
+            </g>
+          </CadAffineSurface>
         </CadGpuScalePreview>
       )}
       {gripPaths.length > 0 && (
@@ -638,15 +761,44 @@ export function CadGesturePreview({
                 />
               ))}
               {(() => {
-                const target=preview.gearControl??(preview.gripTarget&&preview.scene.entities.some(e=>e.handle===preview.gripTarget!.handle&&e.gear)?{...preview.gripTarget,point:preview.cursor,active:true}:undefined);
-                if(!target)return null;
-                const p=page(target.point),s=4*size,color="var(--drawing-grip, #c45a00)";
-                return <g data-cad-gear-feedback={target.active?"active":"hover"} data-cad-gear-handle={target.handle}
-                  stroke={color} fill={target.active?color:"#fff0d6"} strokeWidth={1.5}>
-                  {target.index===1?<rect x={p.x-s} y={p.y-s} width={s*2} height={s*2} vectorEffect="non-scaling-stroke"/>
-                    :target.index===2?<path d={`M${p.x} ${p.y-s*1.3}L${p.x+s*1.3} ${p.y}L${p.x} ${p.y+s*1.3}L${p.x-s*1.3} ${p.y}Z`} vectorEffect="non-scaling-stroke"/>
-                    :<circle cx={p.x} cy={p.y} r={s} vectorEffect="non-scaling-stroke"/>}
-                </g>;
+                const target =
+                  preview.gearControl ??
+                  (preview.gripTarget &&
+                  preview.scene.entities.some(
+                    (e) => e.handle === preview.gripTarget!.handle && e.gear,
+                  )
+                    ? { ...preview.gripTarget, point: preview.cursor, active: true }
+                    : undefined);
+                if (!target) return null;
+                const p = page(target.point),
+                  s = 4 * size,
+                  color = "var(--drawing-grip, #c45a00)";
+                return (
+                  <g
+                    data-cad-gear-feedback={target.active ? "active" : "hover"}
+                    data-cad-gear-handle={target.handle}
+                    stroke={color}
+                    fill={target.active ? color : "#fff0d6"}
+                    strokeWidth={1.5}
+                  >
+                    {target.index === 1 ? (
+                      <rect
+                        x={p.x - s}
+                        y={p.y - s}
+                        width={s * 2}
+                        height={s * 2}
+                        vectorEffect="non-scaling-stroke"
+                      />
+                    ) : target.index === 2 ? (
+                      <path
+                        d={`M${p.x} ${p.y - s * 1.3}L${p.x + s * 1.3} ${p.y}L${p.x} ${p.y + s * 1.3}L${p.x - s * 1.3} ${p.y}Z`}
+                        vectorEffect="non-scaling-stroke"
+                      />
+                    ) : (
+                      <circle cx={p.x} cy={p.y} r={s} vectorEffect="non-scaling-stroke" />
+                    )}
+                  </g>
+                );
               })()}
               {(preview.snapType || preview.invalid || preview.gripHint) && (
                 <text
@@ -657,7 +809,11 @@ export function CadGesturePreview({
                   vectorEffect="non-scaling-stroke"
                   data-cad-snap-label="true"
                 >
-                  {preview.invalid ? (preview.problem ?? "此位置无法形成切线") : preview.gripHint ? `${preview.gripHint}${preview.gripTarget && preview.snapType ? ` · ${snapLabel}` : ""}` : snapLabel}
+                  {preview.invalid
+                    ? (preview.problem ?? "此位置无法形成切线")
+                    : preview.gripHint
+                      ? `${preview.gripHint}${preview.gripTarget && preview.snapType ? ` · ${snapLabel}` : ""}`
+                      : snapLabel}
                 </text>
               )}
             </g>

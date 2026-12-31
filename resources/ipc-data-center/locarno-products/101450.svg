@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="挂钥匙盘" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="161.46" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.18" stroke-linejoin="round" stroke-linecap="round" transform="translate(46.51 -5.42) scale(2.16507)">
+<rect x="9" y="24" width="82" height="39" rx="6"/>
+<circle fill="#638ec8" cx="21" cy="42" r="4"/>
+<circle fill="#638ec8" cx="40" cy="42" r="4"/>
+<circle fill="#638ec8" cx="59" cy="42" r="4"/>
+<circle fill="#638ec8" cx="78" cy="42" r="4"/>
+<g transform="translate(-3 35)">
+<g transform="scale(0.5)">
+<path d="M47 13H53V59Q53 84 79 66V55Q93 78 65 86Q47 86 47 60Z"/>
+</g>
+</g>
+<g transform="translate(16 35)">
+<g transform="scale(0.5)">
+<path d="M47 13H53V59Q53 84 79 66V55Q93 78 65 86Q47 86 47 60Z"/>
+</g>
+</g>
+<g transform="translate(35 35)">
+<g transform="scale(0.5)">
+<path d="M47 13H53V59Q53 84 79 66V55Q93 78 65 86Q47 86 47 60Z"/>
+</g>
+</g>
+<g transform="translate(54 35)">
+<g transform="scale(0.5)">
+<path d="M47 13H53V59Q53 84 79 66V55Q93 78 65 86Q47 86 47 60Z"/>
+</g>
+</g>
+</g>
+</svg>

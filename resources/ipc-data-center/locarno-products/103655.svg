@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="贮水器安全阀" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="83.02" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.19" stroke-linejoin="round" stroke-linecap="round" transform="translate(58.02 -3.56) scale(2.14691)">
+<path d="M31 36v33a19 5.41 0 0 0 38 0V36"/>
+<ellipse fill="#f6faff" cx="50" cy="36" rx="19" ry="5.41"/>
+<path d="M39 67v17a11 3.13 0 0 0 22 0V67"/>
+<ellipse fill="#f6faff" cx="50" cy="67" rx="11" ry="3.13"/>
+<rect x="8" y="48" width="31" height="14" rx="1"/>
+<path fill="url(#edge)" d="M34 21v17a16 4.56 0 0 0 32 0V21"/>
+<ellipse fill="#f6faff" cx="50" cy="21" rx="16" ry="4.56"/>
+<rect x="38" y="14" width="49" height="7" rx="2"/>
+<path fill="none" d="M41 71h18M41 76h18M41 81h18"/>
+</g>
+</svg>

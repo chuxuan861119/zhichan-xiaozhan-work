@@ -181,6 +181,7 @@ const readOnlyOrTransferIndependentChannels = [
   IPC_CHANNELS.assetsAcquireDesignEditorWorkspace,
   IPC_CHANNELS.assetsReleaseDesignEditorWorkspace,
   IPC_CHANNELS.exportsChooseDesignPatentDestination,
+  IPC_CHANNELS.exportsOpenDesignResult,
   // Standalone editor output uses user-chosen destinations outside the managed library.
   IPC_CHANNELS.imageEditorDecodeRaster,
   IPC_CHANNELS.imageEditorDecodePsd,
@@ -305,6 +306,8 @@ const readOnlyOrTransferIndependentChannels = [
   IPC_CHANNELS.patentsGetLibraryPreview,
   IPC_CHANNELS.patentsInspectFormatting,
   IPC_CHANNELS.ipcDataSaveReport,
+  IPC_CHANNELS.policyFileRead,
+  IPC_CHANNELS.policyFileSave,
   // AutomationHub gates library writes internally; ACK/revoke/cancel must remain available
   // while an existing admitted operation is draining or an exclusive operation is reserved.
   IPC_CHANNELS.automationControl,

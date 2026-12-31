@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="飞机机库" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="86.03" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.17" stroke-linejoin="round" stroke-linecap="round" transform="translate(50.87 7.62) scale(2.18268)">
+<path d="M10 80V49A40 40 0 0 1 90 49V80Z"/>
+<rect fill="url(#edge)" x="17" y="39" width="66" height="41" rx="0"/>
+<g transform="translate(32 39) scale(0.39)">
+<g transform="rotate(35 50 50)">
+<path fill="url(#edge)" d="M42 44L11 69V76L44 61L46 80L33 89V94L50 91L67 94V89L54 80L56 61L89 76V69L58 44L56 21Q51-3 44 21Z"/>
+<path d="M43 31L6 58V65L44 50L46 78L34 86V91L50 87L66 91V86L54 78L56 50L94 65V58L57 31C56-6 44-6 43 31Z"/>
+<rect fill="url(#edge)" x="22" y="37" width="6" height="14" rx="3"/>
+<g transform="translate(100 0) scale(-1 1)">
+<rect fill="url(#edge)" x="22" y="37" width="6" height="14" rx="3"/>
+</g>
+<path fill="#638ec8" d="M45 21Q50 16 55 21V25Q50 23 45 25Z"/>
+<path fill="none" d="M50 31V74"/>
+</g>
+</g>
+</g>
+</svg>

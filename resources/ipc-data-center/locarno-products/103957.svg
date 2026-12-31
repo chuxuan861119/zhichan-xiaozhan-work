@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="角铁，角钢" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="170.4" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.17" stroke-linejoin="round" stroke-linecap="round" transform="translate(50.19 -6.53) scale(2.1886)">
+<g transform="rotate(-23 50 50)">
+<path fill="#f6faff" d="M8.5 40.77 15.5 36.23 91.5 36.23 84.5 40.77Z"/>
+<path fill="url(#edge)" d="M84.5 40.77 91.5 36.23 91.5 59.23 84.5 63.77Z"/>
+<rect x="8.5" y="40.77" width="76" height="23" rx="0"/>
+<path fill="#f6faff" d="M3 60 20 48.95 95 48.95 78 60Z"/>
+<path fill="url(#edge)" d="M78 60 95 48.95 95 52.95 78 64Z"/>
+<rect x="3" y="60" width="75" height="4" rx="0"/>
+</g>
+</g>
+</svg>

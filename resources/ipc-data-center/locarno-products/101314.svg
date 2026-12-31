@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="工匠用夹具［工具］" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="53.15" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.22" stroke-linejoin="round" stroke-linecap="round" transform="translate(61.61 -2.81) scale(2.09333)">
+<path d="M64 14H22V72H60V62H34V25H64Z"/>
+<rect x="50" y="40" width="8" height="47" rx="1"/>
+<path fill="none" d="M50 48 58 53"/>
+<path fill="none" d="M50 54 58 59"/>
+<path fill="none" d="M50 60 58 65"/>
+<path fill="none" d="M50 66 58 71"/>
+<path fill="none" d="M50 72 58 77"/>
+<rect x="42" y="37" width="24" height="7" rx="1"/>
+<rect x="36" y="84" width="36" height="5" rx="1"/>
+</g>
+</svg>

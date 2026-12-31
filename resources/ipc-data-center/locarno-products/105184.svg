@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="沙拉夹" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="69.75" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.41" stroke-linejoin="round" stroke-linecap="round" transform="translate(69.77 13.87) scale(1.8046)">
+<path d="M21 78L42 17Q50 -3 58 17L79 78H71L50 19L29 78Z"/>
+<ellipse cx="23" cy="79" rx="12" ry="15"/>
+<path fill="none" d="M16 72v11M23 72v11M30 72v11"/>
+<g transform="translate(100 0) scale(-1 1)">
+<ellipse cx="23" cy="79" rx="12" ry="15"/>
+<path fill="none" d="M16 72v11M23 72v11M30 72v11"/>
+</g>
+</g>
+</svg>

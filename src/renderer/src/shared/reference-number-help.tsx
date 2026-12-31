@@ -1,5 +1,5 @@
-import { preload } from "react-dom";
 import { Fragment } from "react";
+import { preload } from "react-dom";
 import { platformShortcut } from "../../../shared/platform";
 import type { ShortcutSettings } from "../../../shared/settings/shortcuts";
 import logo from "./clear-format-help-assets/logo-outline.png";

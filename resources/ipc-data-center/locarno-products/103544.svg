@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="起爆雷管" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="58.1" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.47" stroke-linejoin="round" stroke-linecap="round" transform="translate(62.57 26.6) scale(1.73389)">
+<g transform="rotate(28 50 50)">
+<path d="M41 24v66a9 2.56 0 0 0 18 0V24"/>
+<ellipse fill="#f6faff" cx="50" cy="24" rx="9" ry="2.56"/>
+<path fill="none" d="M45 25Q23 5 33 3M54 25Q68 4 77 18"/>
+<path fill="none" d="M42 62h16M42 68h16M42 74h16"/>
+</g>
+</g>
+</svg>

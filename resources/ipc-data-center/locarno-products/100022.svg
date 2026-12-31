@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="意大利式细面条" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="166.35" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.25" stroke-linejoin="round" stroke-linecap="round" transform="translate(57.83 -1.26) scale(2.04348)">
+<ellipse cx="50" cy="62" rx="46" ry="21"/>
+<ellipse fill="#f6faff" cx="50" cy="60" rx="37" ry="14"/>
+<g transform="translate(0 0)">
+<path fill="none" d="M19 55C13 24 91 31 76 54S11 57 27 42S83 40 67 56S20 55 37 47S61 45 54 51"/>
+</g>
+<g transform="translate(0.7 2)">
+<path fill="none" d="M19 55C13 24 91 31 76 54S11 57 27 42S83 40 67 56S20 55 37 47S61 45 54 51"/>
+</g>
+<g transform="translate(1.4 4)">
+<path fill="none" d="M19 55C13 24 91 31 76 54S11 57 27 42S83 40 67 56S20 55 37 47S61 45 54 51"/>
+</g>
+<g transform="translate(2.1 6)">
+<path fill="none" d="M19 55C13 24 91 31 76 54S11 57 27 42S83 40 67 56S20 55 37 47S61 45 54 51"/>
+</g>
+<g transform="translate(2.8 8)">
+<path fill="none" d="M19 55C13 24 91 31 76 54S11 57 27 42S83 40 67 56S20 55 37 47S61 45 54 51"/>
+</g>
+<g transform="translate(3.5 10)">
+<path fill="none" d="M19 55C13 24 91 31 76 54S11 57 27 42S83 40 67 56S20 55 37 47S61 45 54 51"/>
+</g>
+<circle fill="url(#edge)" cx="39" cy="34" r="8"/>
+<circle cx="54" cy="30" r="9"/>
+<ellipse fill="url(#edge)" cx="67" cy="28" rx="7" ry="4"/>
+</g>
+</svg>

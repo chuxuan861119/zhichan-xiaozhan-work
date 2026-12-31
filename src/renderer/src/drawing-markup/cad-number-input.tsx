@@ -13,7 +13,11 @@ const numberFormats = {
 };
 
 /** Presentation only: never feed the rounded string back into geometry or saved drafts. */
-export function formatCadNumber(value: string | number, decimals: 1 | 2 | null = 1, scientificWhenTiny = true): string {
+export function formatCadNumber(
+  value: string | number,
+  decimals: 1 | 2 | null = 1,
+  scientificWhenTiny = true,
+): string {
   const text = String(value);
   const number = Number(value);
   if (decimals === null || !text.trim() || !Number.isFinite(number)) return text;

@@ -1,10 +1,13 @@
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
 import type { AssetDescriptor } from "../../../../shared/document/model";
+import {
+  isHeldForOmittedView,
+  resolvedOrthographicOmissions,
+} from "../../../../shared/patent/design-omission-status";
 import type {
   DesignPatent,
   DesignPatentPrimarySlot,
 } from "../../../../shared/patent/design-patent";
-import { isHeldForOmittedView, resolvedOrthographicOmissions } from "../design-omission-status";
 import type { SixViewResizeRequest } from "../design-six-view-resize";
 import { SixViewPreview } from "../six-view-preview";
 import { useSixViewPreview } from "../six-view-preview-context";
@@ -21,6 +24,7 @@ const inspectorTabs = [
 ] as const;
 
 export function DesignImportStep({
+  modeControls,
   design,
   assets,
   autoSuggested = {},
@@ -34,6 +38,7 @@ export function DesignImportStep({
   onResizeSixViews,
   onCorrection,
 }: {
+  modeControls?: ReactNode;
   design: DesignPatent;
   assets: readonly AssetDescriptor[];
   autoSuggested?: Record<string, { kind: DesignPatentPrimarySlot; evidence: string }>;
@@ -51,6 +56,7 @@ export function DesignImportStep({
   const [inspectorTab, setInspectorTab] = useState<"model" | "size">("model");
   const preview = useSixViewPreview();
   const inspectorId = useId();
+  const helpId = useId();
   const inspector = useRef<HTMLElement>(null);
   const showSizes = !!(onResizeSixViews && onCorrection);
   const occupied = new Set(
@@ -116,17 +122,26 @@ export function DesignImportStep({
 
   return (
     <div className="design-import-step">
-      <section className="design-import-step__source" aria-label="导入素材">
-        <div>
-          <h2>图片素材</h2>
-          <p>
-            已导入 {design.views.length} 张；支持 {DESIGN_IMPORT_FORMAT_LABEL}
-            。可将文件夹中的图片拖入本页，支持多张、多次追加。
-          </p>
+      <section className="design-import-step__source design-image-mode-bar" aria-label="导入素材">
+        {modeControls}
+        <span>已导入 {design.views.length} 张</span>
+        <button
+          type="button"
+          className="design-import-help"
+          aria-label="图片导入帮助"
+          popoverTarget={helpId}
+          title={`支持 ${DESIGN_IMPORT_FORMAT_LABEL}。可将文件夹中的图片拖入本页，支持多张、多次追加。`}
+        >
+          ?
+        </button>
+        <div id={helpId} popover="auto" className="design-import-help-text">
+          <strong>支持导入的图片格式</strong>
+          <p>{DESIGN_IMPORT_FORMAT_LABEL}</p>
+          可从文件夹拖入多张图片，也可以分多次追加。
         </div>
         <div className="design-import-step__source-actions">
           {Object.keys(autoSuggested).length > 0 ? (
-            <button type="button" onClick={onConfirmAll}>
+            <button type="button" disabled={importing} onClick={onConfirmAll}>
               确认全部自动匹配
             </button>
           ) : null}

@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 224" aria-label="柳条筐" role="img">
+<defs>
+<pattern id="grid" width="17" height="17" patternUnits="userSpaceOnUse">
+<path d="M17 0H0v17" stroke="#d9e7fa" fill="none" stroke-width=".85"/>
+</pattern>
+</defs>
+<rect width="320" y="10" height="204" fill="url(#grid)"/>
+<g stroke="#8caee1" fill="none" stroke-width="1">
+<path d="M46 34h84M46 175h47M174 196l69-32M76 181l96 21" stroke-dasharray="3 4"/>
+<path d="M54 34v141m-4-137 8-8m-8 149 8-8m15 11 8-4m87 27 8-6m-6 1 76-34m-6-3 7 7M76 180l97 22M241 42h33m-17-16v32" />
+</g>
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="74.4" ry="8" fill="#dfeafc"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width=".96" stroke-linejoin="round" stroke-linecap="round" transform="translate(65.71 19.43) scale(1.88589)">
+<path d="M10 49L22 82Q50 92 78 82L90 49Z"/>
+<path fill="none" d="M14 58q36 13 72 0"/>
+<path fill="none" d="M17 67q33 13 66 0"/>
+<path fill="none" d="M20 76q30 13 60 0"/>
+<path fill="none" d="M19 49 28 84"/>
+<path fill="none" d="M29 49 35 84"/>
+<path fill="none" d="M39 49 42 84"/>
+<path fill="none" d="M49 49 49 84"/>
+<path fill="none" d="M59 49 56 84"/>
+<path fill="none" d="M69 49 63 84"/>
+<path fill="none" d="M79 49 70 84"/>
+<ellipse fill="url(#edge)" cx="50" cy="48" rx="40" ry="9"/>
+<path d="M21 51C18-12 82-12 79 51H74C75-3 25-3 26 51Z"/>
+</g>
+</svg>

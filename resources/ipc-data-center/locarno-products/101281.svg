@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="橡皮艇和气垫充气机" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="73.62" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.23" stroke-linejoin="round" stroke-linecap="round" transform="translate(60.55 2.39) scale(2.07196)">
+<path fill="none" d="M37 78Q68 97 84 71V25Q84 4 71 16"/>
+<path d="M12 40v10a26 7.41 0 0 0 52 0V40"/>
+<ellipse fill="#f6faff" cx="38" cy="40" rx="26" ry="7.41"/>
+<path d="M12 50v10a26 7.41 0 0 0 52 0V50"/>
+<ellipse fill="#f6faff" cx="38" cy="50" rx="26" ry="7.41"/>
+<path d="M12 60v10a26 7.41 0 0 0 52 0V60"/>
+<ellipse fill="#f6faff" cx="38" cy="60" rx="26" ry="7.41"/>
+<path d="M12 70v10a26 7.41 0 0 0 52 0V70"/>
+<ellipse fill="#f6faff" cx="38" cy="70" rx="26" ry="7.41"/>
+<ellipse fill="url(#edge)" cx="38" cy="39" rx="26" ry="8"/>
+</g>
+</svg>

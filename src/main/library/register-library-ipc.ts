@@ -48,7 +48,8 @@ import {
 } from "../../shared/ipc/contract.js";
 import { type AppErrorCode, type AppResult, normalizeAppError } from "../../shared/ipc/result.js";
 import { withPatdocWorkspace } from "../../shared/patent/continuation.js";
-import type { PatentType } from "../../shared/patent/model.js";
+import { hasExtraPatentFormatting } from "../../shared/patent/extra-formatting.js";
+import { availablePatentBookKinds, type PatentType } from "../../shared/patent/model.js";
 import {
   createFactoryPatentTemplates,
   type PatentTemplateSettings,
@@ -671,6 +672,20 @@ export function registerLibraryIpcHandlers(options: RegisterLibraryIpcOptions): 
         includeInspection: false,
       }),
     }));
+    route(IPC_CHANNELS.patentsInspectFormatting, async (input) => {
+      const patent = options.patents?.loadSavedPatent?.(parseInput(LibraryPatentIdSchema, input));
+      if (!patent) return appFailure("INTERNAL");
+      return {
+        ok: true,
+        value: patent.books
+          .filter(
+            (book) =>
+              availablePatentBookKinds(patent).includes(book.kind) &&
+              hasExtraPatentFormatting(book.document),
+          )
+          .map((book) => book.kind),
+      };
+    });
     route(IPC_CHANNELS.patentsGetLibraryPreview, async (input) => {
       const getLibraryPreview = options.patents?.getLibraryPreview;
       if (!getLibraryPreview) return appFailure("INTERNAL");

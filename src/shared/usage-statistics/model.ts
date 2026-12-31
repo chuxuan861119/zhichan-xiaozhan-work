@@ -156,6 +156,7 @@ export const AttemptSchema = z
 export const UsageStateSchema = z
   .object({
     diagnostics: z.boolean().optional(),
+    regionSharing: z.boolean().optional(),
     enabled: z.boolean(),
     protocol: z.literal(6).optional(),
     noticeVersion: z.string().max(80),

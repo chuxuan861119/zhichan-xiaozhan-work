@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="液压输出调节器" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="175.07" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.18" stroke-linejoin="round" stroke-linecap="round" transform="translate(46.55 -4.45) scale(2.16092)">
+<rect x="9" y="61" width="82" height="18" rx="1"/>
+<ellipse fill="url(#edge)" cx="91" cy="70" rx="5" ry="9"/>
+<ellipse fill="#638ec8" cx="91" cy="70" rx="3" ry="5"/>
+<circle cx="35" cy="37" r="18"/>
+<circle fill="#f6faff" cx="35" cy="37" r="14"/>
+<path fill="none" d="M26 37 35 37 42.2 28"/>
+<circle fill="url(#edge)" cx="35" cy="37" r="2"/>
+<rect x="28" y="54" width="42" height="30" rx="4"/>
+<path d="M53 28v31a11 3.13 0 0 0 22 0V28"/>
+<ellipse fill="#f6faff" cx="64" cy="28" rx="11" ry="3.13"/>
+<path fill="url(#edge)" d="M51 21v15a13 3.7 0 0 0 26 0V21"/>
+<ellipse fill="#f6faff" cx="64" cy="21" rx="13" ry="3.7"/>
+<path fill="none" d="M56 22v14M60 22v14M64 22v14M68 22v14M72 22v14"/>
+<circle fill="#638ec8" cx="36" cy="68" r="1.4"/>
+<circle fill="#638ec8" cx="44" cy="68" r="1.4"/>
+<circle fill="#638ec8" cx="52" cy="68" r="1.4"/>
+<circle fill="#638ec8" cx="60" cy="68" r="1.4"/>
+</g>
+</svg>

@@ -1,4 +1,5 @@
 import sharp from "sharp";
+import type { DesignSourceResize } from "../../shared/ipc/contract.js";
 import {
   type DesignPatentImageOperation,
   DesignPatentImageOperationSchema,
@@ -9,11 +10,12 @@ import {
 import { type EditorOperationPool, editorOperationPool } from "./editor-operation-pool.js";
 import { processDesignImage } from "./image-processor.js";
 
-/** Full-size initial raster only. Callers must provide immutable original asset bytes, not previews. */
+/** Decode from the immutable source. Only scratch documents may request a smaller raster. */
 export async function prepareDesignEditorSource(
   source: Uint8Array,
   operations: readonly DesignPatentImageOperation[],
   admission: EditorOperationPool = editorOperationPool,
+  shrink?: DesignSourceResize,
 ) {
   if (!source.byteLength || source.byteLength > MAX_DESIGN_IMAGE_SOURCE_BYTES)
     throw new Error("原始图片字节大小超限。");
@@ -34,6 +36,18 @@ export async function prepareDesignEditorSource(
       metadata.width * metadata.height > MAX_DESIGN_IMAGE_SOURCE_PIXELS
     )
       throw new Error("原始图片尺寸超限。");
+    if (shrink) {
+      const { before, after } = shrink;
+      const { width, height } = metadata.autoOrient;
+      if (
+        recipe.length ||
+        before.width !== width ||
+        before.height !== height ||
+        after.width > width ||
+        after.height > height
+      )
+        throw new Error("原图尺寸已变化，请重新预览。");
+    }
     const workingPixels = Math.max(metadata.width * metadata.height, recipe.length ? 16000000 : 0);
     releaseDecode = admission.reserve(workingPixels * 4 * 8);
     // Legacy recipes use the old raw-image coordinate semantics. Their output is already
@@ -44,6 +58,11 @@ export async function prepareDesignEditorSource(
       limitInputPixels: MAX_DESIGN_IMAGE_SOURCE_PIXELS,
     });
     if (!recipe.length) pipeline = pipeline.rotate();
+    if (shrink)
+      pipeline = pipeline.resize(shrink.after.width, shrink.after.height, {
+        fit: "fill",
+        kernel: sharp.kernel.lanczos3,
+      });
     const { data, info } = await pipeline
       .toColourspace("srgb")
       .png()
@@ -53,7 +72,7 @@ export async function prepareDesignEditorSource(
       widthPx: info.width,
       heightPx: info.height,
       mediaType: "image/png" as const,
-      initialLayerKind: info.channels === 4 ? ("regular" as const) : ("background" as const),
+      initialLayerKind: "regular" as const,
       initializedFrom: recipe.length ? ("legacy-recipe" as const) : ("original" as const),
     };
   } finally {

@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="可裁的纺织片材" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="69.2" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.32" stroke-linejoin="round" stroke-linecap="round" transform="translate(63.09 -0.64) scale(1.93827)">
+<rect x="14" y="14" width="72" height="72" rx="1"/>
+<rect fill="none" x="18" y="18" width="64" height="64" rx="0"/>
+<path fill="none" d="M18 27h64M18 40h64M18 53h64M18 66h64"/>
+<path fill="none" d="M50 18 50 21"/>
+<path fill="none" d="M50 24 50 27"/>
+<path fill="none" d="M50 30 50 33"/>
+<path fill="none" d="M50 36 50 39"/>
+<path fill="none" d="M50 42 50 45"/>
+<path fill="none" d="M50 48 50 51"/>
+<path fill="none" d="M50 54 50 57"/>
+<path fill="none" d="M50 60 50 63"/>
+<path fill="none" d="M50 66 50 69"/>
+<path fill="none" d="M50 72 50 75"/>
+<circle fill="none" cx="42" cy="88" r="7"/>
+<path fill="none" d="M42 81 58 63"/>
+<g transform="translate(100 0) scale(-1 1)">
+<circle fill="none" cx="42" cy="88" r="7"/>
+<path fill="none" d="M42 81 58 63"/>
+</g>
+</g>
+</svg>

@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="壁炉隔热屏" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="173.7" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.12" stroke-linejoin="round" stroke-linecap="round" transform="translate(46.36 -11.48) scale(2.27275)">
+<path d="M9 76V26L26 34Q50 7 74 34L91 26V76L74 82H26Z"/>
+<path fill="none" d="M26 34v48M74 34v48"/>
+<g transform="rotate(0 50 55)">
+<ellipse cx="50" cy="45.48" rx="3.57" ry="7.99"/>
+</g>
+<g transform="rotate(60 50 55)">
+<ellipse cx="50" cy="45.48" rx="3.57" ry="7.99"/>
+</g>
+<g transform="rotate(120 50 55)">
+<ellipse cx="50" cy="45.48" rx="3.57" ry="7.99"/>
+</g>
+<g transform="rotate(180 50 55)">
+<ellipse cx="50" cy="45.48" rx="3.57" ry="7.99"/>
+</g>
+<g transform="rotate(240 50 55)">
+<ellipse cx="50" cy="45.48" rx="3.57" ry="7.99"/>
+</g>
+<g transform="rotate(300 50 55)">
+<ellipse cx="50" cy="45.48" rx="3.57" ry="7.99"/>
+</g>
+<circle fill="url(#edge)" cx="50" cy="55" r="4.08"/>
+</g>
+</svg>

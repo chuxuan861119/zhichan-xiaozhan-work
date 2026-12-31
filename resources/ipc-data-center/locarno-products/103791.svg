@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="场所消毒设备" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="71.08" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.49" stroke-linejoin="round" stroke-linecap="round" transform="translate(76.21 24.02) scale(1.71005)">
+<path d="M21 76v9a29 8.26 0 0 0 58 0V76"/>
+<ellipse fill="#f6faff" cx="50" cy="76" rx="29" ry="8.26"/>
+<path d="M30 15v61a20 5.7 0 0 0 40 0V15"/>
+<ellipse fill="#f6faff" cx="50" cy="15" rx="20" ry="5.7"/>
+<path fill="none" d="M34 19v54M40 19v54M46 19v54M52 19v54M58 19v54M64 19v54"/>
+<path fill="url(#edge)" d="M27 8v9a23 6.55 0 0 0 46 0V8"/>
+<ellipse fill="#f6faff" cx="50" cy="8" rx="23" ry="6.55"/>
+<circle cx="33" cy="88" r="5"/>
+<circle fill="#f6faff" cx="33" cy="88" r="3.2"/>
+<circle cx="66" cy="88" r="5"/>
+<circle fill="#f6faff" cx="66" cy="88" r="3.2"/>
+<path fill="none" d="M7 30 23 36"/>
+<path fill="none" d="M78 34 91 23"/>
+</g>
+</svg>

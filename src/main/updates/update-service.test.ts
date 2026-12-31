@@ -29,6 +29,7 @@ it("keeps an open reminder and repeats a postponed reminder in the same session"
     expect((await service.check("automatic")).notification).toBe(true);
     expect((await service.check("automatic")).notification).toBe(true);
     const postponedAt = Date.now();
+    time.mockReturnValue(postponedAt);
     await service.dismiss("1.2.0", "later");
     expect((await service.check("automatic")).notification).toBe(false);
     time.mockReturnValue(postponedAt + 24 * 60 * 60 * 1000);

@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="大头针盘［办公用品］" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="87.11" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.19" stroke-linejoin="round" stroke-linecap="round" transform="translate(55.69 -5.76) scale(2.15068)">
+<path d="M10 57v14a40 17 0 0 0 80 0V57"/>
+<ellipse fill="#f6faff" cx="50" cy="57" rx="40" ry="17"/>
+<ellipse cx="50" cy="57" rx="34" ry="13"/>
+<path fill="none" d="M28 59 11 25"/>
+<circle fill="url(#edge)" cx="11" cy="25" r="4"/>
+<path fill="none" d="M37 59 27 19"/>
+<circle fill="url(#edge)" cx="27" cy="19" r="4"/>
+<path fill="none" d="M46 59 43 25"/>
+<circle fill="url(#edge)" cx="43" cy="25" r="4"/>
+<path fill="none" d="M55 59 59 19"/>
+<circle fill="url(#edge)" cx="59" cy="19" r="4"/>
+<path fill="none" d="M64 59 75 25"/>
+<circle fill="url(#edge)" cx="75" cy="25" r="4"/>
+</g>
+</svg>

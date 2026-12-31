@@ -1,7 +1,8 @@
-import { type MutableRefObject, type ReactNode, useEffect, useRef, useState } from "react";
+import { type MutableRefObject, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { MAX_PATDOC_BACKUP_BYTES } from "../../../shared/backup/model";
 import type { AssetDescriptor } from "../../../shared/document/model";
+import { designExportWarnings } from "../../../shared/patent/design-export-warnings";
 import {
   type DesignImageMode,
   renameDesignImage,
@@ -13,9 +14,7 @@ import {
   type DesignPatent,
   type DesignPatentImageOperation,
   type DesignPatentPrimarySlot,
-  isAssignedDesignView,
-  MAX_DESIGN_IMAGE_SOURCE_EDGE_PX,
-  MAX_DESIGN_IMAGE_SOURCE_PIXELS,
+  designWorkingScale,
 } from "../../../shared/patent/design-patent";
 import { resolveDesignViewImage } from "../../../shared/patent/design-view-image";
 import { setViewOmission } from "../../../shared/patent/design-view-omissions";
@@ -105,21 +104,18 @@ function pumpDesignPreviews() {
 
 function useDesignPreviews(session: PatentSession, active: boolean) {
   const sessionId = session.sessionId;
-  const sourceKey = JSON.stringify(
-    (session.patent.designPatent?.views ?? []).map((view) => ({
-      viewId: view.viewId,
-      ...resolveDesignViewImage(view),
-    })),
+  const views = session.patent.designPatent?.views;
+  const sources = useMemo(
+    () =>
+      (views ?? []).map((view) => {
+        const source = { viewId: view.viewId, ...resolveDesignViewImage(view) };
+        return { ...source, key: JSON.stringify([sessionId, source]) };
+      }),
+    [sessionId, views],
   );
   type Entry = { key: string; url?: string; size?: DesignPixelSize };
   const entries = useRef(new Map<string, Entry>());
-  const [, refresh] = useState(0);
-  const sources = JSON.parse(sourceKey) as Array<{
-    viewId: string;
-    assetId: string;
-    operations: DesignPatentImageOperation[];
-  }>;
-  const keyOf = (source: (typeof sources)[number]) => JSON.stringify([sessionId, source]);
+  const [revision, refresh] = useState(0);
   useEffect(() => {
     const current = entries.current;
     return () => {
@@ -129,10 +125,8 @@ function useDesignPreviews(session: PatentSession, active: boolean) {
   }, []);
   useEffect(() => {
     const current = entries.current;
-    const sourcesNow = active ? (JSON.parse(sourceKey) as typeof sources) : [];
-    const keys = new Map(
-      sourcesNow.map((source) => [source.viewId, JSON.stringify([sessionId, source])]),
-    );
+    const sourcesNow = active ? sources : [];
+    const keys = new Map(sourcesNow.map((source) => [source.viewId, source.key]));
     for (const [id, entry] of current) {
       if (keys.get(id) === entry.key) continue;
       if (entry.url) URL.revokeObjectURL(entry.url);
@@ -162,7 +156,12 @@ function useDesignPreviews(session: PatentSession, active: boolean) {
             bytes = result.value;
           }
           if (current.get(viewId) !== entry) return;
-          entry.url = URL.createObjectURL(new Blob([Uint8Array.from(bytes)]));
+          // Blob snapshots its input, so avoid an additional full-size copy for normal buffers.
+          const data =
+            bytes.buffer instanceof ArrayBuffer
+              ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+              : Uint8Array.from(bytes);
+          entry.url = URL.createObjectURL(new Blob([data]));
           refresh((value) => value + 1);
         } catch {
           // One unavailable asset must not prevent every other preview from loading.
@@ -170,17 +169,19 @@ function useDesignPreviews(session: PatentSession, active: boolean) {
       });
     }
     pumpDesignPreviews();
-  }, [active, sessionId, sourceKey]);
-  if (!active) return emptyDesignPreviews;
-  const urls: Record<string, string> = {};
-  const processedSizes: Record<string, DesignPixelSize> = {};
-  for (const source of sources) {
-    const entry = entries.current.get(source.viewId);
-    if (!entry || entry.key !== keyOf(source)) continue;
-    if (entry.url) urls[source.viewId] = entry.url;
-    if (entry.size) processedSizes[source.viewId] = entry.size;
-  }
-  return { urls, processedSizes };
+  }, [active, sessionId, sources]);
+  return useMemo(() => {
+    if (!active || !revision) return emptyDesignPreviews;
+    const urls: Record<string, string> = {};
+    const processedSizes: Record<string, DesignPixelSize> = {};
+    for (const source of sources) {
+      const entry = entries.current.get(source.viewId);
+      if (!entry || entry.key !== source.key) continue;
+      if (entry.url) urls[source.viewId] = entry.url;
+      if (entry.size) processedSizes[source.viewId] = entry.size;
+    }
+    return { urls, processedSizes };
+  }, [active, sources, revision]);
 }
 
 function DesignPatentWorkbenchContent({
@@ -266,7 +267,7 @@ function DesignPatentWorkbenchContent({
     assetsRef.current = session.patent.assets;
   }, [design, session.patent.assets]);
   if (!design) return <main className="editor-workspace">外观设计数据不可用。</main>;
-  const assignedViews = design.views.filter(isAssignedDesignView);
+
   const multiMode = design.imageMode === "multi-image";
   const switchMode = async (mode: DesignImageMode) => {
     if (switchingRef.current || importingImagesRef.current || exportingRef.current) return;
@@ -412,12 +413,24 @@ function DesignPatentWorkbenchContent({
       return;
     }
     exportingRef.current = true;
-    setExporting(true);
+
     setExportError(null);
     setExportSuccess(null);
     const operation = new AbortController();
     exportAbort.current = operation;
     try {
+      const warnings = designExportWarnings(design, session.patent.name);
+      if (warnings.length) {
+        const accepted = await confirmAppAction(warnings.map((text) => "• " + text).join("\n"), {
+          title: "部分申请材料尚未完善",
+          cancelLabel: "返回完善",
+          confirmLabel: "仍然导出",
+        });
+        if (!accepted || operation.signal.aborted) return;
+        if (JSON.stringify(designRef.current) !== JSON.stringify(design))
+          throw new Error("材料已更新，请确认当前预览后重试。");
+      }
+      setExporting(true);
       const api = window.patentApi.exports;
       if (!api.chooseDesignPatentDestination)
         throw new Error("当前环境不支持选择外观设计导出位置。");
@@ -441,8 +454,8 @@ function DesignPatentWorkbenchContent({
         expectedRevision: prepared.revision,
         destinationToken: destination.value,
         format: exportFormat,
-        // Existing export protocol: warnings do not block the export step.
-        confirmWarnings: true,
+        // Only material omissions require confirmation; automatic measurement hints are advisory.
+        confirmWarnings: warnings.length > 0,
         zip,
       });
       if (operation.signal.aborted) return;
@@ -530,27 +543,9 @@ function DesignPatentWorkbenchContent({
         (asset) =>
           asset.descriptor.mediaType === "image/jpeg" || asset.descriptor.mediaType === "image/png",
       );
-      const oversized = supportedFormat.filter((asset) => {
-        const width = asset.descriptor.widthPx ?? 0;
-        const height = asset.descriptor.heightPx ?? 0;
-        return (
-          width <= 0 ||
-          height <= 0 ||
-          width > MAX_DESIGN_IMAGE_SOURCE_EDGE_PX ||
-          height > MAX_DESIGN_IMAGE_SOURCE_EDGE_PX ||
-          width * height > MAX_DESIGN_IMAGE_SOURCE_PIXELS
-        );
-      });
-      const oversizedIds = new Set(oversized.map((asset) => asset.descriptor.assetId));
-      const accepted = supportedFormat
-        .filter((asset) => !oversizedIds.has(asset.descriptor.assetId))
-        .map((asset) => asset as DesignImportedAsset);
+      const accepted = supportedFormat as DesignImportedAsset[];
+      const resized: string[] = [];
       const rejectedFormatCount = result.value.length - supportedFormat.length;
-      for (const asset of oversized)
-        importErrors.push({
-          originalName: asset.descriptor.originalName,
-          message: "图片尺寸超过 10000 像素边长或 4000 万总像素限制。",
-        });
       for (const asset of result.value.filter((asset) => !supportedFormat.includes(asset)))
         importErrors.push({
           originalName: asset.descriptor.originalName,
@@ -559,9 +554,6 @@ function DesignPatentWorkbenchContent({
       if (accepted.length === 0) {
         setImageMessage(
           [
-            oversized.length > 0
-              ? `已忽略 ${oversized.length} 张超过 10000 像素边长或 4000 万总像素的图片。`
-              : "",
             rejectedFormatCount > 0
               ? `已忽略 ${rejectedFormatCount} 个非 JPG、JPEG 或 PNG 文件。`
               : "",
@@ -572,13 +564,56 @@ function DesignPatentWorkbenchContent({
         setImageImportErrors(importErrors);
         return;
       }
+      const initial = designRef.current;
+      if (!initial) return;
+      const candidates = accepted.map((asset) => ({ asset, viewId: crypto.randomUUID() }));
+      const occupied = new Set(
+        initial.views
+          .filter((view) => view.kind in DESIGN_ASSIGNMENT_LABELS)
+          .map((view) => view.kind as DesignPatentPrimarySlot),
+      );
+      const suggestions = new Map(
+        suggestDesignAssignments(
+          candidates.map(({ asset, viewId }) => ({
+            id: viewId,
+            originalName: asset.importedName ?? asset.descriptor.originalName,
+          })),
+          occupied,
+        ).map((item) => [item.id, item]),
+      );
+      // A layered PSD already has its own coordinate space; never flatten it to match other imports.
+      const grouped = new Set(
+        candidates
+          .filter(({ asset, viewId }) => {
+            const suggestion = suggestions.get(viewId);
+            return (
+              initial.imageMode !== "multi-image" &&
+              !asset.editor &&
+              suggestion?.status === "suggested" &&
+              ORTHOGRAPHIC_VIEW_SLOTS.some((slot) => slot === suggestion.kind)
+            );
+          })
+          .map((item) => item.viewId),
+      );
+      let scale = 1;
+      for (const { asset, viewId } of candidates) {
+        const { widthPx, heightPx } = asset.descriptor;
+        if (grouped.has(viewId) && widthPx && heightPx)
+          scale = Math.min(scale, designWorkingScale(widthPx, heightPx));
+      }
       const analyses = [];
-      for (const asset of accepted) {
+      // A high-entropy PNG may require a smaller copy to fit the byte limit.
+      // Retry only the grouped faces. Superseded stages are released in finally.
+      const queue = [...candidates];
+      while (queue.length) {
+        const { asset, viewId } = queue.shift()!;
+        const groupedFace = grouped.has(viewId);
         const analysis = await window.patentApi.assets.processDesignImage({
           sessionId: session.sessionId,
           assetId: asset.descriptor.assetId,
           operations: [],
           analysisOnly: true,
+          ...(groupedFace && scale < 1 ? { workingScale: scale } : {}),
         });
         if (requestId !== importRequestRef.current) return;
         if (!analysis.ok) {
@@ -588,19 +623,57 @@ function DesignPatentWorkbenchContent({
           });
           continue;
         }
+        if (groupedFace && analysis.value.workingScale && analysis.value.workingScale < scale) {
+          scale = analysis.value.workingScale;
+          for (let i = analyses.length - 1; i >= 0; i--) {
+            const previous = analyses[i]!;
+            if (!grouped.has(previous.viewId)) continue;
+            analyses.splice(i, 1);
+            queue.push({ asset: previous.source, viewId: previous.viewId });
+          }
+        }
+        let working = asset;
+        if (
+          analysis.value.bytes?.length &&
+          (analysis.value.widthPx !== asset.descriptor.widthPx ||
+            analysis.value.heightPx !== asset.descriptor.heightPx)
+        ) {
+          const name = asset.importedName ?? asset.descriptor.originalName;
+          const operationId = crypto.randomUUID();
+          const copy = await window.patentApi.assets.importMany({
+            sessionId: session.sessionId,
+            operationId,
+            images: [
+              { originalName: name, declaredMediaType: "image/png", bytes: analysis.value.bytes },
+            ],
+          });
+          const item = copy.ok ? copy.value[0] : undefined;
+          if (!item) {
+            importErrors.push({
+              originalName: name,
+              message: copy.ok ? "无法创建工作副本。" : copy.error.message,
+            });
+            continue;
+          }
+          staged.set(operationId, item.descriptor.assetId);
+          if (requestId !== importRequestRef.current) return;
+          working = {
+            ...item,
+            importedName: name,
+            stages: [...(asset.stages ?? []), { operationId, assetId: item.descriptor.assetId }],
+          };
+        }
         analyses.push({
-          asset,
+          asset: working,
           subjectBounds: analysis.value.subjectBounds,
-          viewId: crypto.randomUUID(),
+          viewId,
+          source: asset,
         });
       }
       if (analyses.length === 0) {
         setImageMessage(
           [
             importErrors.length > 0 ? `${importErrors.length} 张图片未导入；请查看逐项原因。` : "",
-            oversized.length > 0
-              ? `已忽略 ${oversized.length} 张超过 10000 像素边长或 4000 万总像素的图片。`
-              : "",
             rejectedFormatCount > 0
               ? `已忽略 ${rejectedFormatCount} 个非 JPG、JPEG 或 PNG 文件。`
               : "",
@@ -612,23 +685,25 @@ function DesignPatentWorkbenchContent({
         return;
       }
       const current = designRef.current;
-      if (!current) return;
-      const occupied = new Set(
-        current.views
-          .filter((view) => view.kind in DESIGN_ASSIGNMENT_LABELS)
-          .map((view) => view.kind as DesignPatentPrimarySlot),
-      );
-      const suggestions = new Map(
-        suggestDesignAssignments(
-          analyses.map(({ asset, viewId }) => ({
-            id: viewId,
-            originalName: asset.importedName ?? asset.descriptor.originalName,
-          })),
-          occupied,
-        ).map((suggestion) => [suggestion.id, suggestion]),
-      );
+      if (
+        !current ||
+        current.imageMode !== initial.imageMode ||
+        current.views.length !== initial.views.length ||
+        current.views.some(
+          (v, i) => v.kind !== initial.views[i]?.kind || v.viewId !== initial.views[i]?.viewId,
+        )
+      ) {
+        setImageMessage("图片分配已变化，请重新导入。");
+        return;
+      }
       const nextViews = [...current.views];
-      for (const { asset, subjectBounds, viewId } of analyses) {
+      const order = new Map(candidates.map(({ viewId }, index) => [viewId, index]));
+      analyses.sort((a, b) => order.get(a.viewId)! - order.get(b.viewId)!);
+      for (const { asset, subjectBounds, viewId, source } of analyses) {
+        if (source !== asset)
+          resized.push(
+            `${asset.importedName}：${source.descriptor.widthPx} × ${source.descriptor.heightPx} → ${asset.descriptor.widthPx} × ${asset.descriptor.heightPx}`,
+          );
         const suggestion = suggestions.get(viewId);
         const multi = current.imageMode === "multi-image";
         const kind = multi
@@ -649,6 +724,7 @@ function DesignPatentWorkbenchContent({
                 ? asset.descriptor.originalName.slice(0, 100).replace(/[\uD800-\uDBFF]$/u, "")
                 : DESIGN_ASSIGNMENT_LABELS[kind],
           assetId: asset.descriptor.assetId,
+          ...(asset !== source ? { originalAssetId: source.descriptor.assetId } : {}),
           expression: current.primaryExpression ?? "line-drawing",
           subjectBounds,
           subjectBoundsSource: subjectBounds === null ? null : "automatic",
@@ -666,10 +742,12 @@ function DesignPatentWorkbenchContent({
         ...assetsRef.current,
         ...[
           ...new Map(
-            analyses.flatMap(({ asset }) =>
-              [asset.descriptor, ...(asset.projectAsset ? [asset.projectAsset] : [])].map(
-                (descriptor) => [descriptor.assetId, descriptor] as const,
-              ),
+            analyses.flatMap(({ asset, source }) =>
+              [
+                source.descriptor,
+                asset.descriptor,
+                ...(asset.projectAsset ? [asset.projectAsset] : []),
+              ].map((descriptor) => [descriptor.assetId, descriptor] as const),
             ),
           ).values(),
         ].filter(
@@ -705,9 +783,7 @@ function DesignPatentWorkbenchContent({
         for (const stage of asset.stages ?? []) staged.delete(stage.operationId);
       const messages = [
         importErrors.length > 0 ? `${importErrors.length} 张图片未导入；其余图片已正常导入。` : "",
-        oversized.length > 0
-          ? `已忽略 ${oversized.length} 张超过 10000 像素边长或 4000 万总像素的图片。`
-          : "",
+        resized.length ? `已等比缩小工作副本，原文件未修改。${resized.join("；")}` : "",
         rejectedFormatCount > 0 ? `已忽略 ${rejectedFormatCount} 个非 JPG、JPEG 或 PNG 文件。` : "",
       ].filter(Boolean);
       setImageMessage(messages.length > 0 ? messages.join(" ") : null);
@@ -743,6 +819,67 @@ function DesignPatentWorkbenchContent({
         processedSizes,
       )
     : null;
+  const modeControls = (
+    <>
+      <fieldset className="design-image-mode-bar__switch" aria-label="图片组织模式">
+        <button
+          type="button"
+          aria-pressed={!multiMode}
+          disabled={importingImages || switchingMode || !!boardHistory?.busy}
+          onClick={() => requestMode("six-view")}
+        >
+          六视图模式
+        </button>
+        <button
+          type="button"
+          aria-pressed={multiMode}
+          disabled={importingImages || switchingMode || !!boardHistory?.busy}
+          onClick={() => requestMode("multi-image")}
+        >
+          多图模式
+        </button>
+      </fieldset>
+      {multiMode ? <span>按顺序整理图片，可修改名称或拖动排序</span> : null}
+      {boardHistory && (
+        <fieldset
+          aria-label="视图板历史"
+          style={{
+            display: "flex",
+            justifyContent: "flex-end",
+            gap: 8,
+            gridColumn: "1 / -1",
+          }}
+        >
+          <button
+            type="button"
+            disabled={boardHistory.busy || importingImages || !boardHistory.canUndo}
+            onClick={() =>
+              void boardHistory
+                .step(false)
+                .catch((e) =>
+                  setImageMessage(e instanceof Error ? e.message : "撤销失败，请重试。"),
+                )
+            }
+          >
+            {boardHistory.undoResize ? "撤销尺寸调整" : "撤销分配"}
+          </button>
+          <button
+            type="button"
+            disabled={boardHistory.busy || importingImages || !boardHistory.canRedo}
+            onClick={() =>
+              void boardHistory
+                .step(true)
+                .catch((e) =>
+                  setImageMessage(e instanceof Error ? e.message : "重做失败，请重试。"),
+                )
+            }
+          >
+            {boardHistory.redoResize ? "重做尺寸调整" : "重做分配"}
+          </button>
+        </fieldset>
+      )}
+    </>
+  );
   return (
     <div
       className="design-patent-workbench__content"
@@ -779,65 +916,19 @@ function DesignPatentWorkbenchContent({
         : null}
       {activeTab === "images" ? (
         <section className="design-patent-workbench__images" aria-label="图片整理工作区">
-          <div className="design-image-mode-bar">
-            <fieldset className="design-image-mode-bar__switch" aria-label="图片组织模式">
+          {multiMode ? (
+            <section className="design-image-mode-bar" aria-label="导入素材">
+              {modeControls}
               <button
                 type="button"
-                aria-pressed={!multiMode}
+                className="design-import-primary"
                 disabled={importingImages || switchingMode || !!boardHistory?.busy}
-                onClick={() => requestMode("six-view")}
+                onClick={() => void importImages()}
               >
-                六视图模式
+                导入图片
               </button>
-              <button
-                type="button"
-                aria-pressed={multiMode}
-                disabled={importingImages || switchingMode || !!boardHistory?.busy}
-                onClick={() => requestMode("multi-image")}
-              >
-                多图模式
-              </button>
-            </fieldset>
-            {multiMode ? <span>按顺序整理图片，可修改名称或拖动排序</span> : null}
-            {boardHistory && (
-              <fieldset
-                aria-label="视图板历史"
-                style={{
-                  display: "flex",
-                  justifyContent: "flex-end",
-                  gap: 8,
-                  gridColumn: "1 / -1",
-                }}
-              >
-                <button
-                  type="button"
-                  disabled={boardHistory.busy || importingImages || !boardHistory.canUndo}
-                  onClick={() =>
-                    void boardHistory
-                      .step(false)
-                      .catch((e) =>
-                        setImageMessage(e instanceof Error ? e.message : "撤销失败，请重试。"),
-                      )
-                  }
-                >
-                  {boardHistory.undoResize ? "撤销尺寸调整" : "撤销分配"}
-                </button>
-                <button
-                  type="button"
-                  disabled={boardHistory.busy || importingImages || !boardHistory.canRedo}
-                  onClick={() =>
-                    void boardHistory
-                      .step(true)
-                      .catch((e) =>
-                        setImageMessage(e instanceof Error ? e.message : "重做失败，请重试。"),
-                      )
-                  }
-                >
-                  {boardHistory.redoResize ? "重做尺寸调整" : "重做分配"}
-                </button>
-              </fieldset>
-            )}
-          </div>
+            </section>
+          ) : null}
           {imageMessage && !pendingImageMode ? (
             <p className="design-patent-workbench__images-message" role="alert">
               {imageMessage}
@@ -882,6 +973,7 @@ function DesignPatentWorkbenchContent({
             />
           ) : (
             <DesignImportStep
+              modeControls={modeControls}
               design={design}
               assets={session.patent.assets}
               previewUrls={previewUrls}
@@ -972,6 +1064,8 @@ function DesignPatentWorkbenchContent({
           busy={exporting}
           error={exportError}
           success={exportSuccess}
+          onDismiss={() => setExportSuccess(null)}
+          sessionId={session.sessionId}
           onFormat={setExportFormat}
           onZip={setZip}
           onExport={() => void exportBundle()}

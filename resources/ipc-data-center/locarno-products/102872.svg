@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="眼镜框架的鼻梁架" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="164.46" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.08" stroke-linejoin="round" stroke-linecap="round" transform="translate(41.55 -24.26) scale(2.369)">
+<path d="M15 63Q50 -5 85 63L78 69Q50 16 22 69Z"/>
+<g transform="rotate(21 21 64)">
+<ellipse fill="url(#edge)" cx="21" cy="64" rx="9" ry="17"/>
+</g>
+<g transform="translate(100 0) scale(-1 1)">
+<g transform="rotate(21 21 64)">
+<ellipse fill="url(#edge)" cx="21" cy="64" rx="9" ry="17"/>
+</g>
+</g>
+</g>
+</svg>

@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="矿井支柱，坑木，坑道支柱［采矿］" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="76.28" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.25" stroke-linejoin="round" stroke-linecap="round" transform="translate(56.01 6.11) scale(2.03896)">
+<path fill="#f6faff" d="M13 79 21 73.8 89 73.8 81 79Z"/>
+<path fill="url(#edge)" d="M81 79 89 73.8 89 81.8 81 87Z"/>
+<rect x="13" y="79" width="68" height="8" rx="0"/>
+<rect fill="url(#edge)" x="44" y="14" width="12" height="65" rx="2"/>
+<rect fill="url(#edge)" x="37" y="23" width="26" height="40" rx="4"/>
+<rect x="31" y="10" width="38" height="7" rx="1"/>
+</g>
+</svg>

@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 224" aria-label="婴儿背篓" role="img">
+<defs>
+<pattern id="grid" width="17" height="17" patternUnits="userSpaceOnUse">
+<path d="M17 0H0v17" stroke="#d9e7fa" fill="none" stroke-width=".85"/>
+</pattern>
+</defs>
+<rect width="320" y="10" height="204" fill="url(#grid)"/>
+<g stroke="#8caee1" fill="none" stroke-width="1">
+<path d="M46 34h84M46 175h47M174 196l69-32M76 181l96 21" stroke-dasharray="3 4"/>
+<path d="M54 34v141m-4-137 8-8m-8 149 8-8m15 11 8-4m87 27 8-6m-6 1 76-34m-6-3 7 7M76 180l97 22M241 42h33m-17-16v32" />
+</g>
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="71.05" ry="8" fill="#dfeafc"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width=".96" stroke-linejoin="round" stroke-linecap="round" transform="translate(66.57 11.6) scale(1.86851)">
+<path fill="url(#edge)" d="M42 15Q8-9 12 49L21 68L23 45Q16 13 38 24Z"/>
+<g transform="translate(100 0) scale(-1 1)">
+<path fill="url(#edge)" d="M42 15Q8-9 12 49L21 68L23 45Q16 13 38 24Z"/>
+</g>
+<path d="M16 34L28 88Q50 96 72 88L84 34Z"/>
+<ellipse fill="url(#edge)" cx="50" cy="34" rx="34" ry="10"/>
+<path fill="none" d="M21.0 47q28 12 58.0 0"/>
+<path fill="none" d="M22.6 55q28 12 54.8 0"/>
+<path fill="none" d="M24.2 63q28 12 51.6 0"/>
+<path fill="none" d="M25.8 71q28 12 48.4 0"/>
+<path fill="none" d="M27.4 79q28 12 45.2 0"/>
+<path fill="none" d="M35 43l6 47M50 45v46M65 43l-6 47"/>
+</g>
+</svg>

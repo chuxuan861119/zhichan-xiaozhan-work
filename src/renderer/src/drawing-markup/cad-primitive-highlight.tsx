@@ -1,7 +1,7 @@
 import { memo, type ReactNode } from "react";
 import type { DrawingPoint } from "../../../shared/drawing-markup/model";
-import type { CadScene } from "./cadcraft-client";
 import { isMacPlatform } from "../../../shared/platform";
+import type { CadScene } from "./cadcraft-client";
 import { macCadPath } from "./mac-cad-path-cache";
 
 const identityPoint = ([x, y]: [number, number]) => ({ x, y });
@@ -13,13 +13,15 @@ type BatchProps = {
   strokeWidth?: (p: CadScene["primitives"][number]) => number | undefined;
   pointKey?: string;
 };
-const MacBatch = memo(PrimitiveBatch, (before, after) =>
-  before.strokeWidth === after.strokeWidth &&
-  (before.pointKey !== undefined || after.pointKey !== undefined
-    ? before.pointKey === after.pointKey
-    : before.point === after.point) &&
-  before.primitives.length === after.primitives.length &&
-  before.primitives.every((primitive, index) => primitive === after.primitives[index]),
+const MacBatch = memo(
+  PrimitiveBatch,
+  (before, after) =>
+    before.strokeWidth === after.strokeWidth &&
+    (before.pointKey !== undefined || after.pointKey !== undefined
+      ? before.pointKey === after.pointKey
+      : before.point === after.point) &&
+    before.primitives.length === after.primitives.length &&
+    before.primitives.every((primitive, index) => primitive === after.primitives[index]),
 );
 export function CadPrimitiveBatch(props: BatchProps) {
   return isMacPlatform() ? <MacBatch {...props} /> : <PrimitiveBatch {...props} />;
@@ -64,12 +66,15 @@ function PrimitiveBatch({
         );
       continue;
     }
-    const next = cacheKey !== undefined ? macCadPath(p, cacheKey, point) : p.points
-      .map((value, i) => {
-        const q = point(value);
-        return `${i ? "L" : "M"}${q.x} ${q.y}`;
-      })
-      .join("");
+    const next =
+      cacheKey !== undefined
+        ? macCadPath(p, cacheKey, point)
+        : p.points
+            .map((value, i) => {
+              const q = point(value);
+              return `${i ? "L" : "M"}${q.x} ${q.y}`;
+            })
+            .join("");
     if (count && (count >= 64 || width !== nextWidth || data.length + next.length > 65536)) flush();
     width = nextWidth;
     data += next;

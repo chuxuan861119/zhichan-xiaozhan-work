@@ -40,16 +40,20 @@ export const DrawingAnnotationView = memo(function DrawingAnnotationView({
       {a.points.length > 0 && (
         <>
           <polyline points={points} fill="none" stroke="transparent" strokeWidth={viewWidth / 60} />
-          {showOverlay && <polyline
-            points={points}
-            fill="none"
-            stroke={color}
-            strokeWidth={
-              (lineweightMm === undefined ? drawingLeaderWidth(unitsPerPixel) : Math.max(0.5,lineweightMm*96/25.4)*unitsPerPixel)
-            }
-            strokeLinejoin="round"
-            strokeLinecap="round"
-          />}
+          {showOverlay && (
+            <polyline
+              points={points}
+              fill="none"
+              stroke={color}
+              strokeWidth={
+                lineweightMm === undefined
+                  ? drawingLeaderWidth(unitsPerPixel)
+                  : Math.max(0.5, (lineweightMm * 96) / 25.4) * unitsPerPixel
+              }
+              strokeLinejoin="round"
+              strokeLinecap="round"
+            />
+          )}
         </>
       )}
       <text

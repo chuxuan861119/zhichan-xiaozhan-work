@@ -44,9 +44,11 @@ export function editCadTransaction(
   try {
     let edited: Extract<CadEditResult, { scene: CadScene }>;
     if (paste) {
-      const {scene,...result}=JSON.parse(kernel.paste_dxf(paste,JSON.stringify({...params,compact:true})));
-      edited={result,scene};
-    } else edited=run("bridge.edit",{command,params});
+      const { scene, ...result } = JSON.parse(
+        kernel.paste_dxf(paste, JSON.stringify({ ...params, compact: true })),
+      );
+      edited = { result, scene };
+    } else edited = run("bridge.edit", { command, params });
     if (context) {
       const after = edited.scene.partial
         ? [

@@ -39,7 +39,7 @@
   width: min(var(--standard-dialog-width), calc(100vw - 2 * var(--standard-dialog-safe-space)));
   max-height: min(
     var(--standard-dialog-max-height, 640px),
-    calc(100dvh - 2 * var(--standard-dialog-safe-space))
+    calc(var(--standard-dialog-viewport-height, 100dvh) - 2 * var(--standard-dialog-safe-space))
   );
   overflow: hidden;
   color: var(--standard-dialog-text);
@@ -69,11 +69,18 @@
 .standard-dialog--xl {
   --standard-dialog-width: 1080px;
   --standard-dialog-max-height: 720px;
-  height: min(720px, calc(100dvh - 2 * var(--standard-dialog-safe-space)));
+  height: min(
+    720px,
+    calc(var(--standard-dialog-viewport-height, 100dvh) - 2 * var(--standard-dialog-safe-space))
+  );
 }
 
 .standard-dialog--resizable {
-  max-height: calc(100dvh - 2 * var(--standard-dialog-safe-space));
+  max-height: calc(
+    var(--standard-dialog-viewport-height, 100dvh) -
+    2 *
+    var(--standard-dialog-safe-space)
+  );
 }
 
 .standard-dialog__header {

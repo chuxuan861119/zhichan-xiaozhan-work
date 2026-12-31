@@ -99,6 +99,7 @@ export function bindKlecksPointerInput(
     alt: boolean;
     copy?: boolean;
     dragged?: boolean;
+    previewOffset?: { dx: number; dy: number };
     continuation?: "lasso" | "polygon";
     straight?: boolean;
     polygonUndo?: number[];
@@ -627,6 +628,10 @@ export function bindKlecksPointerInput(
           if (origin) {
             const dx = Math.round(next[0] - origin[0]),
               dy = Math.round(next[1] - origin[1]);
+            // Subpixel pointer updates at high zoom often map to the same image pixel.
+            const previous = active.previewOffset;
+            if (previous && previous.dx === dx && previous.dy === dy) return;
+            active.previewOffset = { dx, dy };
             if (active.kind === "move") driver.movePixels?.(dx, dy, "preview", active.copy);
             else driver.moveSelection?.(dx, dy, "preview");
           }

@@ -67,6 +67,13 @@ export function stageSixViewResize(
       };
       if (!(await sync([{ viewId: target.viewId, generation: target.generation }])))
         throw new Error("无法准备临时编辑文档。");
+      // A flat, untouched image can be reduced before IPC, canvas allocation and history capture.
+      const shrink =
+        !view.editor?.applied &&
+        !view.operations.length &&
+        item.after.width <= item.before.width &&
+        item.after.height <= item.before.height;
+      const expected = shrink ? item.after : item.before;
       let opened: boolean;
       if (view.editor?.applied) {
         const read = assets.readDesignEditorProject;
@@ -90,6 +97,7 @@ export function stageSixViewResize(
           sessionId,
           assetId: view.assetId,
           operations: view.operations,
+          ...(shrink ? { shrinkSource: { before: item.before, after: item.after } } : {}),
         });
         if (!result.ok) throw result.error;
         requireCurrent();
@@ -103,16 +111,17 @@ export function stageSixViewResize(
       if (
         !opened ||
         actual?.identity?.viewId !== target.viewId ||
-        actual.size?.width !== item.before.width ||
-        actual.size?.height !== item.before.height
+        actual.size?.width !== expected.width ||
+        actual.size?.height !== expected.height
       )
         throw new Error(`「${view.label}」的尺寸已变化，请重新预览。`);
-      await frame.tools.send(target, {
-        action: "resizeImage",
-        ...item.after,
-        interpolation: "smooth",
-        allowDistortion: true,
-      });
+      if (!shrink)
+        await frame.tools.send(target, {
+          action: "resizeImage",
+          ...item.after,
+          interpolation: "smooth",
+          allowDistortion: true,
+        });
       const frozen = await frame.projects.freeze(target);
       try {
         return await stageKlecksFrameApplication(

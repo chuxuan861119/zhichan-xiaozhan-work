@@ -83,6 +83,7 @@ type Props = {
     name: string;
     label: string;
     temporary?: boolean;
+    holding?: boolean;
     dirty?: boolean;
   }[];
   temporaryFiles?: {
@@ -456,7 +457,9 @@ export function KlecksEditorPanels({
 }: Props) {
   const [error, setError] = useState<string | null>(null),
     [busy, setBusy] = useState(false),
-    [layersOpen, setLayersOpen] = useState(true);
+    [layersOpen, setLayersOpen] = useState(true),
+    [focused, setFocused] = useState(false);
+  const showLayers = layersOpen && !focused;
   const [sizeDialog, setSizeDialog] = useState<"image" | "canvas" | null>(null);
   const [rangePanelKey, setRangePanelKey] = useState(0);
   const [autoTrimOverride, setAutoTrimOptions] = useState<AutoTrimOptions>();
@@ -592,6 +595,9 @@ export function KlecksEditorPanels({
   const editingPending = !!state?.pending && !state?.navigationActive;
   const unavailable = !target || !frame || !!state?.locked || !!loadingId || busy,
     disabled = unavailable || editingPending;
+  const applyLabel = documents.find((item) => item.viewId === state?.activeId)?.holding
+    ? "应用到暂存图"
+    : "应用到视图";
   const selectionDisabled = unavailable || (editingPending && !controls?.transform);
   const toolSwitchDisabled =
     !target || !frame || !!state?.locked || !!loadingId || (editingPending && !controls?.transform);
@@ -801,7 +807,8 @@ export function KlecksEditorPanels({
         const destination = imageDropDestination(event.target);
         if (destination) temporaryFiles.drop(Array.from(event.dataTransfer.files), destination);
       }}
-      data-layers={layersOpen}
+      data-layers={showLayers}
+      data-focus-mode={focused}
       onClickCapture={guardNavigationInteraction}
       onPointerDownCapture={guardNavigationInteraction}
       onChangeCapture={guardNavigationInteraction}
@@ -1216,7 +1223,9 @@ export function KlecksEditorPanels({
               className="klecks-panels__secondary"
               aria-label="应用到全部"
               title="将本案件所有已分配图片的编辑结果应用到各自视图，不包含暂存图片和临时图片"
-              disabled={disabled || !documents.some((document) => !document.temporary)}
+              disabled={
+                disabled || !documents.some((document) => !document.temporary && !document.holding)
+              }
               onClick={() => void run(onApplyAll)}
             >
               <Check size={15} />
@@ -1227,20 +1236,34 @@ export function KlecksEditorPanels({
             <button
               className="klecks-panels__primary"
               type="button"
-              aria-label="应用到视图"
-              title="应用到视图"
+              aria-label={applyLabel}
+              title={applyLabel}
               disabled={disabled || !state?.unapplied}
               onClick={() => void run(onApply)}
             >
               <Check size={15} />
-              <span>应用到视图</span>
+              <span>{applyLabel}</span>
             </button>
           ) : null}
+          {!standalone && (
+            <button
+              type="button"
+              title={focused ? "退出专注修图" : "专注修图"}
+              aria-label={focused ? "退出专注修图" : "专注修图"}
+              aria-pressed={focused}
+              onClick={() => setFocused((value) => !value)}
+            >
+              <Maximize2 size={16} />
+            </button>
+          )}
           <button
             type="button"
             aria-label="显示或隐藏图层"
-            aria-pressed={layersOpen}
-            onClick={() => setLayersOpen((value) => !value)}
+            aria-pressed={showLayers}
+            onClick={() => {
+              setFocused(false);
+              setLayersOpen(!showLayers);
+            }}
           >
             <Layers size={16} />
           </button>
@@ -2213,7 +2236,7 @@ export function KlecksEditorPanels({
           ) : null}
           {loadingId ? <div className="klecks-panels__loading">正在加载图片…</div> : null}
         </div>
-        {layersOpen ? (
+        {showLayers ? (
           <aside
             className="klecks-panels__layers"
             aria-label="图层面板"
@@ -2933,7 +2956,8 @@ export function KlecksEditorPanels({
           </button>
           <NumberField
             label="缩放 %"
-            value={(state?.zoom ?? 1) * 100}
+            value={Math.round((state?.zoom ?? 1) * 1000) / 10}
+            step={0.1}
             min={1}
             max={3200}
             disabled={disabled}

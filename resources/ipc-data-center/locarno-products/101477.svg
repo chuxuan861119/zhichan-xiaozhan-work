@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="带刺金属丝" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="91.3" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.08" stroke-linejoin="round" stroke-linecap="round" transform="translate(43 -12.03) scale(2.35984)">
+<g transform="rotate(-32 50 50)">
+<path fill="none" d="M5 47h90M5 52h90"/>
+<g transform="translate(0 0)">
+<path fill="none" d="M17 32 28 68"/>
+<path fill="none" d="M28 32 17 68"/>
+<rect x="17" y="43" width="11" height="14" rx="1"/>
+</g>
+<g transform="translate(28 0)">
+<path fill="none" d="M17 32 28 68"/>
+<path fill="none" d="M28 32 17 68"/>
+<rect x="17" y="43" width="11" height="14" rx="1"/>
+</g>
+<g transform="translate(56 0)">
+<path fill="none" d="M17 32 28 68"/>
+<path fill="none" d="M28 32 17 68"/>
+<rect x="17" y="43" width="11" height="14" rx="1"/>
+</g>
+</g>
+</g>
+</svg>

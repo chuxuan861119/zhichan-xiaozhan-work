@@ -1,3 +1,4 @@
+import "../../resources/ipc-data-center/policy/trusted.js";
 import { z } from "zod";
 
 export const OFFICIAL_WEBSITES = [
@@ -117,9 +118,9 @@ export const OFFICIAL_WEBSITES = [
   },
 ] as const;
 
-export const OfficialWebsiteIdSchema = z.enum([
-  ...OFFICIAL_WEBSITES.map((site) => site.id),
-  "work-home",
-  "work-open-source",
+export const PolicyLinkSchema = z.string().max(1500).refine(globalThis.isTrustedPolicySource);
+export const OfficialWebsiteIdSchema = z.union([
+  z.enum([...OFFICIAL_WEBSITES.map((site) => site.id), "work-home", "work-open-source"]),
+  z.object({ policySource: PolicyLinkSchema }).strict(),
 ]);
 export type OfficialWebsiteId = z.infer<typeof OfficialWebsiteIdSchema>;

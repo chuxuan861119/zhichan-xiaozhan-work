@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="门用遮篷" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="86.12" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.19" stroke-linejoin="round" stroke-linecap="round" transform="translate(52.47 -14.36) scale(2.15068)">
+<rect x="25" y="26" width="52" height="66" rx="1"/>
+<rect fill="url(#edge)" x="33" y="43" width="36" height="49" rx="1"/>
+<rect x="39" y="48" width="24" height="18" rx="1"/>
+<circle fill="#638ec8" cx="63" cy="72" r="2"/>
+<path fill="none" d="M11 41 25 55"/>
+<g transform="translate(100 0) scale(-1 1)">
+<path fill="none" d="M11 41 25 55"/>
+</g>
+<path d="M22 19 78 19 91 39 9 39Z"/>
+<rect fill="url(#edge)" x="9" y="38" width="82" height="5" rx="2"/>
+<path fill="none" d="M26 20v18M38 20v18M50 20v18M62 20v18M74 20v18"/>
+</g>
+</svg>

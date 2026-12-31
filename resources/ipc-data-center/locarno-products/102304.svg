@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="散热器罩装饰物" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="179.97" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="0.94" stroke-linejoin="round" stroke-linecap="round" transform="translate(23.77 -45.54) scale(2.72464)">
+<rect x="15.5" y="74.5" width="69" height="9" rx="4"/>
+<rect x="46" y="56" width="8" height="20" rx="1"/>
+<circle cx="50" cy="50" r="23"/>
+<circle fill="#f6faff" cx="50" cy="50" r="19"/>
+<path fill="url(#edge)" d="M50 29 55.55 42.35 69.97 43.51 58.99 52.92 62.34 66.99 50 59.45 37.66 66.99 41.01 52.92 30.03 43.51 44.45 42.35Z"/>
+</g>
+</svg>

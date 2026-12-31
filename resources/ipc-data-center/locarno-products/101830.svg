@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="测谎器" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="157.19" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.17" stroke-linejoin="round" stroke-linecap="round" transform="translate(50.7 -15.87) scale(2.18605)">
+<path fill="#f6faff" d="M9.5 37 19.5 30.5 90.5 30.5 80.5 37Z"/>
+<path fill="url(#edge)" d="M80.5 37 90.5 30.5 90.5 64.5 80.5 71Z"/>
+<rect x="9.5" y="37" width="71" height="34" rx="0"/>
+<g transform="translate(8.5 17.5) scale(0.67)">
+<path fill="none" d="M16 53H28L34 44L42 60L50 26L61 69L70 53H85"/>
+</g>
+<path fill="none" d="M28 70Q14 95 12 58"/>
+<circle fill="url(#edge)" cx="12" cy="54" r="5"/>
+<g transform="translate(100 0) scale(-1 1)">
+<path fill="none" d="M28 70Q14 95 12 58"/>
+<circle fill="url(#edge)" cx="12" cy="54" r="5"/>
+</g>
+</g>
+</svg>

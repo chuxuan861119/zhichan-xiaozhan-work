@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="巴拉克拉法帽" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="52.58" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.38" stroke-linejoin="round" stroke-linecap="round" transform="translate(67.65 11.72) scale(1.84706)">
+<rect x="22" y="8" width="56" height="85" rx="21"/>
+<rect fill="#638ec8" x="28" y="30" width="44" height="12" rx="6"/>
+<ellipse fill="#638ec8" cx="50" cy="59" rx="14" ry="6"/>
+<path fill="none" d="M31 75v9M36 75v9M41 75v9M46 75v9M51 75v9M56 75v9M61 75v9M66 75v9"/>
+</g>
+</svg>

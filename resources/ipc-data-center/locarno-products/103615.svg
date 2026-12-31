@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="伪装网" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="90.35" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="0.89" stroke-linejoin="round" stroke-linecap="round" transform="translate(18.7 -36.3) scale(2.85455)">
+<rect x="17" y="22" width="65" height="54" rx="1"/>
+<path fill="none" d="M24 22v54M32 22v54M40 22v54M48 22v54M56 22v54M64 22v54M72 22v54"/>
+<path fill="none" d="M17 29h65M17 37h65M17 45h65M17 53h65M17 61h65M17 69h65"/>
+<path d="M18 22H44L38 36 48 54 26 49Z"/>
+<path fill="url(#edge)" d="M55 77L47 65 63 49 73 54 82 42V68L72 77Z"/>
+<path d="M60 22H78L68 35 56 41Z"/>
+</g>
+</svg>

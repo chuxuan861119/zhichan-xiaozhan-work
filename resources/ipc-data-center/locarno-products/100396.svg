@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="阳伞支座" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="152.63" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.03" stroke-linejoin="round" stroke-linecap="round" transform="translate(36.32 -50.68) scale(2.47368)">
+<path fill="#f6faff" d="M12 69 27 59.25 88 59.25 73 69Z"/>
+<path fill="url(#edge)" d="M73 69 88 59.25 88 73.25 73 83Z"/>
+<rect x="12" y="69" width="61" height="14" rx="0"/>
+<path d="M39 46v21a11 3.13 0 0 0 22 0V46"/>
+<ellipse fill="#f6faff" cx="50" cy="46" rx="11" ry="3.13"/>
+<ellipse fill="url(#edge)" cx="50" cy="46" rx="6" ry="2"/>
+</g>
+</svg>

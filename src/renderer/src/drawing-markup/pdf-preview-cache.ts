@@ -83,7 +83,10 @@ export class PdfPreviewCache {
     // Preserve the exact pixel scale when a fractional CSS viewport rounds to
     // integer bitmap dimensions. Stretching it back to 100% shifts landmarks,
     // especially when a detail's retained bitmap is subsequently magnified.
-    const cssScale = Math.min(this.size.width / this.view.width, this.size.height / this.view.height);
+    const cssScale = Math.min(
+      this.size.width / this.view.width,
+      this.size.height / this.view.height,
+    );
     const pixelRatio = g.scale / cssScale;
     canvas.style.width = `${g.width / pixelRatio}px`;
     canvas.style.height = `${g.height / pixelRatio}px`;

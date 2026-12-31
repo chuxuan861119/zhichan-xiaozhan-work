@@ -38,14 +38,17 @@ export function CadPendingDrawings({
             <polyline
               // biome-ignore lint/suspicious/noArrayIndexKey: Native tessellation order is frozen within an immutable stroke.
               key={`${primitive.handle}-${index}`}
-              points={(primitive.kind==="point"?[primitive.points[0]!,primitive.points[0]!]:primitive.points)
+              points={(primitive.kind === "point"
+                ? [primitive.points[0]!, primitive.points[0]!]
+                : primitive.points
+              )
                 .map(([x, y]) => {
                   const point = cadToPage({ x, y }, mapping);
                   return `${point.x},${point.y}`;
                 })
                 .join(" ")}
               stroke={primitive.aci7 ? "#000" : `rgb(${primitive.color.join(",")})`}
-              strokeWidth={Math.max(0.5,primitive.lineweight/0.25)*EDITABLE_CAD_STROKE_WIDTH}
+              strokeWidth={Math.max(0.5, primitive.lineweight / 0.25) * EDITABLE_CAD_STROKE_WIDTH}
               fill="none"
               strokeLinecap="round"
               strokeLinejoin="round"

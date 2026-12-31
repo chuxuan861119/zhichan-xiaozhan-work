@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="绘图尺" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="151.23" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.29" stroke-linejoin="round" stroke-linecap="round" transform="translate(61.15 6.25) scale(1.97692)">
+<g transform="rotate(-12 50 50)">
+<rect x="5" y="35" width="90" height="30" rx="1"/>
+<path fill="none" d="M9 36v9M15 36v9M21 36v9M27 36v9M33 36v9M39 36v9M45 36v9M51 36v9M57 36v9M63 36v9M69 36v9M75 36v9M81 36v9M87 36v9M93 36v9"/>
+<circle cx="20" cy="54" r="6"/>
+<circle fill="#f6faff" cx="20" cy="54" r="3"/>
+<circle cx="34" cy="54" r="6"/>
+<circle fill="#f6faff" cx="34" cy="54" r="3"/>
+<circle cx="48" cy="54" r="6"/>
+<circle fill="#f6faff" cx="48" cy="54" r="3"/>
+<circle cx="62" cy="54" r="6"/>
+<circle fill="#f6faff" cx="62" cy="54" r="3"/>
+<circle cx="76" cy="54" r="6"/>
+<circle fill="#f6faff" cx="76" cy="54" r="3"/>
+</g>
+</g>
+</svg>

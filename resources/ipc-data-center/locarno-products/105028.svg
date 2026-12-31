@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="电子水烟袋盒" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="58.68" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.41" stroke-linejoin="round" stroke-linecap="round" transform="translate(65.57 13.87) scale(1.8046)">
+<rect x="20" y="7" width="60" height="87" rx="14"/>
+<g transform="translate(27 13) scale(0.62)">
+<path d="M27 78v7a23 6.55 0 0 0 46 0V78"/>
+<ellipse fill="#f6faff" cx="50" cy="78" rx="23" ry="6.55"/>
+<path d="M28 70Q53 47 42 33H58Q49 47 72 70Z"/>
+<rect x="46" y="10" width="8" height="24" rx="1"/>
+<rect x="38" y="6" width="24" height="9" rx="1"/>
+<path fill="none" d="M54 33Q92 29 83 64Q74 91 89 92L93 78"/>
+</g>
+<path fill="none" d="M23 24h4M23 30h4M23 36h4M23 42h4M23 48h4M23 54h4M23 60h4M23 66h4M23 72h4M23 78h4"/>
+</g>
+</svg>

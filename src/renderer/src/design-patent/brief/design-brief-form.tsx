@@ -121,18 +121,17 @@ export function DesignBriefForm({
     d.gui.kind !== "none" && d.gui.interaction.trim(),
     d.gui.kind !== "none" && brief.guiDescription.trim(),
   ].filter(Boolean).length;
-  const optionalSummary =
-    [
-      { single: null, similar: "相似设计", set: "成套产品", component: "组件产品" }[
-        d.applicationType
-      ],
-      design.subject === "partial-design" && "局部设计",
-      d.productForm === "flat" && "平面产品",
-      d.gui.kind !== "none" && (d.gui.kind === "dynamic" ? "动态 GUI" : "静态 GUI"),
-      optionalCount > 0 && `已填写 ${optionalCount} 项`,
-    ]
-      .filter(Boolean)
-      .join(" · ") || "默认设置 · 未填写";
+  const optionalSummary = [
+    { single: "单项设计", similar: "相似设计", set: "成套产品", component: "组件产品" }[
+      d.applicationType
+    ],
+    d.productForm === "flat" ? "平面产品" : "立体产品",
+    design.subject === "partial-design" ? "局部设计" : "整体设计",
+    d.gui.kind !== "none" && (d.gui.kind === "dynamic" ? "动态 GUI" : "静态 GUI"),
+    optionalCount > 0 && `已填写 ${optionalCount} 项`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   const warnings = inspectDesignPatent(design, productName).filter((i) =>
     [
       "missing-product-use",

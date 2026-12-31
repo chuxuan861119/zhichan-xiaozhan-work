@@ -1,0 +1,148 @@
+{
+  "verified_on": "2026-12-31",
+  "province": "广东",
+  "name": "开平（水暖卫浴）知识产权快速维权中心",
+  "industry": "水暖卫浴",
+  "action": "add",
+  "sources": {
+    "3489640.html": {
+      "url": "https://www.kaiping.gov.cn/jmkpsskz/gkmlpt/content/3/3489/post_3489640.html",
+      "published": "2026-05-12",
+      "sha256": "55ce1ce8fb212861d0d8db93aff756a0fab8399325a6d6c781a8144e2f7f130d"
+    },
+    "3489640.jpg": {
+      "url": "https://www.kaiping.gov.cn/jmkpsskz/img/1/1566/1566709/3489640.jpg",
+      "published": "2026-05-12",
+      "sha256": "0f8dacfc2cae832c0d135114f4e260e804e11059e22e6a12351ffccc9b195ada"
+    },
+    "3481182.html": {
+      "url": "https://www.kaiping.gov.cn/kpsscjdgljzww/ztzl/zscq/content/post_3481182.html",
+      "published": "2026-04-23",
+      "sha256": "6dcbaa32d87b46d2667f679935571cbda06e309ab567f522b065cec57b5a0772"
+    }
+  },
+  "notice": {
+    "title": "国家级开平（水暖卫浴）知识产权快速维权中心专利预审服务分类号公布",
+    "issuer": "江门开平市水口镇人民政府",
+    "index": "114407830070823879/2026-00114",
+    "declared_locarno": 15,
+    "figure": 3,
+    "table_title": "水暖卫浴产业外观设计专利主要涉及的分类号",
+    "rows": [
+      {
+        "row": 1,
+        "code": "23-01",
+        "label": "液体分配设备",
+        "included": true
+      },
+      {
+        "row": 2,
+        "code": "23-02",
+        "label": "[空缺]",
+        "included": false
+      },
+      {
+        "row": 3,
+        "code": "23-06",
+        "label": "卫生目的用卫生设备",
+        "included": true
+      },
+      {
+        "row": 4,
+        "code": "08-08",
+        "label": "其他类未包括的夹紧、支撑或安装装置",
+        "included": true
+      },
+      {
+        "row": 5,
+        "code": "23-08",
+        "label": "其他大类或小类未包括的卫生设备及附件",
+        "included": true
+      },
+      {
+        "row": 6,
+        "code": "06-04",
+        "label": "存放物品用家具",
+        "included": true
+      },
+      {
+        "row": 7,
+        "code": "08-06",
+        "label": "把手，球形捏手，铰链、合页",
+        "included": true
+      },
+      {
+        "row": 8,
+        "code": "06-07",
+        "label": "镜子和框架",
+        "included": true
+      },
+      {
+        "row": 9,
+        "code": "23-07",
+        "label": "便溺设备",
+        "included": true
+      },
+      {
+        "row": 10,
+        "code": "05-06",
+        "label": "人造或天然材料片材",
+        "included": true
+      },
+      {
+        "row": 11,
+        "code": "06-01",
+        "label": "座椅",
+        "included": true
+      },
+      {
+        "row": 12,
+        "code": "06-05",
+        "label": "组合家具",
+        "included": true
+      },
+      {
+        "row": 13,
+        "code": "07-05",
+        "label": "熨烫用具、洗涤用具、清洁用具和干燥用具",
+        "included": true
+      },
+      {
+        "row": 14,
+        "code": "09-09",
+        "label": "废物和垃圾的容器及其座架",
+        "included": true
+      },
+      {
+        "row": 15,
+        "code": "28-03",
+        "label": "梳妆用品和美容院设备",
+        "included": true
+      }
+    ]
+  },
+  "limitations": [
+    "市市场监管局报道该快维中心于 2026 年 3 月投运，提供外观设计快速预审。未从该公告取得 IPC 范围。",
+    "依据镇政府公开通知及第三张配图，未取得国家知识产权局核定分类明细原件。未查到后续替代表或第 2 行勘误。发布日期不作为核定生效日。",
+    "第 2 行明确为空缺。国知局及 WIPO 第 15、16 版核对依据见 locarno-16.json。仅按其余 14 个明列号检索，不自行转换或补号，不能据此认定完整范围或申请资格。"
+  ],
+  "codes": {
+    "ipc": [],
+    "locarno": [
+      "05-06",
+      "06-01",
+      "06-04",
+      "06-05",
+      "06-07",
+      "07-05",
+      "08-06",
+      "08-08",
+      "09-09",
+      "23-01",
+      "23-06",
+      "23-07",
+      "23-08",
+      "28-03"
+    ]
+  }
+}

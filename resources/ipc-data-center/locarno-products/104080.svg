@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="建筑物" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="62.27" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.29" stroke-linejoin="round" stroke-linecap="round" transform="translate(58.23 17.51) scale(1.97609)">
+<path fill="#f6faff" d="M20 13 33 4.55 83 4.55 70 13Z"/>
+<path fill="url(#edge)" d="M70 13 83 4.55 83 75.55 70 84Z"/>
+<rect x="20" y="13" width="50" height="71" rx="0"/>
+<g transform="translate(0 0)">
+<g transform="translate(0 0)">
+<rect fill="#f6faff" x="24" y="21" width="13" height="15" rx="1"/>
+<path fill="none" d="M30 21 30 36"/>
+</g>
+<g transform="translate(20 0)">
+<rect fill="#f6faff" x="24" y="21" width="13" height="15" rx="1"/>
+<path fill="none" d="M30 21 30 36"/>
+</g>
+<g transform="translate(40 0)">
+<rect fill="#f6faff" x="24" y="21" width="13" height="15" rx="1"/>
+<path fill="none" d="M30 21 30 36"/>
+</g>
+</g>
+<g transform="translate(0 21)">
+<g transform="translate(0 0)">
+<rect fill="#f6faff" x="24" y="21" width="13" height="15" rx="1"/>
+<path fill="none" d="M30 21 30 36"/>
+</g>
+<g transform="translate(20 0)">
+<rect fill="#f6faff" x="24" y="21" width="13" height="15" rx="1"/>
+<path fill="none" d="M30 21 30 36"/>
+</g>
+<g transform="translate(40 0)">
+<rect fill="#f6faff" x="24" y="21" width="13" height="15" rx="1"/>
+<path fill="none" d="M30 21 30 36"/>
+</g>
+</g>
+<g transform="translate(0 42)">
+<g transform="translate(0 0)">
+<rect fill="#f6faff" x="24" y="21" width="13" height="15" rx="1"/>
+<path fill="none" d="M30 21 30 36"/>
+</g>
+<g transform="translate(20 0)">
+<rect fill="#f6faff" x="24" y="21" width="13" height="15" rx="1"/>
+<path fill="none" d="M30 21 30 36"/>
+</g>
+<g transform="translate(40 0)">
+<rect fill="#f6faff" x="24" y="21" width="13" height="15" rx="1"/>
+<path fill="none" d="M30 21 30 36"/>
+</g>
+</g>
+</g>
+</svg>

@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="葡萄采摘筐" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="59.64" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" transform="translate(75.16 34.18) scale(1.69685)">
+<path d="M15 25H85L76 83Q50 93 24 83Z"/>
+<ellipse fill="url(#edge)" cx="50" cy="25" rx="35" ry="8"/>
+<path fill="none" d="M25 43h50M25 50h50M25 57h50M25 64h50M25 71h50"/>
+<path fill="none" d="M25 33v46M32 33v46M39 33v46M46 33v46M53 33v46M60 33v46M67 33v46M74 33v46"/>
+<g transform="translate(0 0)">
+<g transform="translate(0 0)">
+<circle fill="url(#edge)" cx="35" cy="20" r="7"/>
+</g>
+<g transform="translate(14 0)">
+<circle fill="url(#edge)" cx="35" cy="20" r="7"/>
+</g>
+<g transform="translate(28 0)">
+<circle fill="url(#edge)" cx="35" cy="20" r="7"/>
+</g>
+</g>
+<g transform="translate(0 10)">
+<g transform="translate(0 0)">
+<circle fill="url(#edge)" cx="35" cy="20" r="7"/>
+</g>
+<g transform="translate(14 0)">
+<circle fill="url(#edge)" cx="35" cy="20" r="7"/>
+</g>
+<g transform="translate(28 0)">
+<circle fill="url(#edge)" cx="35" cy="20" r="7"/>
+</g>
+</g>
+<g transform="translate(38.5 -11.5) scale(0.35)">
+<path d="M27 73Q19 18 78 20Q76 74 27 73Z"/>
+<path fill="none" d="M20 80L61 37M41 59V39M50 50H65"/>
+</g>
+</g>
+</svg>

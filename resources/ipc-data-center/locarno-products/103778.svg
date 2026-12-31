@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 224" aria-label="煤球" role="img">
+<defs>
+<pattern id="grid" width="17" height="17" patternUnits="userSpaceOnUse">
+<path d="M17 0H0v17" stroke="#d9e7fa" fill="none" stroke-width=".85"/>
+</pattern>
+</defs>
+<rect width="320" y="10" height="204" fill="url(#grid)"/>
+<g stroke="#8caee1" fill="none" stroke-width="1">
+<path d="M46 34h84M46 175h47M174 196l69-32M76 181l96 21" stroke-dasharray="3 4"/>
+<path d="M54 34v141m-4-137 8-8m-8 149 8-8m15 11 8-4m87 27 8-6m-6 1 76-34m-6-3 7 7M76 180l97 22M241 42h33m-17-16v32" />
+</g>
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="68.99" ry="8" fill="#dfeafc"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width=".96" stroke-linejoin="round" stroke-linecap="round" transform="translate(60.63 4.64) scale(1.98734)">
+<path fill="url(#edge)" d="M15 29v43a35 18 0 0 0 70 0V29"/>
+<ellipse fill="#f6faff" cx="50" cy="29" rx="35" ry="18"/>
+<ellipse fill="url(#edge)" cx="50" cy="29" rx="35" ry="18"/>
+<ellipse fill="#638ec8" cx="35" cy="19" rx="5" ry="3"/>
+<ellipse fill="#638ec8" cx="50" cy="19" rx="5" ry="3"/>
+<ellipse fill="#638ec8" cx="65" cy="19" rx="5" ry="3"/>
+<ellipse fill="#638ec8" cx="28" cy="29" rx="5" ry="3"/>
+<ellipse fill="#638ec8" cx="43" cy="29" rx="5" ry="3"/>
+<ellipse fill="#638ec8" cx="58" cy="29" rx="5" ry="3"/>
+<ellipse fill="#638ec8" cx="73" cy="29" rx="5" ry="3"/>
+<ellipse fill="#638ec8" cx="35" cy="39" rx="5" ry="3"/>
+<ellipse fill="#638ec8" cx="50" cy="39" rx="5" ry="3"/>
+<ellipse fill="#638ec8" cx="65" cy="39" rx="5" ry="3"/>
+<path fill="none" d="M21 48V69M27 54V73"/>
+</g>
+</svg>

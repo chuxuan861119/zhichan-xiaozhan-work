@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="排字架［活版印刷］" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="87.25" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.17" stroke-linejoin="round" stroke-linecap="round" transform="translate(50.97 6.88) scale(2.18056)">
+<path fill="#f6faff" d="M9 17 17 11.8 91 11.8 83 17Z"/>
+<path fill="url(#edge)" d="M83 17 91 11.8 91 75.8 83 81Z"/>
+<rect x="9" y="17" width="74" height="64" rx="0"/>
+<path fill="none" d="M13 24h65M13 31h65M13 38h65M13 45h65M13 52h65M13 59h65M13 66h65M13 73h65"/>
+<path fill="none" d="M27 24v49M46 24v49M65 24v49"/>
+<rect x="21" y="9" width="49" height="7" rx="1"/>
+</g>
+</svg>

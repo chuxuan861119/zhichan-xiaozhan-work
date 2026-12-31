@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="植物标识牌" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="74.7" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.19" stroke-linejoin="round" stroke-linecap="round" transform="translate(52.81 -17.78) scale(2.14129)">
+<path d="M15 21H85V53H55L50 94L45 53H15Z"/>
+<g transform="rotate(0 31 37)">
+<ellipse cx="31" cy="31.4" rx="2.1" ry="4.7"/>
+</g>
+<g transform="rotate(60 31 37)">
+<ellipse cx="31" cy="31.4" rx="2.1" ry="4.7"/>
+</g>
+<g transform="rotate(120 31 37)">
+<ellipse cx="31" cy="31.4" rx="2.1" ry="4.7"/>
+</g>
+<g transform="rotate(180 31 37)">
+<ellipse cx="31" cy="31.4" rx="2.1" ry="4.7"/>
+</g>
+<g transform="rotate(240 31 37)">
+<ellipse cx="31" cy="31.4" rx="2.1" ry="4.7"/>
+</g>
+<g transform="rotate(300 31 37)">
+<ellipse cx="31" cy="31.4" rx="2.1" ry="4.7"/>
+</g>
+<circle fill="url(#edge)" cx="31" cy="37" r="2.4"/>
+<path fill="none" d="M46 31h30M46 37h30M46 43h30"/>
+</g>
+</svg>

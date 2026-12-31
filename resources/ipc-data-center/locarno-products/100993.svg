@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="有绞水器的桶" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="70.44" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.47" stroke-linejoin="round" stroke-linecap="round" transform="translate(73.26 40.38) scale(1.73481)">
+<path d="M20 21H80L72 79Q50 86 28 79Z"/>
+<ellipse fill="#f6faff" cx="50" cy="21" rx="30" ry="7"/>
+<path fill="none" d="M20 33Q50 102 80 33"/>
+<circle fill="#638ec8" cx="20" cy="33" r="3"/>
+<g transform="translate(100 0) scale(-1 1)">
+<circle fill="#638ec8" cx="20" cy="33" r="3"/>
+</g>
+<g transform="translate(0 -42)">
+<path fill="#f6faff" d="M9 63 21 55.2 91 55.2 79 63Z"/>
+<path fill="url(#edge)" d="M79 63 91 55.2 91 65.2 79 73Z"/>
+<rect x="9" y="63" width="70" height="10" rx="0"/>
+<ellipse fill="none" cx="23" cy="51" rx="6" ry="17"/>
+<ellipse fill="none" cx="31" cy="51" rx="6" ry="17"/>
+<ellipse fill="none" cx="39" cy="51" rx="6" ry="17"/>
+<ellipse fill="none" cx="47" cy="51" rx="6" ry="17"/>
+<ellipse fill="none" cx="55" cy="51" rx="6" ry="17"/>
+<ellipse fill="none" cx="63" cy="51" rx="6" ry="17"/>
+<ellipse fill="none" cx="71" cy="51" rx="6" ry="17"/>
+</g>
+<path fill="none" d="M50 33 50 74"/>
+</g>
+</svg>

@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="花盆" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="84.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.1" stroke-linejoin="round" stroke-linecap="round" transform="translate(44.28 -10.85) scale(2.3145)">
+<path d="M16 32v42a34 9.69 0 0 0 68 0V32"/>
+<ellipse fill="#f6faff" cx="50" cy="32" rx="34" ry="9.69"/>
+<path fill="url(#edge)" d="M13 27v5a37 10.54 0 0 0 74 0V27"/>
+<ellipse fill="#f6faff" cx="50" cy="27" rx="37" ry="10.54"/>
+<ellipse cx="50" cy="27" rx="29.6" ry="7.03"/>
+<path fill="none" d="M22 42v31M30 42v31M38 42v31M46 42v31M54 42v31M62 42v31M70 42v31M78 42v31"/>
+<g transform="rotate(0 50 55)">
+<ellipse cx="50" cy="47.72" rx="2.73" ry="6.11"/>
+</g>
+<g transform="rotate(60 50 55)">
+<ellipse cx="50" cy="47.72" rx="2.73" ry="6.11"/>
+</g>
+<g transform="rotate(120 50 55)">
+<ellipse cx="50" cy="47.72" rx="2.73" ry="6.11"/>
+</g>
+<g transform="rotate(180 50 55)">
+<ellipse cx="50" cy="47.72" rx="2.73" ry="6.11"/>
+</g>
+<g transform="rotate(240 50 55)">
+<ellipse cx="50" cy="47.72" rx="2.73" ry="6.11"/>
+</g>
+<g transform="rotate(300 50 55)">
+<ellipse cx="50" cy="47.72" rx="2.73" ry="6.11"/>
+</g>
+<circle fill="url(#edge)" cx="50" cy="55" r="3.12"/>
+</g>
+</svg>

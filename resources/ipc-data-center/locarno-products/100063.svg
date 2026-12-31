@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="睡衣套装" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="176" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.29" stroke-linejoin="round" stroke-linecap="round" transform="translate(69 15.08) scale(1.97189)">
+<g transform="translate(-4 3)">
+<g transform="scale(0.62)">
+<path d="M36 10 18 17 4 72 17 76 24 35 24 80 76 80 76 35 83 76 96 72 82 17 64 10 50 17Z"/>
+<circle fill="#638ec8" cx="50" cy="32" r="1.5"/>
+<circle fill="#638ec8" cx="50" cy="42" r="1.5"/>
+<circle fill="#638ec8" cx="50" cy="52" r="1.5"/>
+<circle fill="#638ec8" cx="50" cy="62" r="1.5"/>
+<circle fill="#638ec8" cx="50" cy="72" r="1.5"/>
+<path fill="url(#edge)" d="M34 10 44 9 50 22 40 30 29 13Z"/>
+<g transform="translate(100 0) scale(-1 1)">
+<path fill="url(#edge)" d="M34 10 44 9 50 22 40 30 29 13Z"/>
+</g>
+</g>
+</g>
+<g transform="translate(48 31)">
+<g transform="scale(0.58)">
+<path d="M21 10 79 10 79 89 54 89 50 44 46 89 21 89Z"/>
+<rect fill="url(#edge)" x="21" y="10" width="58" height="8" rx="1"/>
+</g>
+</g>
+</g>
+</svg>

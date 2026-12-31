@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="零钱盒［货币］" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="170.17" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.07" stroke-linejoin="round" stroke-linecap="round" transform="translate(42.2 -13.45) scale(2.37975)">
+<path fill="#f6faff" d="M10 30 23 21.55 89 21.55 76 30Z"/>
+<path fill="url(#edge)" d="M76 30 89 21.55 89 69.55 76 78Z"/>
+<rect x="10" y="30" width="66" height="48" rx="0"/>
+<path fill="none" d="M10 45 76 45 89 37"/>
+<rect x="16" y="51" width="51" height="18" rx="1"/>
+<path fill="none" d="M28 52v16M38 52v16M48 52v16M58 52v16"/>
+<circle cx="36" cy="35" r="8"/>
+<circle fill="#f6faff" cx="36" cy="35" r="5.12"/>
+</g>
+</svg>

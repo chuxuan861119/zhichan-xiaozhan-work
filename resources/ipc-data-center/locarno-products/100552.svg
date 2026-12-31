@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="双层床" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="88.51" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.34" stroke-linejoin="round" stroke-linecap="round" transform="translate(57.81 11.27) scale(1.90349)">
+<rect fill="url(#edge)" x="11" y="8" width="6" height="82" rx="1"/>
+<g transform="translate(100 0) scale(-1 1)">
+<rect fill="url(#edge)" x="11" y="8" width="6" height="82" rx="1"/>
+</g>
+<path fill="#f6faff" d="M6 27 13 22.45 94 22.45 87 27Z"/>
+<path fill="url(#edge)" d="M87 27 94 22.45 94 31.45 87 36Z"/>
+<rect x="6" y="27" width="81" height="9" rx="0"/>
+<path fill="#f6faff" d="M6 73 13 68.45 94 68.45 87 73Z"/>
+<path fill="url(#edge)" d="M87 73 94 68.45 94 77.45 87 82Z"/>
+<rect x="6" y="73" width="81" height="9" rx="0"/>
+<g transform="translate(51 27)">
+<g transform="scale(0.69)">
+<rect x="27" y="8" width="6" height="84" rx="1"/>
+<g transform="translate(100 0) scale(-1 1)">
+<rect x="27" y="8" width="6" height="84" rx="1"/>
+</g>
+<path fill="none" d="M33 16h34M33 30h34M33 44h34M33 58h34M33 72h34M33 86h34"/>
+</g>
+</g>
+</g>
+</svg>

@@ -46,7 +46,7 @@ export function KlecksCorrectionWorkspace({
   const checkpoint = patents.checkpointDesignEditor,
     idleRecovery = useRef<KlecksIdleRecovery | null>(null),
     [recoveryError, setRecoveryError] = useState<string | null>(null);
-  const hasImages = session.patent.designPatent?.views.some(isAssignedDesignView) ?? false;
+  const hasImages = Boolean(session.patent.designPatent?.views.length);
   const [temporaryStart, setTemporaryStart] = useState(false);
   const temporary = useKlecksTemporaryImages(controller, frame, () => setTemporaryStart(true));
   // Once initialized, retain the empty frame too; removing the last picture is handled by document sync.
@@ -202,7 +202,8 @@ export function KlecksCorrectionWorkspace({
   }, [active, controller, initialViewId]);
   const snapshot = controller?.snapshot(),
     documents = [
-      ...(session.patent.designPatent?.views.filter(isAssignedDesignView).map((view) => ({
+      ...(session.patent.designPatent?.views.map((view) => ({
+        holding: !isAssignedDesignView(view),
         viewId: view.viewId,
         label: view.label,
         name:

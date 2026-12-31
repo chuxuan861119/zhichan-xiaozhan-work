@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="空调外机挡板" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="168.64" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.23" stroke-linejoin="round" stroke-linecap="round" transform="translate(58.05 4.88) scale(2.07594)">
+<path fill="#f6faff" d="M15 36 23 30.8 88 30.8 80 36Z"/>
+<path fill="url(#edge)" d="M80 36 88 30.8 88 73.8 80 79Z"/>
+<rect x="15" y="36" width="65" height="43" rx="0"/>
+<g transform="translate(15 35) scale(0.45)">
+<g transform="rotate(0 50 50)">
+<path d="M50 45C25 37 25 13 43 11Q58 10 54 22Q48 35 53 46Z"/>
+</g>
+<g transform="rotate(72 50 50)">
+<path d="M50 45C25 37 25 13 43 11Q58 10 54 22Q48 35 53 46Z"/>
+</g>
+<g transform="rotate(144 50 50)">
+<path d="M50 45C25 37 25 13 43 11Q58 10 54 22Q48 35 53 46Z"/>
+</g>
+<g transform="rotate(216 50 50)">
+<path d="M50 45C25 37 25 13 43 11Q58 10 54 22Q48 35 53 46Z"/>
+</g>
+<g transform="rotate(288 50 50)">
+<path d="M50 45C25 37 25 13 43 11Q58 10 54 22Q48 35 53 46Z"/>
+</g>
+<circle fill="url(#edge)" cx="50" cy="50" r="9"/>
+</g>
+<path fill="none" d="M62 42h12M62 49h12M62 56h12M62 63h12M62 70h12"/>
+<path d="M5 30L24 17H94V30Z"/>
+<path fill="none" d="M12 30 12 79"/>
+</g>
+</svg>

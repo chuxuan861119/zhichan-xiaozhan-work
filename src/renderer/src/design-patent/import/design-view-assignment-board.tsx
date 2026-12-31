@@ -92,6 +92,29 @@ export function DesignViewAssignmentBoard({
     });
   };
   const board = useRef<HTMLElement>(null);
+  const groups = useRef<HTMLDivElement>(null);
+  const [manualZoom, setManualZoom] = useState<number | null>(1);
+  const [fit, setFit] = useState(1);
+  useEffect(() => {
+    const content = groups.current,
+      host = board.current,
+      port = host?.closest(".design-workspace-shell__main");
+    if (!content || !host || !port || typeof ResizeObserver === "undefined" || manualZoom !== null)
+      return;
+    const measure = () => {
+      const available =
+        port.getBoundingClientRect().bottom - content.getBoundingClientRect().top - 22;
+      if (content.offsetHeight && available > 0)
+        setFit(Math.max(0.2, Math.min(1, available / content.offsetHeight)));
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(port);
+    observer.observe(content);
+    observer.observe(host);
+    measure();
+    return () => observer.disconnect();
+  }, [manualZoom]);
+  const zoom = manualZoom ?? fit;
   useEffect(() => {
     if (!preview?.selectedViewId) return;
     const selected = board.current?.querySelector<HTMLElement>('[data-model-selected="true"]');
@@ -374,38 +397,80 @@ export function DesignViewAssignmentBoard({
 
   return (
     <section ref={board} className="design-import-step__board" aria-label="视图板">
-      <h2>视图板</h2>
-      <p>将图片拖入对应视图；已占用的视图会与拖入图片交换，不会删除图片。</p>
-      <div className="design-import-step__slot-groups">
-        <fieldset className="design-import-step__slot-section">
-          <legend>立体图</legend>
-          <div className="design-import-step__perspective">
-            {perspectiveSlots.map((slot) => renderSlot(slot))}
-          </div>
-        </fieldset>
-        <fieldset className="design-import-step__slot-section">
-          <legend>六视图展开布局</legend>
-          <p className="design-import-step__dimension-key">
-            <span>长度：绿色 · 宽度：蓝色 · 高度：紫色</span>
-            <span>点击数值高亮同类尺寸；按整图像素比较，偏离多数一致值时标红。</span>
-          </p>
-          {(Object.keys(dimensionLabels) as Dimension[]).some(
-            (dimension) => dimensionValues[dimension].size > 1,
-          ) ? (
-            <p className="design-import-step__dimension-warning" role="status">
-              {(Object.keys(dimensionLabels) as Dimension[])
-                .filter((dimension) => dimensionValues[dimension].size > 1)
-                .map(
-                  (dimension) =>
-                    `${dimensionLabels[dimension]}不一致${majorityValue(dimension) === undefined ? "（无多数一致值）" : ""}`,
-                )
-                .join("、")}
+      <div className="design-board-tools">
+        <h2 title="将图片拖入对应视图；已占用的视图会与拖入图片交换，不会删除图片。">视图板</h2>
+        <button
+          type="button"
+          aria-label="缩小视图板"
+          disabled={zoom <= 0.2}
+          onClick={() => setManualZoom(Math.max(0.2, zoom - 0.1))}
+        >
+          −
+        </button>
+        <button
+          type="button"
+          aria-label="恢复视图板原始大小"
+          title="恢复 100%"
+          onClick={() => setManualZoom(1)}
+        >
+          {Math.round(zoom * 100)}%
+        </button>
+        <button
+          type="button"
+          aria-label="放大视图板"
+          disabled={zoom >= 2}
+          onClick={() => setManualZoom(Math.min(2, zoom + 0.1))}
+        >
+          +
+        </button>
+        <button
+          type="button"
+          aria-pressed={manualZoom === null}
+          onClick={() => {
+            board.current?.closest(".design-workspace-shell__main")?.scrollTo?.({ top: 0 });
+            setManualZoom(null);
+          }}
+        >
+          适合窗口
+        </button>
+      </div>
+      <div className="design-board-viewport">
+        <div ref={groups} className="design-import-step__slot-groups" style={{ zoom }}>
+          <fieldset className="design-import-step__slot-section">
+            <legend>立体图</legend>
+            <div
+              className="design-import-step__perspective"
+              data-empty={
+                !design.views.some((view) => perspectiveSlots.some((slot) => slot === view.kind))
+              }
+            >
+              {perspectiveSlots.map((slot) => renderSlot(slot))}
+            </div>
+          </fieldset>
+          <fieldset className="design-import-step__slot-section">
+            <legend>六视图展开布局</legend>
+            <p className="design-import-step__dimension-key">
+              <span>长度：绿色 · 宽度：蓝色 · 高度：紫色</span>
+              <span>点击数值高亮同类尺寸；按整图像素比较，偏离多数一致值时标红。</span>
             </p>
-          ) : null}
-          <div className="design-import-step__orthographic">
-            {orthographicSlots.map(({ slot, position }) => renderSlot(slot, position))}
-          </div>
-        </fieldset>
+            {(Object.keys(dimensionLabels) as Dimension[]).some(
+              (dimension) => dimensionValues[dimension].size > 1,
+            ) ? (
+              <p className="design-import-step__dimension-warning" role="status">
+                {(Object.keys(dimensionLabels) as Dimension[])
+                  .filter((dimension) => dimensionValues[dimension].size > 1)
+                  .map(
+                    (dimension) =>
+                      `${dimensionLabels[dimension]}不一致${majorityValue(dimension) === undefined ? "（无多数一致值）" : ""}`,
+                  )
+                  .join("、")}
+              </p>
+            ) : null}
+            <div className="design-import-step__orthographic">
+              {orthographicSlots.map(({ slot, position }) => renderSlot(slot, position))}
+            </div>
+          </fieldset>
+        </div>
       </div>
       {pendingOmission
         ? createPortal(

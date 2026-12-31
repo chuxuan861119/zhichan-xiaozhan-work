@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="袋分配器［包装］" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="53.89" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.37" stroke-linejoin="round" stroke-linecap="round" transform="translate(65.84 11.96) scale(1.86461)">
+<path fill="#f6faff" d="M22 13 30 7.8 79 7.8 71 13Z"/>
+<path fill="url(#edge)" d="M71 13 79 7.8 79 67.8 71 73Z"/>
+<rect x="22" y="13" width="49" height="60" rx="0"/>
+<rect fill="url(#edge)" x="29" y="53" width="34" height="12" rx="5"/>
+<path d="M32 60H59L66 92H26Z"/>
+<path fill="none" d="M32 65 32 87"/>
+</g>
+</svg>

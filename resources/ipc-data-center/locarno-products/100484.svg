@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="薄纱" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="77.22" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.64" stroke-linejoin="round" stroke-linecap="round" transform="translate(82.33 27.33) scale(1.55346)">
+<g transform="rotate(38 50 50)">
+<rect x="14" y="14" width="72" height="72" rx="1"/>
+<rect fill="none" x="18" y="18" width="64" height="64" rx="0"/>
+<path fill="none" d="M18 18v64M22.57 18v64M27.14 18v64M31.71 18v64M36.29 18v64M40.86 18v64M45.43 18v64M50 18v64M54.57 18v64M59.14 18v64M63.71 18v64M68.29 18v64M72.86 18v64M77.43 18v64"/>
+<path fill="none" d="M18 18h64M18 22.57h64M18 27.14h64M18 31.71h64M18 36.29h64M18 40.86h64M18 45.43h64M18 50h64M18 54.57h64M18 59.14h64M18 63.71h64M18 68.29h64M18 72.86h64M18 77.43h64"/>
+</g>
+</g>
+</svg>

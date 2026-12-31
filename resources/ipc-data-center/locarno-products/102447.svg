@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="磁盘驱动器" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="141.82" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" transform="translate(44.99 -4.37) scale(2.21176)">
+<path fill="#f6faff" d="M9.5 41 23.5 31.9 94.5 31.9 80.5 41Z"/>
+<path fill="url(#edge)" d="M80.5 41 94.5 31.9 94.5 57.9 80.5 67Z"/>
+<rect x="9.5" y="41" width="71" height="26" rx="0"/>
+<rect fill="#638ec8" x="17" y="49" width="53" height="5" rx="1"/>
+<rect x="57" y="59" width="15" height="4" rx="5"/>
+<circle fill="#638ec8" cx="22" cy="61" r="1.5"/>
+</g>
+</svg>

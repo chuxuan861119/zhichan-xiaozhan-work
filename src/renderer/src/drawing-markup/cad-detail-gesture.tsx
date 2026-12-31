@@ -1,18 +1,28 @@
 import { memo } from "react";
+import {
+  cadLabelLineweight,
+  cadLabelScreenWidth,
+} from "../../../shared/drawing-markup/cad-label-style";
 import type { CadPatentObject } from "../../../shared/drawing-markup/cad-objects";
 import { pageToCad } from "../../../shared/drawing-markup/cad-state";
 import { leaderPoints } from "../../../shared/drawing-markup/label-layout";
 import type { DrawingProject } from "../../../shared/drawing-markup/model";
 import type { CadScene } from "./cadcraft-client";
-import { cadLabelLineweight, cadLabelScreenWidth } from "../../../shared/drawing-markup/cad-label-style";
 
-export type Path = { d: string; fill: string; stroke: string; point: boolean; width:number };
+export type Path = { d: string; fill: string; stroke: string; point: boolean; width: number };
 type Run = { detailId?: string; labelId?: string; paths: Path[] };
-const cache = new WeakMap<CadScene, WeakMap<CadPatentObject[], { withLabels?: Run[]; withoutLabels?: Run[] }>>();
+const cache = new WeakMap<
+  CadScene,
+  WeakMap<CadPatentObject[], { withLabels?: Run[]; withoutLabels?: Run[] }>
+>();
 
 /** Compile once per immutable scene, not per pointer frame. Keep painter order,
  * including opaque wipeouts, and use the edited body rather than its frozen source. */
-export function compileCadDetailScene(scene: CadScene, objects: CadPatentObject[], includeLabels = true): Run[] {
+export function compileCadDetailScene(
+  scene: CadScene,
+  objects: CadPatentObject[],
+  includeLabels = true,
+): Run[] {
   let entries = cache.get(scene);
   if (!entries) {
     entries = new WeakMap();
@@ -22,7 +32,8 @@ export function compileCadDetailScene(scene: CadScene, objects: CadPatentObject[
   const key = includeLabels ? "withLabels" : "withoutLabels";
   if (retained?.[key]) return retained[key];
   const proxies = new Set(
-    objects.filter((o) => !includeLabels || o.kind !== "label")
+    objects
+      .filter((o) => !includeLabels || o.kind !== "label")
       .flatMap((o) => [...(o.label ?? []), ...(o.frame ?? []), ...(o.source ?? [])]),
   );
   const bodies = new Map(
@@ -31,8 +42,16 @@ export function compileCadDetailScene(scene: CadScene, objects: CadPatentObject[
       .flatMap((o) => (o.body ?? []).map((h) => [h, o.id] as const)),
   );
   const masks = new Set(scene.primitives.filter((p) => p.kind === "mask").map((p) => p.handle));
-  const labels = new Map(objects.filter(o=>o.kind==="label").flatMap(o=>(o.label??[]).map(h=>[h,o.id] as const)));
-  const labelLeaders = new Set(scene.entities.filter(e=>labels.has(e.handle)&&!["Text","MText"].includes(e.type)).map(e=>e.handle));
+  const labels = new Map(
+    objects
+      .filter((o) => o.kind === "label")
+      .flatMap((o) => (o.label ?? []).map((h) => [h, o.id] as const)),
+  );
+  const labelLeaders = new Set(
+    scene.entities
+      .filter((e) => labels.has(e.handle) && !["Text", "MText"].includes(e.type))
+      .map((e) => e.handle),
+  );
   const runs: Run[] = [];
   for (const p of scene.primitives) {
     if (proxies.has(p.handle) || !p.points.length || (masks.has(p.handle) && p.kind !== "mask"))
@@ -41,7 +60,7 @@ export function compileCadDetailScene(scene: CadScene, objects: CadPatentObject[
     const labelId = labels.get(p.handle);
     let run = runs.at(-1);
     if (!run || run.detailId !== detailId || run.labelId !== labelId) {
-      run = { ...(detailId ? { detailId } : {}), ...(labelId ? {labelId} : {}), paths: [] };
+      run = { ...(detailId ? { detailId } : {}), ...(labelId ? { labelId } : {}), paths: [] };
       runs.push(run);
     }
     const color = p.aci7 ? "black" : `rgb(${p.color.join(" ")})`;
@@ -71,8 +90,15 @@ export function compileCadDetailScene(scene: CadScene, objects: CadPatentObject[
     // Contiguous same-style subpaths share a DOM node without changing draw order.
     const previous = run.paths.at(-1);
     const point = p.kind === "point";
-    const width=labelLeaders.has(p.handle)?cadLabelScreenWidth(p.lineweight):Math.max(0.5,p.lineweight/0.25);
-    if (previous?.fill === fill && previous.stroke === stroke && previous.point === point && previous.width === width)
+    const width = labelLeaders.has(p.handle)
+      ? cadLabelScreenWidth(p.lineweight)
+      : Math.max(0.5, p.lineweight / 0.25);
+    if (
+      previous?.fill === fill &&
+      previous.stroke === stroke &&
+      previous.point === point &&
+      previous.width === width
+    )
       previous.d += d;
     else run.paths.push({ d, fill, stroke, point, width });
   }
@@ -100,28 +126,64 @@ function labelGeometryCompatible(
   const after = updated.get(id);
   const oldBinding = originalObjects.get(id);
   const newBinding = updatedObjects.get(id);
-  return !!before && !!after &&
-    before.text === after.text && before.fontSize === after.fontSize &&
+  return (
+    !!before &&
+    !!after &&
+    before.text === after.text &&
+    before.fontSize === after.fontSize &&
     before.lineWidth === after.lineWidth &&
     JSON.stringify(preview.before.cad?.mapping) === JSON.stringify(project.cad?.mapping) &&
     JSON.stringify(oldBinding?.label) === JSON.stringify(newBinding?.label) &&
-    JSON.stringify(oldBinding?.appearance?.label) === JSON.stringify(newBinding?.appearance?.label);
+    JSON.stringify(oldBinding?.appearance?.label) === JSON.stringify(newBinding?.appearance?.label)
+  );
 }
 
 /** A draft can invalidate the whole project's semantic key, but only changed
  * text/height needs to fall back to SVG. Position edits keep the native glyph. */
-export function visibleNativeLabelIds(project: DrawingProject, preview: CadDetailGesture): Set<string> {
-  const original = new Map(preview.before.annotations.map((annotation) => [annotation.id, annotation]));
+export function visibleNativeLabelIds(
+  project: DrawingProject,
+  preview: CadDetailGesture,
+): Set<string> {
+  const original = new Map(
+    preview.before.annotations.map((annotation) => [annotation.id, annotation]),
+  );
   const updated = new Map(project.annotations.map((annotation) => [annotation.id, annotation]));
-  const originalObjects = new Map(preview.before.cad?.objects?.filter((object) => object.kind === "label").map((object) => [object.id, object]) ?? []);
-  const updatedObjects = new Map(project.cad?.objects?.filter((object) => object.kind === "label").map((object) => [object.id, object]) ?? []);
-  return new Set(preview.compiled.flatMap((run) => {
-    if (!run.labelId || !run.paths.length) return [];
-    return labelGeometryCompatible(project, preview, run.labelId, original, updated, originalObjects, updatedObjects)
-      ? [run.labelId] : [];
-  }));
+  const originalObjects = new Map(
+    preview.before.cad?.objects
+      ?.filter((object) => object.kind === "label")
+      .map((object) => [object.id, object]) ?? [],
+  );
+  const updatedObjects = new Map(
+    project.cad?.objects
+      ?.filter((object) => object.kind === "label")
+      .map((object) => [object.id, object]) ?? [],
+  );
+  return new Set(
+    preview.compiled.flatMap((run) => {
+      if (!run.labelId || !run.paths.length) return [];
+      return labelGeometryCompatible(
+        project,
+        preview,
+        run.labelId,
+        original,
+        updated,
+        originalObjects,
+        updatedObjects,
+      )
+        ? [run.labelId]
+        : [];
+    }),
+  );
 }
-const Paths = memo(function Paths({ paths, selected, color }: { paths: Path[]; selected: boolean; color?: string | undefined }) {
+const Paths = memo(function Paths({
+  paths,
+  selected,
+  color,
+}: {
+  paths: Path[];
+  selected: boolean;
+  color?: string | undefined;
+}) {
   return (
     <>
       {paths.map((path, i) => (
@@ -129,9 +191,21 @@ const Paths = memo(function Paths({ paths, selected, color }: { paths: Path[]; s
           // biome-ignore lint/suspicious/noArrayIndexKey: Immutable compiled scene order.
           key={i}
           d={path.d}
-          fill={color && path.fill !== "none" && path.fill !== "white" ? color : selected && path.fill !== "none" && path.fill !== "white" ? "#007aff" : path.fill}
-          stroke={color && path.stroke !== "none" ? color : selected && path.stroke !== "none" ? "#007aff" : path.stroke}
-          strokeWidth={selected || path.point ? Math.max(2,path.width) : path.width}
+          fill={
+            color && path.fill !== "none" && path.fill !== "white"
+              ? color
+              : selected && path.fill !== "none" && path.fill !== "white"
+                ? "#007aff"
+                : path.fill
+          }
+          stroke={
+            color && path.stroke !== "none"
+              ? color
+              : selected && path.stroke !== "none"
+                ? "#007aff"
+                : path.stroke
+          }
+          strokeWidth={selected || path.point ? Math.max(2, path.width) : path.width}
           strokeLinecap="round"
           strokeLinejoin="round"
           vectorEffect="non-scaling-stroke"
@@ -153,14 +227,16 @@ export function CadDetailGestureLayer({
 }: {
   project: DrawingProject;
   preview: CadDetailGesture;
-  labelColors?: ReadonlyMap<string,string>;
+  labelColors?: ReadonlyMap<string, string>;
   visibleLabelIds?: ReadonlySet<string> | undefined;
   hiddenLabelId?: string | undefined;
   selectedDetailId?: string | undefined;
 }) {
   const mapping = project.cad!.mapping;
   const paintableLabels = visibleLabelIds ?? visibleNativeLabelIds(project, preview);
-  const originalLabels = new Map(preview.before.annotations.map((annotation) => [annotation.id, annotation]));
+  const originalLabels = new Map(
+    preview.before.annotations.map((annotation) => [annotation.id, annotation]),
+  );
   const labels = new Map(project.annotations.map((annotation) => [annotation.id, annotation]));
   return (
     <g
@@ -185,19 +261,26 @@ export function CadDetailGestureLayer({
             ((original.radius * original.ratio) / preview.before.cad!.mapping.scale);
           transform = `translate(${to.x} ${to.y}) scale(${scale}) translate(${-from.x} ${-from.y})`;
         }
-        const labelMoved = originalLabel && updatedLabel && originalLabel !== updatedLabel && (
-          originalLabel.x !== updatedLabel.x || originalLabel.y !== updatedLabel.y ||
-          JSON.stringify(originalLabel.points) !== JSON.stringify(updatedLabel.points)
-        );
+        const labelMoved =
+          originalLabel &&
+          updatedLabel &&
+          originalLabel !== updatedLabel &&
+          (originalLabel.x !== updatedLabel.x ||
+            originalLabel.y !== updatedLabel.y ||
+            JSON.stringify(originalLabel.points) !== JSON.stringify(updatedLabel.points));
         const from = originalLabel ? pageToCad(originalLabel, mapping) : undefined;
         const to = updatedLabel ? pageToCad(updatedLabel, mapping) : undefined;
         const deltaX = from && to ? to.x - from.x : 0;
         const deltaY = from && to ? to.y - from.y : 0;
-        const leader = updatedLabel && labelMoved
-          ? leaderPoints(updatedLabel).map((point, index) => {
-              const cad = pageToCad(point, mapping);
-              return `${index ? "L" : "M"}${cad.x} ${cad.y}`;
-            }).join("") : "";
+        const leader =
+          updatedLabel && labelMoved
+            ? leaderPoints(updatedLabel)
+                .map((point, index) => {
+                  const cad = pageToCad(point, mapping);
+                  return `${index ? "L" : "M"}${cad.x} ${cad.y}`;
+                })
+                .join("")
+            : "";
         return (
           <g
             // biome-ignore lint/suspicious/noArrayIndexKey: Immutable painter-order runs.
@@ -208,21 +291,32 @@ export function CadDetailGestureLayer({
           >
             {labelMoved ? (
               <>
-                {leader && <path
-                  d={leader}
-                  fill="none"
-                  stroke={labelColors?.get(run.labelId!) ?? "black"}
-                  strokeWidth={cadLabelScreenWidth(cadLabelLineweight(project, updatedLabel!))}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  vectorEffect="non-scaling-stroke"
-                />}
+                {leader && (
+                  <path
+                    d={leader}
+                    fill="none"
+                    stroke={labelColors?.get(run.labelId!) ?? "black"}
+                    strokeWidth={cadLabelScreenWidth(cadLabelLineweight(project, updatedLabel!))}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    vectorEffect="non-scaling-stroke"
+                  />
+                )}
                 <g data-label-glyph-shift transform={`translate(${deltaX} ${deltaY})`}>
-                  <Paths paths={run.paths.filter((path) => path.fill !== "none")}
-                    selected={false} color={labelColors?.get(run.labelId!)} />
+                  <Paths
+                    paths={run.paths.filter((path) => path.fill !== "none")}
+                    selected={false}
+                    color={labelColors?.get(run.labelId!)}
+                  />
                 </g>
               </>
-            ) : <Paths paths={run.paths} selected={!!run.detailId && run.detailId === selectedDetailId} color={run.labelId ? labelColors?.get(run.labelId) : undefined} />}
+            ) : (
+              <Paths
+                paths={run.paths}
+                selected={!!run.detailId && run.detailId === selectedDetailId}
+                color={run.labelId ? labelColors?.get(run.labelId) : undefined}
+              />
+            )}
           </g>
         );
       })}

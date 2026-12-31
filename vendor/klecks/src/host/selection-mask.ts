@@ -1,4 +1,5 @@
 import type { THistoryEntryDataComposed } from '../app/script/klecks/history/history.types';
+import { getMultiPolyBounds } from '../app/script/bb/multi-polygon/get-multi-polygon-bounds';
 import { getSelectionPath2d } from '../app/script/bb/multi-polygon/get-selection-path-2d';
 import { isSelectionCoverage, type DesignSelectionCoverage } from '../../../../src/shared/patent/design-selection-coverage';
 import { decodeSelectionRaster } from '../../../../src/shared/patent/design-selection-raster';
@@ -122,10 +123,16 @@ function renderShape(width: number, height: number, selection: THistoryEntryData
     const context = mask.getContext('2d')!;
     context.fillStyle = '#fff';
     context.fill(getSelectionPath2d(selection.value!));
-    if (selection.antiAlias === false) {
-        const pixels = context.getImageData(0, 0, width, height);
-        for (let i = 3; i < pixels.data.length; i += 4) pixels.data[i] = pixels.data[i] >= 128 ? 255 : 0;
-        context.putImageData(pixels, 0, 0);
+    if (selection.antiAlias === false && selection.value!.some(poly => poly.some(ring => ring.length))) {
+        // Outside the path the new mask is already transparent. Threshold before feathering.
+        const bounds = getMultiPolyBounds(selection.value!, 'coordinate');
+        const x = Math.max(0, Math.floor(bounds.x1)), y = Math.max(0, Math.floor(bounds.y1));
+        const right = Math.min(width, Math.ceil(bounds.x2)), bottom = Math.min(height, Math.ceil(bounds.y2));
+        if (right > x && bottom > y) {
+            const pixels = context.getImageData(x, y, right - x, bottom - y);
+            for (let i = 3; i < pixels.data.length; i += 4) pixels.data[i] = pixels.data[i] >= 128 ? 255 : 0;
+            context.putImageData(pixels, x, y);
+        }
     }
     if (!selection.feather) return mask;
     const softened = document.createElement('canvas');

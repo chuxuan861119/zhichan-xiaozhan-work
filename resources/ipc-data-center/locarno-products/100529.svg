@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 224" aria-label="扶手椅" role="img">
+<defs>
+<linearGradient id="fabric" x1="0" y1="0" x2=".6" y2="1">
+<stop stop-color="#f3f8ff"/>
+<stop offset="1" stop-color="#b2cdf6"/>
+</linearGradient>
+<linearGradient id="side" x1="0" y1="0" x2="1" y2="0">
+<stop stop-color="#c7ddfc"/>
+<stop offset="1" stop-color="#84ade7"/>
+</linearGradient>
+<pattern id="grid" width="17" height="17" patternUnits="userSpaceOnUse">
+<path d="M17 0H0v17" stroke="#d9e7fa" fill="none" stroke-width=".85"/>
+</pattern>
+</defs>
+<rect width="320" y="10" height="204" fill="url(#grid)"/>
+<g stroke="#8caee1" fill="none" stroke-width="1">
+<path d="M46 34h84M46 175h47M174 196l69-32M76 181l96 21" stroke-dasharray="3 4"/>
+<path d="M54 34v141m-4-137 8-8m-8 149 8-8m15 11 8-4m87 27 8-6m-6 1 76-34m-6-3 7 7M76 180l97 22M241 42h33m-17-16v32" />
+</g>
+<ellipse cx="161" cy="166" rx="92" ry="19" fill="#dfeafc"/>
+<g stroke="#2a5b9e" stroke-width="1.45" stroke-linejoin="round" stroke-linecap="round">
+<path fill="#86a9d9" d="M87 134l11 2-6 37-6-1zM172 153l10-1 1 37-6 2zM219 119l8-4 4 39-6 3zM145 124l7 5-4 21-5-1z"/>
+<path fill="url(#side)" d="M99 101l-2-42q-1-12 10-16l30-10q7-2 16-1l68 10q14 2 13 17l-3 59-55 33z"/>
+<path fill="url(#fabric)" d="M107 47q8-4 20-2l60 10q17 3 15 19l-4 46-80-13-12-46q-2-10 1-14Z"/>
+<path fill="url(#side)" d="M83 97q-1-10 10-14l30-11q13-4 15 9l4 29-50 14Z"/>
+<path fill="#b3cff6" d="M85 117l52-19 91 12-3 22-46 24q-6 3-16 1l-70-13q-8-2-8-11Z"/>
+<path fill="url(#fabric)" d="M100 106l42-16q7-3 19-1l49 9q11 2 8 11l-4 12-45 19-68-12q-10-2-10-12 0-7 9-10Z"/>
+<path fill="none" d="M93 111q0-4 11-2l57 11q9 1 9 10v9"/>
+<path fill="url(#side)" d="M77 96q-1-11 10-12l9 1q8 2 9 13l3 26 62 12 1 21-80-14q-9-2-10-10Z"/>
+<path fill="url(#fabric)" d="M162 114q-1-11 10-15l45-18q19-6 20 10l-2 32q-1 9-8 12l-47 23q-14 6-16-8Z"/>
+<path fill="url(#side)" d="M177 159q7-3 7-14l1-31q0-8-8-12l47-18q11-2 13 7l-2 32q-1 9-8 12Z"/>
+<path fill="none" stroke="#6792ce" stroke-width="1" d="M86 93l3 35q0 8 8 9l59 11m13-38 1 37q0 6 5 5m16-38 39-17m-117-42 66 11q12 2 12 11l-2 12"/>
+</g>
+</svg>

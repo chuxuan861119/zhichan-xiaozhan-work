@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="（用于放置早产婴儿的）恒温箱［医疗设备］" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="79.12" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.23" stroke-linejoin="round" stroke-linecap="round" transform="translate(56.71 -6.55) scale(2.06579)">
+<rect x="21" y="49" width="61" height="34" rx="4"/>
+<rect x="14" y="44" width="73" height="8" rx="3"/>
+<circle cx="27" cy="86" r="6"/>
+<circle fill="#f6faff" cx="27" cy="86" r="3.84"/>
+<circle cx="73" cy="86" r="6"/>
+<circle fill="#f6faff" cx="73" cy="86" r="3.84"/>
+<rect x="26" y="56" width="50" height="10" rx="1"/>
+<rect x="26" y="69" width="50" height="9" rx="1"/>
+<path fill="none" d="M46 61 55 61"/>
+<path fill="none" d="M46 74 55 74"/>
+<path d="M11 45L21 16H79L89 45Z"/>
+<circle cx="35" cy="31" r="10"/>
+<circle fill="#f6faff" cx="35" cy="31" r="6.4"/>
+<circle cx="64" cy="31" r="10"/>
+<circle fill="#f6faff" cx="64" cy="31" r="6.4"/>
+<path fill="none" d="M14 42 86 42"/>
+<rect fill="#638ec8" x="25" y="55" width="23" height="17" rx="3"/>
+<rect x="28" y="58" width="17" height="11" rx="1"/>
+</g>
+</svg>

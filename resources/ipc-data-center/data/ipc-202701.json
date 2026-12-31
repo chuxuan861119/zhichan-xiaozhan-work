@@ -1,0 +1,89 @@
+{
+  "edition": "2027.01",
+  "effective": "2027-01-01",
+  "previous": "2026.01",
+  "officialNotice": "https://www.cnipa.gov.cn/art/2026/12/30/art_75_209918.html",
+  "sources": {
+    "分类表": {
+      "url": "https://www.cnipa.gov.cn/art/2026/12/29/art_3161_209924.html",
+      "payload": "zip",
+      "sha256": "b24e2bbe7e049841a6c017e26dda320a8a320cf386107256b3ffbaa3e6c7968b"
+    },
+    "由旧到新": {
+      "url": "https://www.cnipa.gov.cn/art/2026/12/29/art_3161_209926.html",
+      "payload": "pdf",
+      "sha256": "3ed92388625491c0921cf433ebdbd3dbd24153ee2875e2deb429b780a84e1506"
+    },
+    "由新到旧": {
+      "url": "https://www.cnipa.gov.cn/art/2026/12/29/art_3161_209927.html",
+      "payload": "pdf",
+      "sha256": "e6187ecdaf42e10c097ab7504f9c4aad5d2f5c80c495326476503e9cd34da2fb"
+    },
+    "IPC 2026.01": {
+      "url": "https://www.wipo.int/classifications/data/ipc/ITSupport_and_download_area/20260101/MasterFiles/ipc_scheme_20260101.zip",
+      "payload": "English XML",
+      "sha256": "60abc42ec68c8c8ea789fa5698404fe893a0f9b79156b1d8f2d15318ef6904a3"
+    },
+    "IPC 2027.01": {
+      "url": "https://www.wipo.int/classifications/data/ipc/ITSupport_and_download_area/20270101/MasterFiles/ipc_scheme_20270101.zip",
+      "payload": "English XML",
+      "sha256": "ec8e2976aba9ae215bcb5307efa07866341dbaad322ea67b3428ed90d989076d"
+    },
+    "Compilation": {
+      "url": "https://www.wipo.int/classifications/data/ipc/ITSupport_and_download_area/20270101/compilation_file/ipc_compilation_20270101.zip",
+      "payload": "English XML",
+      "sha256": "5ff837d30083e3b2999aff0668dc9cf36405af90c613cd2d1bb3077952bacad4"
+    },
+    "RCL": {
+      "url": "https://www.wipo.int/classifications/data/ipc/ITSupport_and_download_area/20270101/MasterFiles/ipc_concordancelist_20270101.zip",
+      "payload": "xml",
+      "sha256": "ee5bc0cf945e4eb8fc8c5476b5afd8d249d81846fd75ae42c8816d23777b62cd"
+    }
+  },
+  "counts": {
+    "new": 541,
+    "deleted": 109,
+    "changed": 63,
+    "linksIncludingSelf": 1681,
+    "activeIncludingHeadings": 80577
+  },
+  "sha256SortedLines": {
+    "old": "b156060ea2e2d72b3dd697ff9d4d92e97c52b6f877c8a4e88685f40f1edfaccf",
+    "new": "44871bb92c047ef509f90377cffbdcb54ce470da0df9ae407ba1d56699c70274",
+    "added": "a242702a7b22c9e47aa013f1e91321dd753bacbe07fc250b94b6f41ea41c1e1c",
+    "deleted": "f8a14cd64780532f8ef2bb7567ff55c3ed0721d961c793ac88d97b08e6164de5",
+    "changed": "89bd56b01391a2a735d118e032cc344e6461754257da037741240dc78926cdb7",
+    "pairs": "2e3a7629638a60d5a7c1ffb8279166f7a40b1b408ec65b488cd6c3b61a34f1c1",
+    "titlesUpdated": "0864dc4053a6999c5b748029236e2ce979294441b913e130777f0d82f8a81321",
+    "repairs": "ce34e2ee0d3540690f78cf53d80091de38e94708617fc213f0087f499e6794c6"
+  },
+  "baselineRepairs": {
+    "missing": [
+      "C10L1/24",
+      "C12N9/06",
+      "C12N9/50",
+      "C12N9/80",
+      "C12P19/46",
+      "C12P21/00",
+      "H04L9/08"
+    ],
+    "dotDepth": [
+      "A61K31/545",
+      "C07D451/02",
+      "G01J5/53",
+      "G01S7/4915"
+    ],
+    "titles": [
+      "C12P19/44",
+      "C12P19/64",
+      "H04L9/06",
+      "A61K31/545"
+    ]
+  },
+  "notes": [
+    "由旧到新对照表展开后与 WIPO 一致。由新到旧表第 9 页缺 G02C7/09 对应 G02C7/02，按前两者保留。",
+    "A61C8/34、H01M10/48 的中文表交叉引用末尾截断，按 WIPO 修订文件补齐 A61C8/33、H01M50/569。A45B 补闭括号。",
+    "小类 B25J 与 B70J、B70R 的导航按组级对应归纳，未计入官方转移对数。",
+    "旧库修正单列。C12P19/44、C12P19/64、H04L9/06 原标题错置为后一行编号。A61K31/545 补回环系文字，词典仅展示文字，不含化学结构图。"
+  ]
+}

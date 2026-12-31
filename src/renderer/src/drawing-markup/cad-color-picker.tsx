@@ -1,9 +1,9 @@
-import { useEditorSessionVisible } from "../shared/editor-session-scope";
 import { ChevronDown } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CustomColorPopup } from "../editor/ui/custom-color-popup";
 import { TextColorPalette } from "../editor/ui/text-color-palette";
+import { useEditorSessionVisible } from "../shared/editor-session-scope";
 import { SpatialPresence } from "../shared/spatial-presence";
 import "../editor/ui/text-color-picker.css";
 

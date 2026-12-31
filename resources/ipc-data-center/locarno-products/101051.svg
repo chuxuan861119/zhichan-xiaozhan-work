@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="冰箱用储藏容器" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="166.56" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.14" stroke-linejoin="round" stroke-linecap="round" transform="translate(41.38 -8.25) scale(2.2381)">
+<path fill="#f6faff" d="M13 36 25 28.2 93 28.2 81 36Z"/>
+<path fill="url(#edge)" d="M81 36 93 28.2 93 71.2 81 79Z"/>
+<rect x="13" y="36" width="68" height="43" rx="0"/>
+<path fill="#f6faff" d="M11 30 23 22.2 95 22.2 83 30Z"/>
+<path fill="url(#edge)" d="M83 30 95 22.2 95 31.2 83 39Z"/>
+<rect fill="url(#edge)" x="11" y="30" width="72" height="9" rx="0"/>
+<rect fill="url(#edge)" x="36" y="42" width="25" height="7" rx="2"/>
+<path fill="none" d="M21 56v18M28 56v18M35 56v18M42 56v18M49 56v18M56 56v18M63 56v18M70 56v18M77 56v18"/>
+</g>
+</svg>

@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 224" aria-label="挖掘机" role="img">
+<defs>
+<pattern id="grid" width="17" height="17" patternUnits="userSpaceOnUse">
+<path d="M17 0H0v17" stroke="#d9e7fa" fill="none" stroke-width=".85"/>
+</pattern>
+</defs>
+<rect width="320" y="10" height="204" fill="url(#grid)"/>
+<g stroke="#8caee1" fill="none" stroke-width="1">
+<path d="M46 34h84M46 175h47M174 196l69-32M76 181l96 21" stroke-dasharray="3 4"/>
+<path d="M54 34v141m-4-137 8-8m-8 149 8-8m15 11 8-4m87 27 8-6m-6 1 76-34m-6-3 7 7M76 180l97 22M241 42h33m-17-16v32" />
+</g>
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="72.82" ry="8" fill="#dfeafc"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width=".96" stroke-linejoin="round" stroke-linecap="round" transform="translate(51.82 13.1) scale(1.91463)">
+<rect fill="url(#edge)" x="18" y="69" width="68" height="20" rx="10"/>
+<circle cx="28" cy="79" r="7"/>
+<circle cx="40" cy="79" r="7"/>
+<circle cx="52" cy="79" r="7"/>
+<circle cx="64" cy="79" r="7"/>
+<circle cx="76" cy="79" r="7"/>
+<path fill="#f6faff" d="M19 57 25 53.1 83 53.1 77 57Z"/>
+<path fill="url(#edge)" d="M77 57 83 53.1 83 63.1 77 67Z"/>
+<rect x="19" y="57" width="58" height="10" rx="0"/>
+<path d="M22 56V31Q29 27 47 30L53 56Z"/>
+<path fill="url(#edge)" d="M26 34 43 34 47 48 26 48Z"/>
+<path d="M50 54L66 7L80 13L95 52L89 54L73 20L61 57Z"/>
+<path fill="url(#edge)" d="M88 47Q105 72 75 66L67 60L83 58Z"/>
+<path fill="none" d="M48 51L61 11L68 12M80 15L94 39"/>
+<circle fill="#638ec8" cx="70" cy="15" r="3"/>
+</g>
+</svg>

@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="电力配电设备" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="68.32" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.19" stroke-linejoin="round" stroke-linecap="round" transform="translate(52.47 -2.53) scale(2.15068)">
+<rect x="18" y="13.5" width="64" height="73" rx="6"/>
+<rect fill="#f6faff" x="22" y="21" width="46" height="24" rx="2"/>
+<g transform="translate(0 0)">
+<g transform="translate(0 0)">
+<rect fill="url(#edge)" x="29" y="51" width="7" height="13" rx="2"/>
+</g>
+<g transform="translate(11 0)">
+<rect fill="url(#edge)" x="29" y="51" width="7" height="13" rx="2"/>
+</g>
+<g transform="translate(22 0)">
+<rect fill="url(#edge)" x="29" y="51" width="7" height="13" rx="2"/>
+</g>
+<g transform="translate(33 0)">
+<rect fill="url(#edge)" x="29" y="51" width="7" height="13" rx="2"/>
+</g>
+</g>
+<g transform="translate(0 15)">
+<g transform="translate(0 0)">
+<rect fill="url(#edge)" x="29" y="51" width="7" height="13" rx="2"/>
+</g>
+<g transform="translate(11 0)">
+<rect fill="url(#edge)" x="29" y="51" width="7" height="13" rx="2"/>
+</g>
+<g transform="translate(22 0)">
+<rect fill="url(#edge)" x="29" y="51" width="7" height="13" rx="2"/>
+</g>
+<g transform="translate(33 0)">
+<rect fill="url(#edge)" x="29" y="51" width="7" height="13" rx="2"/>
+</g>
+</g>
+</g>
+</svg>

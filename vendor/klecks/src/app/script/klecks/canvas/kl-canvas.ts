@@ -353,7 +353,7 @@ export class KlCanvas {
             hasClipping?: boolean;
             isVisible: boolean;
             opacity: number;
-            image: HTMLCanvasElement | HTMLImageElement | ((ctx: CanvasRenderingContext2D) => void);
+            image?: HTMLCanvasElement | HTMLImageElement | ((ctx: CanvasRenderingContext2D) => void);
         },
     ): false | number {
         if (this.isLayerLimitReached()) {
@@ -363,7 +363,7 @@ export class KlCanvas {
 
         const canvas = BB.canvas(this.width, this.height);
         const context = BB.ctx(canvas);
-        if (data) {
+        if (data?.image) {
             if (typeof data.image === 'function') {
                 data.image(context);
             } else {
@@ -407,7 +407,7 @@ export class KlCanvas {
                     {
                         layerId,
                         attributes: 'all',
-                        tiles: data
+                        tiles: data?.image
                             ? undefined
                             : createFillColorTiles(this.width, this.height, 'transparent'),
                     },

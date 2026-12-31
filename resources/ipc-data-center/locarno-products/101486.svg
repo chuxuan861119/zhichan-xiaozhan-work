@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="张力调节器，拉环" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="171.66" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.11" stroke-linejoin="round" stroke-linecap="round" transform="translate(45.55 -9.05) scale(2.28891)">
+<g transform="rotate(-32 50 50)">
+<circle cx="15" cy="50" r="11"/>
+<circle fill="#f6faff" cx="15" cy="50" r="7"/>
+<rect x="24" y="46" width="14" height="8" rx="1"/>
+<g transform="translate(100 0) scale(-1 1)">
+<circle cx="15" cy="50" r="11"/>
+<circle fill="#f6faff" cx="15" cy="50" r="7"/>
+<rect x="24" y="46" width="14" height="8" rx="1"/>
+</g>
+<rect x="33" y="37" width="34" height="26" rx="9"/>
+<rect fill="#f6faff" x="39" y="44" width="22" height="12" rx="5"/>
+</g>
+</g>
+</svg>

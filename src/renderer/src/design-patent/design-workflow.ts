@@ -1,10 +1,14 @@
+import { CORRECTION_ISSUE_CODES } from "../../../shared/patent/design-export-warnings";
+import {
+  isHeldForOmittedView,
+  resolvedOrthographicOmissions,
+} from "../../../shared/patent/design-omission-status";
 import {
   type DesignPatent,
   type DesignPatentIssue,
   inspectDesignPatent,
   isAssignedDesignView,
 } from "../../../shared/patent/design-patent";
-import { isHeldForOmittedView, resolvedOrthographicOmissions } from "./design-omission-status";
 
 export const DESIGN_WORKFLOW_STEPS = ["images", "correction", "brief", "review"] as const;
 export type DesignWorkflowStep = (typeof DESIGN_WORKFLOW_STEPS)[number];
@@ -18,13 +22,7 @@ const IMAGE_ISSUE_CODES = new Set<DesignPatentIssue["code"]>([
   "missing-view-explanation",
   "unassigned-images",
 ]);
-const CORRECTION_ISSUE_CODES = new Set<DesignPatentIssue["code"]>([
-  "subject-bounds-unavailable",
-  "subject-bounds-unconfirmed",
-  "view-width-mismatch",
-  "view-height-mismatch",
-  "view-depth-mismatch",
-]);
+
 const BRIEF_ISSUE_CODES = new Set<DesignPatentIssue["code"]>([
   "missing-representative-view",
   "missing-product-use",

@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="吸入器，哮喘用吸入器" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="56.79" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.25" stroke-linejoin="round" stroke-linecap="round" transform="translate(42.3 9.51) scale(2.04694)">
+<rect x="30" y="21" width="31" height="62" rx="6"/>
+<path d="M32 12v17a13 3.7 0 0 0 26 0V12"/>
+<ellipse fill="#f6faff" cx="45" cy="12" rx="13" ry="3.7"/>
+<rect x="39" y="61" width="41" height="22" rx="4"/>
+<rect fill="url(#edge)" x="71" y="59" width="14" height="26" rx="4"/>
+<circle cx="45" cy="44" r="9"/>
+<circle fill="#f6faff" cx="45" cy="44" r="5.76"/>
+</g>
+</svg>

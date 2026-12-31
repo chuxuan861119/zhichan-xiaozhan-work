@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 224" aria-label="撕页式日历" role="img">
+<defs>
+<pattern id="grid" width="17" height="17" patternUnits="userSpaceOnUse">
+<path d="M17 0H0v17" stroke="#d9e7fa" fill="none" stroke-width=".85"/>
+</pattern>
+</defs>
+<rect width="320" y="10" height="204" fill="url(#grid)"/>
+<g stroke="#8caee1" fill="none" stroke-width="1">
+<path d="M46 34h84M46 175h47M174 196l69-32M76 181l96 21" stroke-dasharray="3 4"/>
+<path d="M54 34v141m-4-137 8-8m-8 149 8-8m15 11 8-4m87 27 8-6m-6 1 76-34m-6-3 7 7M76 180l97 22M241 42h33m-17-16v32" />
+</g>
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="76.26" ry="8" fill="#dfeafc"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width=".96" stroke-linejoin="round" stroke-linecap="round" transform="translate(51.15 5.57) scale(2.09333)">
+<path fill="#f6faff" d="M15 21 21 17.1 89 17.1 83 21Z"/>
+<path fill="url(#edge)" d="M83 21 89 17.1 89 81.1 83 85Z"/>
+<rect x="15" y="21" width="68" height="64" rx="0"/>
+<rect fill="url(#edge)" x="15" y="21" width="68" height="16" rx="1"/>
+<rect fill="#f6faff" x="21" y="10" width="5" height="19" rx="2"/>
+<rect fill="#f6faff" x="34" y="10" width="5" height="19" rx="2"/>
+<rect fill="#f6faff" x="47" y="10" width="5" height="19" rx="2"/>
+<rect fill="#f6faff" x="60" y="10" width="5" height="19" rx="2"/>
+<rect fill="#f6faff" x="73" y="10" width="5" height="19" rx="2"/>
+<path fill="#638ec8" d="M26 50L36 44H42V74H34V54L26 58ZM48 44H72V49L60 74H52L64 51H48Z"/>
+<path d="M83 70L67 85L67 70Z"/>
+</g>
+</svg>

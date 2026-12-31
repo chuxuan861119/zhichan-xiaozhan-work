@@ -61,7 +61,7 @@
   }
   .window-shell:not(.is-library-active):has(> .patent-tabs),
   .window-shell.is-library-active:has(.library-shell) {
-    .ipc-data-center-trigger {
+    :is(.ipc-data-center-trigger, .work-policy-trigger) {
       width: 28px;
       padding-inline: 0;
       justify-content: center;

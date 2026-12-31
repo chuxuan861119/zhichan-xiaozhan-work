@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="埙［乐器］" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="65.73" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.32" stroke-linejoin="round" stroke-linecap="round" transform="translate(63.09 10.99) scale(1.93827)">
+<path d="M44 11H56Q81 31 84 61Q85 83 68 89H32Q15 83 16 61Q19 31 44 11Z"/>
+<ellipse cx="50" cy="11" rx="6" ry="3"/>
+<circle fill="#638ec8" cx="34" cy="50" r="4"/>
+<circle fill="#638ec8" cx="50" cy="50" r="4"/>
+<circle fill="#638ec8" cx="66" cy="50" r="4"/>
+<circle fill="#638ec8" cx="33" cy="68" r="4"/>
+<circle fill="#638ec8" cx="50" cy="68" r="4"/>
+<circle fill="#638ec8" cx="67" cy="68" r="4"/>
+<circle fill="#638ec8" cx="42" cy="33" r="3"/>
+<circle fill="#638ec8" cx="58" cy="33" r="3"/>
+</g>
+</svg>

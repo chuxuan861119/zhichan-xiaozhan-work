@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="道路划线设备" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="82.5" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.33" stroke-linejoin="round" stroke-linecap="round" transform="translate(60.44 9.27) scale(1.91463)">
+<circle fill="#638ec8" cx="25" cy="78" r="12"/>
+<circle fill="#f6faff" cx="25" cy="78" r="7.68"/>
+<circle fill="url(#edge)" cx="25" cy="78" r="3.48"/>
+<g transform="translate(100 0) scale(-1 1)">
+<circle fill="#638ec8" cx="25" cy="78" r="12"/>
+<circle fill="#f6faff" cx="25" cy="78" r="7.68"/>
+<circle fill="url(#edge)" cx="25" cy="78" r="3.48"/>
+</g>
+<rect x="22" y="47" width="56" height="23" rx="1"/>
+<path d="M35 24v21a15 4.27 0 0 0 30 0V24"/>
+<ellipse fill="#f6faff" cx="50" cy="24" rx="15" ry="4.27"/>
+<path fill="none" d="M67 48L86 9H96M24 62L8 81V91"/>
+</g>
+</svg>

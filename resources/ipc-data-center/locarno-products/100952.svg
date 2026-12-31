@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="洗菜篮" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="160.57" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.09" stroke-linejoin="round" stroke-linecap="round" transform="translate(42.5 -23.08) scale(2.35)">
+<path d="M10 39Q17 79 50 79Q83 79 90 39Z"/>
+<ellipse fill="#f6faff" cx="50" cy="39" rx="40" ry="9"/>
+<path fill="none" d="M25 47v21M30 47v21M35 47v21M40 47v21M45 47v21M50 47v21M55 47v21M60 47v21M65 47v21M70 47v21M75 47v21"/>
+<path fill="none" d="M24 50h52M24 56h52M24 62h52M24 68h52"/>
+</g>
+</svg>

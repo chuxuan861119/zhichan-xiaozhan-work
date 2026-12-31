@@ -1,6 +1,7 @@
 import { type RefObject, useEffect, useRef } from "react";
-import { focusableElements, isVisibleControl } from "./focusable-elements";
 import { useEditorSessionVisible } from "./editor-session-scope";
+import { focusableElements, isVisibleControl } from "./focusable-elements";
+import { isTabletInteraction, isTextEntry } from "./tablet-input";
 
 type UseModalDialogOptions = {
   open: boolean;
@@ -48,7 +49,7 @@ export function useModalDialog({
           : undefined) ??
         (container ? focusableElements(container)[0] : undefined) ??
         container;
-      target?.focus();
+      (isTabletInteraction() && isTextEntry(target ?? null) ? container : target)?.focus();
     });
 
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -94,7 +95,11 @@ export function useModalDialog({
       const stackIndex = modalStack.lastIndexOf(modalToken);
       if (stackIndex >= 0) modalStack.splice(stackIndex, 1);
       // Restore keyboard focus without scrolling the document (or its virtual columns).
-      if (previouslyFocused instanceof HTMLElement && isVisibleControl(previouslyFocused))
+      if (
+        previouslyFocused instanceof HTMLElement &&
+        isVisibleControl(previouslyFocused) &&
+        !(isTabletInteraction() && isTextEntry(previouslyFocused))
+      )
         previouslyFocused.focus({ preventScroll: true });
     };
   }, [containerRef, initialFocusRef, open]);

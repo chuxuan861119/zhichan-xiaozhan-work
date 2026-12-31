@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="挞盘，派盘" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="157.72" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1" stroke-linejoin="round" stroke-linecap="round" transform="translate(32.97 -24.57) scale(2.54054)">
+<path d="M13 40v22a37 10.54 0 0 0 74 0V40"/>
+<ellipse fill="#f6faff" cx="50" cy="40" rx="37" ry="10.54"/>
+<path fill="none" d="M20 47v17M26 47v17M32 47v17M38 47v17M44 47v17M50 47v17M56 47v17M62 47v17M68 47v17M74 47v17M80 47v17"/>
+<ellipse fill="url(#edge)" cx="50" cy="40" rx="31" ry="7"/>
+</g>
+</svg>

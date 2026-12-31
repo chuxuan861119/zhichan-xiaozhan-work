@@ -132,3 +132,35 @@ test("withdrawal persistence failure is visible and offers retry", async () => {
   expect(await screen.findByRole("button", { name: "重试保存关闭选项" })).toBeDefined();
   expect(screen.getByRole("alert").textContent).toContain("未保存");
 });
+
+test("参与使用统计同时控制地区统计，保留独立的运行质量选项", async () => {
+  const { choose, changed } = fixture({ accepted: true });
+  const toggle = await screen.findByRole("switch", { name: "参与使用统计" });
+  act(() => changed({ protocol: 6, regionSharing: true, diagnostics: false }));
+  expect(screen.getByText(/使用统计包含地区分布/)).toBeDefined();
+  expect(screen.queryByRole("checkbox", { name: /参与地区统计/ })).toBeNull();
+  expect(screen.getByRole("checkbox", { name: /参与功能和运行质量统计/ })).toHaveProperty(
+    "checked",
+    false,
+  );
+  fireEvent.click(toggle);
+  await waitFor(() => expect(choose).toHaveBeenCalledWith({ enabled: false }));
+  await waitFor(() => expect(toggle).toHaveProperty("checked", false));
+  fireEvent.click(toggle);
+  await waitFor(() => expect(choose).toHaveBeenLastCalledWith({ enabled: true }));
+});
+
+test("新版未参与用户可在阅读开关说明后一次开启两项统计", async () => {
+  const { choose, changed } = fixture({ enabled: false });
+  const toggle = await screen.findByRole("switch", { name: "参与使用统计" });
+  act(() => changed({ protocol: 6, regionSharing: false }));
+  expect(screen.getByText(/使用统计包含地区分布/)).toBeDefined();
+  fireEvent.click(toggle);
+  await waitFor(() =>
+    expect(choose).toHaveBeenCalledExactlyOnceWith({
+      enabled: true,
+      noticeVersion: USAGE_NOTICE_VERSION,
+    }),
+  );
+  expect(screen.queryByRole("region", { name: "使用统计告知" })).toBeNull();
+});

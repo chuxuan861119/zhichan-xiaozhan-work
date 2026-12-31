@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="饲养蜂王用房" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="66.36" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.17" stroke-linejoin="round" stroke-linecap="round" transform="translate(50.67 -4.33) scale(2.18663)">
+<path fill="#f6faff" d="M19.5 21.9 31.5 14.1 80.5 14.1 68.5 21.9Z"/>
+<path fill="url(#edge)" d="M68.5 21.9 80.5 14.1 80.5 78.1 68.5 85.9Z"/>
+<rect x="19.5" y="21.9" width="49" height="64" rx="0"/>
+<path fill="none" d="M24 25v52M31 25v52M38 25v52M45 25v52M52 25v52M59 25v52"/>
+<ellipse fill="url(#edge)" cx="43" cy="52" rx="8" ry="13"/>
+</g>
+</svg>

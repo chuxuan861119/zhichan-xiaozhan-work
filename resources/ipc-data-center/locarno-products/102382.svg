@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="继电器" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="63.19" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.13" stroke-linejoin="round" stroke-linecap="round" transform="translate(47.05 -28.85) scale(2.25899)">
+<path fill="#f6faff" d="M22 31 32 24.5 78 24.5 68 31Z"/>
+<path fill="url(#edge)" d="M68 31 78 24.5 78 70.5 68 77Z"/>
+<rect x="22" y="31" width="46" height="46" rx="0"/>
+<rect fill="#f6faff" x="28.5" y="38" width="33" height="24" rx="2"/>
+<path fill="none" d="M32 77v17M41 77v17M50 77v17M59 77v17"/>
+<path fill="none" d="M32 40v20M37 40v20M42 40v20M47 40v20M52 40v20M57 40v20"/>
+</g>
+</svg>

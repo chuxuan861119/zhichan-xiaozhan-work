@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="酒器盖" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="169.27" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="0.87" stroke-linejoin="round" stroke-linecap="round" transform="translate(13.12 -22.96) scale(2.9375)">
+<path d="M18 40v17a32 9.12 0 0 0 64 0V40"/>
+<ellipse fill="#f6faff" cx="50" cy="40" rx="32" ry="9.12"/>
+<path fill="url(#edge)" d="M38 34v6a12 3.42 0 0 0 24 0V34"/>
+<ellipse fill="#f6faff" cx="50" cy="34" rx="12" ry="3.42"/>
+<ellipse cx="50" cy="28" rx="7" ry="7"/>
+</g>
+</svg>

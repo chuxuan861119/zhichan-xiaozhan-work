@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="输血和采血设备" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="71.53" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.41" stroke-linejoin="round" stroke-linecap="round" transform="translate(67.8 9.94) scale(1.80792)">
+<path fill="none" d="M38 87 38 11 83 11"/>
+<path fill="none" d="M11 87 61 87"/>
+<g transform="translate(33 7) scale(0.72)">
+<circle cx="50" cy="8" r="5"/>
+<circle fill="#f6faff" cx="50" cy="8" r="3.2"/>
+<rect x="27" y="12" width="46" height="60" rx="7"/>
+<rect fill="url(#edge)" x="33" y="27" width="34" height="37" rx="4"/>
+<rect x="39" y="70" width="8" height="10" rx="1"/>
+<rect x="54" y="70" width="8" height="11" rx="1"/>
+<path fill="none" d="M40 36h11M40 42h11M40 48h11M40 54h11"/>
+</g>
+<path fill="none" d="M64 63 64 80 91 80"/>
+<path d="M63 64v10a5 1.42 0 0 0 10 0V64"/>
+<ellipse fill="#f6faff" cx="68" cy="64" rx="5" ry="1.42"/>
+<circle cx="17" cy="92" r="4"/>
+<circle fill="#f6faff" cx="17" cy="92" r="2.56"/>
+<circle cx="57" cy="92" r="4"/>
+<circle fill="#f6faff" cx="57" cy="92" r="2.56"/>
+</g>
+</svg>

@@ -2,7 +2,7 @@ import {
   type AutoTrimOptions,
   AutoTrimOptionsSchema,
 } from "../../../../shared/settings/design-auto-trim";
-import type { WhitespaceBounds } from "./klecks-whitespace";
+import { scanWhitespace, type WhitespaceBounds } from "./klecks-whitespace";
 export async function scanTrimEdges(
   source: { width: number; height: number; data: Uint8ClampedArray },
   options: AutoTrimOptions,
@@ -21,6 +21,9 @@ export async function scanTrimEdges(
     data.length !== width * height * 4
   )
     throw Error("裁剪图像参数无效。");
+  // White may be real artwork in a cutout. Only opaque images use white as
+  // the automatic backdrop; otherwise preserve every nontransparent pixel.
+  let opaque = true;
   let left = width,
     top = height,
     right = -1,
@@ -30,6 +33,7 @@ export async function scanTrimEdges(
     if (signal?.aborted) throw new DOMException("已取消", "AbortError");
     for (let x = 0; x < width; x++) {
       const p = (y * width + x) * 4;
+      if (data[p + 3] !== 255) opaque = false;
       if (data[p + 3] === 0) continue;
       left = Math.min(left, x);
       right = Math.max(right, x);
@@ -48,6 +52,8 @@ export async function scanTrimEdges(
     width: right - left + 1,
     height: bottom - top + 1,
   };
+  if (settings.mode === "auto")
+    return opaque ? scanWhitespace(source, settings.tolerance, signal) : transparentBounds;
   if (settings.mode === "transparent") return transparentBounds;
   // Sample the content's corners, not a fixed user-selected color. Testing all
   // distinct candidates avoids treating an isolated corner mark as the backdrop.

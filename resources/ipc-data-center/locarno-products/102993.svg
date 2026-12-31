@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="铅版印刷机和设备" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="82.1" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round" transform="translate(54.98 -3.2) scale(2.12162)">
+<path fill="#f6faff" d="M10 79 18 73.8 89 73.8 81 79Z"/>
+<path fill="url(#edge)" d="M81 79 89 73.8 89 82.8 81 88Z"/>
+<rect x="10" y="79" width="71" height="9" rx="0"/>
+<rect x="68" y="15" width="11" height="63" rx="1"/>
+<path fill="#f6faff" d="M20 20 28 14.8 86 14.8 78 20Z"/>
+<path fill="url(#edge)" d="M78 20 86 14.8 86 31.8 78 37Z"/>
+<rect x="20" y="20" width="58" height="17" rx="0"/>
+<rect x="33" y="38" width="21" height="17" rx="1"/>
+<rect x="22" y="55" width="43" height="7" rx="1"/>
+<circle cx="60" cy="29" r="15"/>
+<circle fill="#f6faff" cx="60" cy="29" r="9.6"/>
+<circle cx="60" cy="29" r="6"/>
+<circle fill="#f6faff" cx="60" cy="29" r="3.84"/>
+<rect x="19" y="68" width="46" height="9" rx="1"/>
+<path fill="none" d="M25 69v7M30 69v7M35 69v7M40 69v7M45 69v7M50 69v7M55 69v7"/>
+</g>
+</svg>

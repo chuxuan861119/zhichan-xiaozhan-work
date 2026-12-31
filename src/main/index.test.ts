@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => {
     on: vi.fn((event: string, listener: (...args: unknown[]) => void) => {
       windowListeners.set(event, listener);
     }),
-    webContents: { send: vi.fn() },
+    webContents: { send: vi.fn(), on: vi.fn() },
   };
   const replacementWindow = {
     isDestroyed: vi.fn(() => false),
@@ -21,7 +21,7 @@ const mocks = vi.hoisted(() => {
     show: vi.fn(),
     focus: vi.fn(),
     on: vi.fn(),
-    webContents: { send: vi.fn() },
+    webContents: { send: vi.fn(), on: vi.fn() },
   };
   const startupEvents: string[] = [];
   const runtimePatents = { kind: "runtime-patents" };

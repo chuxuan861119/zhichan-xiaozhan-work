@@ -2,7 +2,7 @@ import type { THistoryEntryLayerTile } from '../app/script/klecks/history/histor
 import { createImageDataTile, getTileSize } from '../app/script/klecks/history/image-data-tile';
 import { HISTORY_TILE_SIZE } from '../app/script/klecks/history/kl-history';
 
-type TileRect = { x: number; y: number; width: number; height: number };
+export type TileRect = { x: number; y: number; width: number; height: number };
 
 function mapTiles<T>(
     canvas: HTMLCanvasElement,
@@ -42,11 +42,19 @@ function hasCoverage({data}: ImageData): boolean {
     return false;
 }
 
+function overlaps(tile: TileRect, area: TileRect): boolean {
+    return tile.x < area.x + area.width && tile.x + tile.width > area.x &&
+        tile.y < area.y + area.height && tile.y + tile.height > area.y;
+}
+
 /** A tile array with undefined entries reuses pixels from the previous history state. */
-export function layerPixelDelta(before: HTMLCanvasElement, after: HTMLCanvasElement) {
+export function layerPixelDelta(before: HTMLCanvasElement, after: HTMLCanvasElement, areas?: TileRect[]) {
     const previous = before.getContext('2d')!;
     const next = after.getContext('2d')!;
-    return mapTiles(before, (rect) => changedTile(readTile(previous, rect), readTile(next, rect)));
+    return mapTiles(before, (rect) => {
+        if (areas && !areas.some(area => overlaps(rect, area))) return undefined;
+        return changedTile(readTile(previous, rect), readTile(next, rect));
+    });
 }
 
 /** Clear only the covered pixels, preparing the delta before updating the live layer. */
@@ -54,13 +62,17 @@ export function clearedLayerTiles(
     source: HTMLCanvasElement,
     mask: HTMLCanvasElement | null,
     background: string | null,
+    area?: TileRect,
 ) {
     const previous = source.getContext('2d')!;
-    const maskContext = mask?.getContext('2d');
+    // For bounded shapes, the final tile comparison already detects holes.
+    // Avoid a third GPU read for each tile in the small edit area.
+    const maskContext = area ? null : mask?.getContext('2d');
     const scratch = document.createElement('canvas');
     const fill = document.createElement('canvas');
     try {
         return mapTiles(source, (rect) => {
+            if (area && !overlaps(rect, area)) return undefined;
             const { x, y, width, height } = rect;
             // An empty mask tile cannot change pixels, even with feathering,
             // raster selections or combinations of several selection shapes.

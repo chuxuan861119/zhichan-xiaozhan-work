@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="电流逆变器，变流器" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="155.4" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.18" stroke-linejoin="round" stroke-linecap="round" transform="translate(51.95 -4.67) scale(2.16092)">
+<path fill="#f6faff" d="M6.5 33 16.5 26.5 93.5 26.5 83.5 33Z"/>
+<path fill="url(#edge)" d="M83.5 33 93.5 26.5 93.5 68.5 83.5 75Z"/>
+<rect x="6.5" y="33" width="77" height="42" rx="0"/>
+<path fill="none" d="M13 34v38M18 34v38M23 34v38M28 34v38M33 34v38M38 34v38M43 34v38M48 34v38M53 34v38"/>
+<rect x="58" y="36" width="18" height="29" rx="5"/>
+<g transform="translate(48 32) scale(0.36)">
+<path fill="url(#edge)" d="M56 21L30 56H47L41 80L70 41H54Z"/>
+</g>
+</g>
+</svg>

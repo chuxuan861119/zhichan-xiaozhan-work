@@ -11,6 +11,7 @@ export function sendUsageAggregate(
   endpoint: string,
   payload: DailyAggregate | InstallationUsage,
   signal: AbortSignal,
+  regionSharing = false,
 ): Promise<number> {
   const body = JSON.stringify(
     payload.schema_version === 6
@@ -27,6 +28,9 @@ export function sendUsageAggregate(
         signal,
         agent: false,
         headers: {
+          ...(regionSharing && payload.schema_version === 6 && payload.live
+            ? { "X-Usage-Region": "province-v1" }
+            : {}),
           "Content-Type": "application/json",
           "Content-Length": Buffer.byteLength(body),
           "User-Agent": `UsageStatistics/${payload.schema_version}`,

@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="干草翻晒机［机械］" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="172.07" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.12" stroke-linejoin="round" stroke-linecap="round" transform="translate(46.36 -6.43) scale(2.27275)">
+<rect x="10" y="36" width="80" height="9" rx="5"/>
+<path fill="none" d="M36 36L50 19L64 36"/>
+<circle fill="url(#edge)" cx="28" cy="60" r="19"/>
+<circle fill="#f6faff" cx="28" cy="60" r="16"/>
+<g transform="rotate(0 28 60)">
+<path fill="none" d="M28 60 28 44"/>
+</g>
+<g transform="rotate(40 28 60)">
+<path fill="none" d="M28 60 28 44"/>
+</g>
+<g transform="rotate(80 28 60)">
+<path fill="none" d="M28 60 28 44"/>
+</g>
+<g transform="rotate(120 28 60)">
+<path fill="none" d="M28 60 28 44"/>
+</g>
+<g transform="rotate(160 28 60)">
+<path fill="none" d="M28 60 28 44"/>
+</g>
+<g transform="rotate(200 28 60)">
+<path fill="none" d="M28 60 28 44"/>
+</g>
+<g transform="rotate(240 28 60)">
+<path fill="none" d="M28 60 28 44"/>
+</g>
+<g transform="rotate(280 28 60)">
+<path fill="none" d="M28 60 28 44"/>
+</g>
+<g transform="rotate(320 28 60)">
+<path fill="none" d="M28 60 28 44"/>
+</g>
+<circle cx="28" cy="60" r="3"/>
+<path fill="none" d="M28 40V30"/>
+<g transform="translate(100 0) scale(-1 1)">
+<circle fill="url(#edge)" cx="28" cy="60" r="19"/>
+<circle fill="#f6faff" cx="28" cy="60" r="16"/>
+<g transform="rotate(0 28 60)">
+<path fill="none" d="M28 60 28 44"/>
+</g>
+<g transform="rotate(40 28 60)">
+<path fill="none" d="M28 60 28 44"/>
+</g>
+<g transform="rotate(80 28 60)">
+<path fill="none" d="M28 60 28 44"/>
+</g>
+<g transform="rotate(120 28 60)">
+<path fill="none" d="M28 60 28 44"/>
+</g>
+<g transform="rotate(160 28 60)">
+<path fill="none" d="M28 60 28 44"/>
+</g>
+<g transform="rotate(200 28 60)">
+<path fill="none" d="M28 60 28 44"/>
+</g>
+<g transform="rotate(240 28 60)">
+<path fill="none" d="M28 60 28 44"/>
+</g>
+<g transform="rotate(280 28 60)">
+<path fill="none" d="M28 60 28 44"/>
+</g>
+<g transform="rotate(320 28 60)">
+<path fill="none" d="M28 60 28 44"/>
+</g>
+<circle cx="28" cy="60" r="3"/>
+<path fill="none" d="M28 40V30"/>
+</g>
+</g>
+</svg>

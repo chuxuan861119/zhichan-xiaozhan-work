@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="尤克里里琴，夏威夷四弦琴" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="59.93" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.27" stroke-linejoin="round" stroke-linecap="round" transform="translate(50.4 3.56) scale(2.00857)">
+<g transform="rotate(-27 50 50)">
+<g transform="translate(9 6) scale(.82 .9)">
+<path d="M50 39C7 34 44 54 28 62C5 80 35 94 50 94C65 94 95 80 72 62C56 54 93 34 50 39Z"/>
+<rect fill="url(#edge)" x="45" y="9" width="10" height="59" rx="1"/>
+<rect x="43" y="4" width="14" height="15" rx="1"/>
+<path fill="none" d="M45 21h10M45 26h10M45 31h10M45 36h10M45 41h10M45 46h10"/>
+<circle fill="#638ec8" cx="41" cy="8" r="2"/>
+<circle fill="#638ec8" cx="41" cy="15" r="2"/>
+<g transform="translate(100 0) scale(-1 1)">
+<circle fill="#638ec8" cx="41" cy="8" r="2"/>
+<circle fill="#638ec8" cx="41" cy="15" r="2"/>
+</g>
+<circle fill="url(#edge)" cx="50" cy="60" r="9"/>
+<rect x="38" y="80" width="24" height="4" rx="1"/>
+<path fill="none" d="M47 10v70M50 10v70M53 10v70"/>
+</g>
+<rect fill="url(#edge)" x="63" y="58" width="7" height="12" rx="3"/>
+</g>
+</g>
+</svg>

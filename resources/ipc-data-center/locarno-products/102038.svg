@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="铁路客车连接平台" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="174.1" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.06" stroke-linejoin="round" stroke-linecap="round" transform="translate(39.49 -9.49) scale(2.41026)">
+<rect x="11" y="18" width="13" height="59" rx="1"/>
+<path fill="none" d="M23 23v39M27 23v39M31 23v39"/>
+<g transform="translate(100 0) scale(-1 1)">
+<rect x="11" y="18" width="13" height="59" rx="1"/>
+<path fill="none" d="M23 23v39M27 23v39M31 23v39"/>
+</g>
+<path fill="#f6faff" d="M11.5 66.5 21.5 60 88.5 60 78.5 66.5Z"/>
+<path fill="url(#edge)" d="M78.5 66.5 88.5 60 88.5 69 78.5 75.5Z"/>
+<rect x="11.5" y="66.5" width="67" height="9" rx="0"/>
+<rect x="31" y="37" width="38" height="4" rx="4"/>
+</g>
+</svg>

@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="稳定器［电力］" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="145.87" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.23" stroke-linejoin="round" stroke-linecap="round" transform="translate(56.7 4.29) scale(2.06593)">
+<path fill="#f6faff" d="M4.5 38.5 14.5 32 95.5 32 85.5 38.5Z"/>
+<path fill="url(#edge)" d="M85.5 38.5 95.5 32 95.5 63 85.5 69.5Z"/>
+<rect x="4.5" y="38.5" width="81" height="31" rx="0"/>
+<rect fill="#f6faff" x="14" y="45" width="29" height="16" rx="3"/>
+<circle fill="#638ec8" cx="54" cy="53" r="4"/>
+<circle fill="#638ec8" cx="64" cy="53" r="4"/>
+<circle fill="#638ec8" cx="74" cy="53" r="4"/>
+<path fill="none" d="M23 28v11M32 28v11M41 28v11M50 28v11M59 28v11M68 28v11M77 28v11"/>
+</g>
+</svg>

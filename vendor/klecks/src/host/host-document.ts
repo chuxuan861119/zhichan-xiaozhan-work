@@ -11,7 +11,7 @@ import { MultiPolygon, union, difference, intersection } from 'polygon-clipping'
 import { selectionWithinCanvas } from './selection-bounds';
 import { createLayerMap } from '../app/script/klecks/history/push-helpers/create-layer-map';
 import { selectionMask, fillSelectionMask, coverageForSelection, selectionMaskWorkBytes, clearSelectionMaskCache } from './selection-mask';
-import { strokeTileRegion, drawStrokeRegion } from './stroke-region';
+import { strokeTileRegion, drawStrokeRegion, type StrokeBounds } from './stroke-region';
 import { combineSelectionCoverage, isSelectionCoverage, type DesignSelectionCoverage } from '../../../../src/shared/patent/design-selection-coverage';
 import { traceSelectedPixelsSync } from '../../../../src/renderer/src/design-patent/correction/klecks-magic-wand';
 import { multiplyTransform } from '../../../../src/renderer/src/design-patent/correction/klecks-box-handles';
@@ -26,7 +26,7 @@ import { decodePsdInWorker } from '../app/script/klecks/storage/psd-codec-client
 import { canvasToLayerTiles, canvasAndChangedTilesToLayerTiles } from '../app/script/klecks/history/push-helpers/canvas-to-layer-tiles';
 import { getPushableLayerChange } from '../app/script/klecks/history/push-helpers/get-pushable-layer-change';
 import { mergeLayerBacking, backingToCanvas } from './layer-backing';
-import { clearedLayerTiles, layerPixelDelta, offCanvasBackingTiles } from './layer-pixel-delta';
+import { type TileRect, clearedLayerTiles, layerPixelDelta, offCanvasBackingTiles } from './layer-pixel-delta';
 import { translateMultiPolygon } from '../app/script/bb/multi-polygon/translate-multi-polygon';
 import { LayerCompositor } from '../app/script/klecks/canvas/layer-compositor';
 import { validateEditorBinaryHeader } from '../../../../src/shared/patent/design-editor-binary';
@@ -59,6 +59,47 @@ export type THostClipboard = { image: ImageData; x: number; y: number };
 export type THostRasterSource = { bytes: Uint8Array; widthPx: number; heightPx: number; initialLayerKind?: 'regular' | 'background' };
 export type THostCanvasAnchor = { horizontal: 'left' | 'center' | 'right'; vertical: 'top' | 'center' | 'bottom' };
 export type THostRasterOutput = { blob: Blob; width: number; height: number; mediaType: 'image/png' };
+
+// Hidden editor frames can delay each canvas.toBlob idle callback by a second.
+// Only transfer a snapshot; keep the frozen canvas available for the fallback.
+const pngWorkerSource = `
+    self.onmessage = async ({data: bitmap}) => {
+        try {
+            const output = new OffscreenCanvas(bitmap.width, bitmap.height);
+            output.getContext('2d').drawImage(bitmap, 0, 0);
+            bitmap.close();
+            self.postMessage(await output.convertToBlob({type: 'image/png'}));
+        } catch { self.postMessage(null); }
+    };
+`;
+async function revisionPng(canvas: HTMLCanvasElement): Promise<Blob> {
+    if (typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined' &&
+        typeof createImageBitmap !== 'undefined') {
+        let worker: Worker | undefined, url: string | undefined, bitmap: ImageBitmap | undefined;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        try {
+            url = URL.createObjectURL(new Blob([pngWorkerSource], {type: 'text/javascript'}));
+            const encoder = worker = new Worker(url);
+            const copy = bitmap = await createImageBitmap(canvas);
+            const result = await new Promise<Blob | null>((resolve) => {
+                timer = setTimeout(() => resolve(null), 10000);
+                encoder.onmessage = ({data}) => resolve(data);
+                encoder.onerror = event => { event.preventDefault(); resolve(null); };
+                encoder.onmessageerror = () => resolve(null);
+                encoder.postMessage(copy, [copy]);
+            });
+            if (result instanceof Blob && result.type === 'image/png' && result.size) return result;
+        } catch { /* Embedded WebViews may not support worker canvases or transfers. */ }
+        finally {
+            clearTimeout(timer);
+            bitmap?.close();
+            worker?.terminate();
+            if (url) URL.revokeObjectURL(url);
+        }
+    }
+    return new Promise<Blob>((resolve, reject) => canvas.toBlob(value =>
+        value ? resolve(value) : reject(new Error('Revision PNG encoding failed')), 'image/png'));
+}
 export type THostRevisionBundle = { project: THostProject; composite: THostRasterOutput; thumbnail: THostRasterOutput };
 export type THostProject = {
     version: 1;
@@ -131,33 +172,59 @@ export class HostDocument {
         if(floating.expected===this.moveIdentity()) {
             // Escape aborts the whole floating operation, not a new pixel edit. A
             // new full-layer entry could exhaust the budget and reject cancellation.
-            const history=KlHistory.fromSnapshot(floating.source.history.exportSnapshot());
+            const history=floating.source.history.forkForMove();
             const canvas=new KlCanvas(history),previous=this.documentCanvas;
-            this.history=history;this.documentCanvas=canvas;this.protectImmediateUndo();
+            this.thumbnails=undefined;this.history=history;this.documentCanvas=canvas;this.protectImmediateUndo();
             this.pixelPreviewRevision=(this.pixelPreviewRevision??0)+1;previous.destroy();
         }
         this.releaseFloatingMove();
     }
     private solo?: { id: string; expected: string; visibility: Record<string, boolean> };
-    private thumbnails?:{identity:string;urls:Record<string,string>;masks:Record<string,string>};
-    private displayComposite?: { canvas: HTMLCanvasElement; compositor: LayerCompositor; owner: KlCanvas; historyRevision: number; pixelRevision: number };
+    private thumbnails?: {
+        revision: number;
+        layers: Map<string, { key: string; thumbnail: string; mask?: string }>;
+    };
+    private displayComposite?: { canvas: HTMLCanvasElement; compositor: LayerCompositor; owner: KlCanvas; historyRevision: number; pixelRevision: number; dirty?: StrokeBounds };
     private pixelPreviewRevision = 0;
     private stroke: PenBrush | null = null;
     private strokeComposite: { base: HTMLCanvasElement; paint: HTMLCanvasElement; mask: HTMLCanvasElement | null; masked: HTMLCanvasElement; layerId: string; opacity: number; alphaLocked: boolean; erasing: boolean } | null = null;
 
     get canvas(): KlCanvas { return this.documentCanvas; }
+    /** Merge input events until the next frame. A revision gap requires a full redraw. */
+    private invalidateStroke(region: StrokeBounds): void {
+        const revision = this.pixelPreviewRevision ?? 0;
+        this.pixelPreviewRevision = revision + 1;
+        const cached = this.displayComposite;
+        if (!cached || cached.pixelRevision !== revision) return;
+        const previous = cached.dirty;
+        cached.dirty = previous ? {
+            left: Math.min(previous.left, region.left), top: Math.min(previous.top, region.top),
+            right: Math.max(previous.right, region.right), bottom: Math.max(previous.bottom, region.bottom),
+        } : region;
+        cached.pixelRevision = this.pixelPreviewRevision;
+    }
+
     /** Borrowed read-only display raster. Viewport, cursor and overlay redraws reuse it; exports own their copies. */
     getDisplayComposite(): HTMLCanvasElement {
         this.assertAlive();
         const historyRevision = this.history.getChangeCount(), pixelRevision = this.pixelPreviewRevision ?? 0;
         const cached = this.displayComposite ??= {canvas: document.createElement('canvas'), compositor: new LayerCompositor(), owner: this.canvas, historyRevision: -1, pixelRevision: -1};
-        if (cached.owner === this.canvas && cached.historyRevision === historyRevision && cached.pixelRevision === pixelRevision) return cached.canvas;
+        const current = cached.owner === this.canvas && cached.historyRevision === historyRevision && cached.pixelRevision === pixelRevision;
+        if (current && !cached.dirty) return cached.canvas;
+        const layers = this.canvas.getLayers();
+        const region = current && layers.every(layer => !layer.hasClipping && !layer.hostMask?.enabled && layer.mixModeStr === 'source-over')
+            ? cached.dirty : undefined;
         const width = this.canvas.getWidth(), height = this.canvas.getHeight();
         if (cached.canvas.width !== width) cached.canvas.width = width;
         if (cached.canvas.height !== height) cached.canvas.height = height;
         const context = cached.canvas.getContext('2d')!;
-        context.clearRect(0, 0, width, height);
-        cached.compositor.draw(context, this.canvas.getLayers(), width, height, (target, layer) => target.drawImage(layer.canvas, 0, 0));
+        if (region) context.clearRect(region.left, region.top, region.right - region.left, region.bottom - region.top);
+        else context.clearRect(0, 0, width, height);
+        cached.compositor.draw(context, layers, width, height, (target, layer) => {
+            if (region) drawStrokeRegion(target, layer.canvas, region);
+            else target.drawImage(layer.canvas, 0, 0);
+        });
+        cached.dirty = undefined;
         cached.owner = this.canvas; cached.historyRevision = historyRevision; cached.pixelRevision = pixelRevision;
         return cached.canvas;
     }
@@ -228,8 +295,13 @@ export class HostDocument {
     }
 
     static restore(snapshot: THostDocumentSnapshot): HostDocument {
+        return HostDocument.resumeSuspended(structuredClone(snapshot));
+    }
+
+    /** Only for detached workspace sessions, never an externally owned snapshot. */
+    static resumeSuspended(snapshot: THostDocumentSnapshot): HostDocument {
         if (snapshot.version !== 1) throw new Error('Unsupported host snapshot');
-        const history = KlHistory.fromSnapshot(snapshot.history);
+        const history = KlHistory.resumeSuspended(snapshot.history);
         if (!snapshot.history.hostPolicy) history.setHostPolicy(DEFAULT_HOST_HISTORY_POLICY);
         const document = Object.create(HostDocument.prototype) as HostDocument;
         Object.assign(document, { history, documentCanvas: new KlCanvas(history), destroyed: false, stroke: null, strokeComposite: null });
@@ -238,7 +310,7 @@ export class HostDocument {
         try {
             if (snapshot.floatingMove) {
                 const floating = snapshot.floatingMove;
-                document.floatingMove = { source: HostDocument.restore(floating.source), dx: floating.dx, dy: floating.dy, copy: floating.copy, expected: floating.expected,
+                document.floatingMove = { source: HostDocument.resumeSuspended(floating.source), dx: floating.dx, dy: floating.dy, copy: floating.copy, expected: floating.expected,
                     positions: new Map(floating.positions.map(([id, position]) => [id, {...position}])) };
             }
             document.protectImmediateUndo();return document;
@@ -255,13 +327,18 @@ export class HostDocument {
     }
 
     capture(): THostDocumentSnapshot {
+        return structuredClone(this.suspend());
+    }
+
+    /** The workspace hands this state to a single successor after a successful switch. */
+    suspend(): THostDocumentSnapshot {
         this.assertAlive();
         this.assertIdle();
-        const snapshot: THostDocumentSnapshot = { version: 1, history: this.history.exportSnapshot() };
+        const snapshot: THostDocumentSnapshot = { version: 1, history: this.history.suspend() };
         if(this.masks.focus)snapshot.maskFocus={...this.masks.focus};
         if (this.floatingMove) {
             const floating = this.floatingMove;
-            snapshot.floatingMove = { source: floating.source.capture(), dx: floating.dx, dy: floating.dy, copy: floating.copy, expected: floating.expected,
+            snapshot.floatingMove = { source: floating.source.suspend(), dx: floating.dx, dy: floating.dy, copy: floating.copy, expected: floating.expected,
                 positions: [...floating.positions].map(([id, position]) => [id, {...position}]) };
         }
         return snapshot;
@@ -455,7 +532,9 @@ export class HostDocument {
             mode === 'add' ? union(current ?? [], region) :
             mode === 'subtract' ? difference(current ?? [], region) : intersection(current ?? [], region);
         const clipped = combined ? selectionWithinCanvas(combined, this.canvas.getWidth(), this.canvas.getHeight()) : undefined;
-        let result = clipped?.length ? clipped : undefined;
+        // [] is a real, empty selection; only undefined means an explicit deselect.
+        // Treating an empty subtraction as deselect would let Cut target the whole layer.
+        let result = clipped;
         const before = this.history.getComposed();
         let coverage:DesignSelectionCoverage|undefined = !region ? undefined : mode==='replace' ? options.coverage :
             before.selection.coverage || options.coverage ? combineSelectionCoverage(mode,coverageForSelection(before.selection),coverageForSelection({value:region,...options})) : undefined;
@@ -469,18 +548,19 @@ export class HostDocument {
                 const mask=selectionMask(width,height,{value:full,coverage})!;
                 try{const c=mask.getContext('2d')!,flags=new Uint8Array(width*height);
                     for(let y=0;y<height;y+=64){const rows=Math.min(64,height-y),data=c.getImageData(0,y,width,rows).data;for(let i=0;i<width*rows;i++)if(data[i*4+3])flags[y*width+i]=2;}
-                    const support=traceSelectedPixelsSync(flags,width,height);result=support.length?support:undefined;
+                    const support=traceSelectedPixelsSync(flags,width,height);result=support;
                 }finally{mask.width=mask.height=0;}
             }
         }
-        if(!result)coverage=undefined;
-        const previous=!result&&before.selection.value?{value:before.selection.value,feather:before.selection.feather,antiAlias:before.selection.antiAlias,coverage:before.selection.coverage}:before.selection.previous;
+        if (!result?.length) coverage = undefined;
+        const previous = !result?.length && before.selection.value?.length
+            ? { value: before.selection.value, feather: before.selection.feather, antiAlias: before.selection.antiAlias, coverage: before.selection.coverage }
+            : before.selection.previous;
         const points=(value:MultiPolygon|undefined)=>value?.reduce((n,p)=>n+p.reduce((m,r)=>m+r.length,0),0)??0;
         if(points(result)+points(previous?.value)>50000)throw new KlecksOperationRejected('选区与历史选区轮廓总量超限，未改变原选区。请简化选区后重试。');
         this.history.push({ selection: { value: result ? structuredClone(result) : undefined,
             coverage:coverage?structuredClone(coverage):undefined,
-            previous: !result && before.selection.value ? { value: structuredClone(before.selection.value),
-                feather: before.selection.feather, antiAlias: before.selection.antiAlias,coverage:before.selection.coverage } : before.selection.previous,
+            previous: previous === before.selection.previous ? previous : structuredClone(previous),
             feather: options.feather ?? 0, antiAlias: options.antiAlias ?? true } });
         this.canvas.updateViaComposed(before, this.history.getComposed());
     }
@@ -617,6 +697,16 @@ export class HostDocument {
         this.select(moved.value, 'replace', moved);
     }
 
+    /** Only hard-edged shapes have a guaranteed local pixel footprint. */
+    private selectionArea(): TileRect | undefined {
+        const selection = this.history.getComposed().selection;
+        const shape = selection.coverage ?? selection;
+        if (('kind' in shape && shape.kind !== 'shape') || shape.feather || !shape.value?.length) return;
+        const { x1, y1, x2, y2 } = getMultiPolyBounds(shape.value, 'coordinate');
+        const x = Math.floor(x1), y = Math.floor(y1);
+        return { x, y, width: Math.ceil(x2) - x, height: Math.ceil(y2) - y };
+    }
+
     copyPixels(merged = false): THostClipboard {
         if(this.editingMask&&!merged){let clipboard:THostClipboard|undefined;this.maskProxy(image=>{clipboard=image.copyPixels();},false,true);return clipboard!;}
         this.assertAlive();
@@ -625,7 +715,10 @@ export class HostDocument {
         if (!merged && this.selectedLayerIds().length>1) throw new KlecksOperationRejected('多图层保留结构的剪贴板尚未支持。请使用“复制图层”保留所选图层，或使用“合并复制”复制可见图像；不会仅复制或剪切其中一层。');
         const selection = this.canvas.getSelection();
         if (selection && !selection.length && !this.history.getComposed().selection.coverage) throw new KlecksOperationRejected('当前选区为空，请重新框选有内容的区域，或先取消选区。');
-        const bounds = selection && !this.history.getComposed().selection.coverage ? getMultiPolyBounds(selection, 'coordinate') : {
+        const coverage = this.history.getComposed().selection.coverage;
+        // Composite and feathered coverage can extend beyond the outline.
+        const outline = !coverage ? selection : coverage.kind === 'shape' && !coverage.feather ? coverage.value : undefined;
+        const bounds = outline?.length ? getMultiPolyBounds(outline, 'coordinate') : {
             x1: 0, y1: 0, x2: this.canvas.getWidth(), y2: this.canvas.getHeight(),
         };
         const padding = selection ? Math.ceil((this.history.getComposed().selection.feather ?? 0) * 3) : 0;
@@ -713,7 +806,8 @@ export class HostDocument {
         const selection = before.selection.value,copyLayer=copy&&!selection;
         this.assertMoveAllowed(copy);
         const layer = this.canvas.getLayer(this.layerIndex(id));
-        const full = mergeLayerBacking(layer.canvas, before.layerMap[id].hostBacking);
+        const backing = before.layerMap[id].hostBacking;
+        const full = backing ? mergeLayerBacking(layer.canvas, backing) : { canvas: layer.canvas, x: 0, y: 0 };
         let source = full.canvas, sourceX = full.x, sourceY = full.y;
         if (selection) {
             const copied = this.copyPixels();
@@ -733,9 +827,14 @@ export class HostDocument {
                 context.globalCompositeOperation = 'source-over';}
         }
         context.drawImage(source, sourceX + dx, sourceY + dy);
-        const visible = document.createElement('canvas'); visible.width = this.canvas.getWidth(); visible.height = this.canvas.getHeight();
-        visible.getContext('2d')!.drawImage(output, x, y);
-        if(source!==full.canvas){source.width=0;source.height=0;}full.canvas.width=0;full.canvas.height=0;
+        let visible = output;
+        if (x || y || width !== this.canvas.getWidth() || height !== this.canvas.getHeight()) {
+            visible = document.createElement('canvas');
+            visible.width = this.canvas.getWidth(); visible.height = this.canvas.getHeight();
+            visible.getContext('2d')!.drawImage(output, x, y);
+        }
+        if (source !== full.canvas) source.width = source.height = 0;
+        if (backing) full.canvas.width = full.canvas.height = 0;
         return { before, id, visible, output, x, y, width, height, copyLayer, hostMask:before.layerMap[id].hostMask?.linked&&!selection?transformMask(before.layerMap[id].hostMask!,{a:1,b:0,c:0,d:1,e:dx,f:dy}):before.layerMap[id].hostMask,selection: selection ? translateMultiPolygon(selection, dx, dy) : undefined };
     }
 
@@ -773,12 +872,20 @@ export class HostDocument {
         }
         this.prepareFloatingMove(copy);
         const { before, id, visible, output, x, y, width, height, copyLayer } = this.renderPixelMove(dx, dy,copy);
+        // A continued drag restores the last destination before moving the original pixels.
+        const floating = this.floatingMove;
+        const area = floating?.source.selectionArea();
+        const areas = floating && area ? [
+            area,
+            { ...area, x: area.x + floating.dx, y: area.y + floating.dy },
+            { ...area, x: area.x + floating.dx + dx, y: area.y + floating.dy + dy },
+        ] : undefined;
         try{
         const backing = x === 0 && y === 0 && width === visible.width && height === visible.height ? null : {
             x, y, width, height, tiles: offCanvasBackingTiles(output, { x: -x, y: -y, width: visible.width, height: visible.height }),
         };
         const layerMap:Record<string,Partial<THistoryEntryLayerComposed>> = Object.fromEntries(this.canvas.getLayers().map(item => [item.id, item.id === id&&!copyLayer ? {
-            tiles: layerPixelDelta(item.canvas, visible), hostBacking: backing,...(!before.selection.value&&before.layerMap[id].hostMask?.linked?{hostMask:transformMask(before.layerMap[id].hostMask!,{a:1,b:0,c:0,d:1,e:dx,f:dy})}:{}),
+            tiles: layerPixelDelta(item.canvas, visible, areas), hostBacking: backing,...(!before.selection.value&&before.layerMap[id].hostMask?.linked?{hostMask:transformMask(before.layerMap[id].hostMask!,{a:1,b:0,c:0,d:1,e:dx,f:dy})}:{}),
         } : copyLayer?{index:item.index+(item.index>before.layerMap[id].index?1:0)}:{}]));
         let activeLayerId=id;
         if(copyLayer){do{activeLayerId=getNextLayerId();}while(before.layerMap[activeLayerId]);}
@@ -789,17 +896,44 @@ export class HostDocument {
         }finally{visible.width=0;visible.height=0;output.width=0;output.height=0;}
     }
 
+    private forkMoveSource(): HostDocument {
+        const history = this.history.forkForMove();
+        const source = Object.create(HostDocument.prototype) as HostDocument;
+        Object.assign(source, { history, documentCanvas: new KlCanvas(history), destroyed: false, stroke: null, strokeComposite: null });
+        if (this.masks.focus) source.masks.focus = { ...this.masks.focus };
+        source.protectImmediateUndo();
+        return source;
+    }
+
     private prepareFloatingMove(copy:boolean):void {
         this.syncFloatingMove();
         if(this.floatingMove&&this.floatingMove.copy!==copy)this.releaseFloatingMove();
         if(!this.floatingMove&&this.canvas.getSelection()?.length){const expected=this.moveIdentity();
-            this.floatingMove={source:HostDocument.restore(this.capture()),dx:0,dy:0,copy,expected,positions:new Map([[expected,{dx:0,dy:0}]])};}
+            this.floatingMove={source:this.forkMoveSource(),dx:0,dy:0,copy,expected,positions:new Map([[expected,{dx:0,dy:0}]])};}
     }
     private advanceFloatingMove(dx:number,dy:number):void {
         if(!this.floatingMove)return;
         const floating=this.floatingMove;floating.dx+=dx;floating.dy+=dy;floating.expected=this.moveIdentity();
         floating.positions.set(floating.expected,{dx:floating.dx,dy:floating.dy});
         if(floating.positions.size>100)floating.positions.delete(floating.positions.keys().next().value!);
+    }
+
+    // Only cache bounds of live, unmasked layer rasters. Temporary selection
+    // and off-canvas composites have their own coordinate systems and lifetimes.
+    private layerBoundsCache?: WeakMap<HTMLCanvasElement, {
+        historyRevision: number; pixelRevision: number; bounds: KlecksTransformBounds | null;
+    }>;
+
+    private visibleLayerBounds(canvas: HTMLCanvasElement): KlecksTransformBounds | null {
+        const cache = this.layerBoundsCache ??= new WeakMap();
+        const historyRevision = this.history.getChangeCount(), pixelRevision = this.pixelPreviewRevision ?? 0;
+        const entry = cache.get(canvas);
+        if (entry && entry.historyRevision === historyRevision && entry.pixelRevision === pixelRevision) {
+            return entry.bounds && { ...entry.bounds };
+        }
+        const bounds = opaquePixelBounds(canvas);
+        cache.set(canvas, { historyRevision, pixelRevision, bounds });
+        return bounds && { ...bounds };
     }
 
     transformBounds(pixelAlignedSelection = false) {
@@ -809,7 +943,7 @@ export class HostDocument {
         if(this.maskOnlyTransform()&&!selection){const mask=state.layerMap[state.activeLayerId].hostMask!;return{left:mask.x,top:mask.y,width:mask.width,height:mask.height};}
         const layerBounds = (id: string) => {
             const canvas = this.canvas.getLayer(this.layerIndex(id)).canvas, backing = state.layerMap[id].hostBacking;
-            if (!backing) return opaquePixelBounds(canvas);
+            if (!backing) return this.visibleLayerBounds(canvas);
             const full = mergeLayerBacking(canvas, backing);
             try {
                 const bounds = opaquePixelBounds(full.canvas);
@@ -846,7 +980,9 @@ export class HostDocument {
             if (this.getLayerLocks(id).all || before.selection.value || matrix.a!==1 || matrix.b!==0 || matrix.c!==0 || matrix.d!==1) this.assertPixelsEditable(id);
             if (this.getLayerLocks(id).position) throw new KlecksOperationRejected('当前图层的位置已锁定，请先解锁。');
         }
-        const full = mergeLayerBacking(this.canvas.getLayer(this.layerIndex(id)).canvas, before.layerMap[id].hostBacking);
+        const original = this.canvas.getLayer(this.layerIndex(id)).canvas;
+        const backing = before.layerMap[id].hostBacking;
+        const full = backing ? mergeLayerBacking(original, backing) : { canvas: original, x: 0, y: 0 };
         let output: TransformedPixels | null = null, visible: HTMLCanvasElement | null = null;
         let selected:HTMLCanvasElement|null=null,mask:HTMLCanvasElement|null=null;
         try {
@@ -862,7 +998,7 @@ export class HostDocument {
                 const height = Math.max(this.canvas.getHeight(), bounds.top + bounds.height,selected?full.y+full.canvas.height:0) - top;
                 if (width > 10000 || height > 10000 || width * height > 40000000) throw new Error('Transformed backing exceeds preserved layer budget');
                 admitBounds?.({left,top,width,height});
-            });
+            }, selected || backing ? undefined : this.visibleLayerBounds(original));
             if (!output && layerId) { const empty=document.createElement('canvas');empty.width=this.canvas.getWidth();empty.height=this.canvas.getHeight();output={canvas:empty,x:0,y:0}; }
             if (!output) throw new Error('No pixels available for transform');
             if(selected&&mask){
@@ -880,7 +1016,7 @@ export class HostDocument {
             if (visible) { visible.width = 0; visible.height = 0; }
             if (output) { output.canvas.width = 0; output.canvas.height = 0; }
             throw error;
-        } finally { full.canvas.width = 0; full.canvas.height = 0;if(selected){selected.width=0;selected.height=0;}if(mask){mask.width=0;mask.height=0;} }
+        } finally { if (backing) full.canvas.width = full.canvas.height = 0; if(selected){selected.width=0;selected.height=0;}if(mask){mask.width=0;mask.height=0;} }
     }
 
     /** Owned composite preview; document pixels/history remain unchanged. Caller admits memory first. */
@@ -991,7 +1127,10 @@ export class HostDocument {
             const layerMap: Record<string, Partial<THistoryEntryLayerComposed>> = Object.fromEntries(order.map((id, index) => [id, {index}]));
             const outside = left < 0 || top < 0 || left + image.width > visible.width || top + image.height > visible.height;
             layerMap[layerId] = { ...layerMap[layerId], name: layerName ?? `图层 ${this.canvas.getLayerCount()}`, opacity: 1, isVisible: true, hasClipping: false,
-                mixModeStr: 'source-over', tiles: canvasToLayerTiles(visible), hostBackground: false,
+                mixModeStr: 'source-over', tiles: image.width * image.height < visible.width * visible.height / 2
+                    ? canvasToLayerTiles(visible, {type:'index', x1:left, y1:top, x2:left+image.width-1, y2:top+image.height-1})
+                        .map(tile => tile ?? {fill:'transparent' as const})
+                    : canvasToLayerTiles(visible), hostBackground: false,
                 hostBacking: outside ? {x:left,y:top,width:image.width,height:image.height,tiles:canvasToLayerTiles(pasted)} : null };
             const previous = before.selection;
             // Commit topology once. Mutating KlCanvas before applying this history delta
@@ -999,7 +1138,7 @@ export class HostDocument {
             this.history.push({ activeLayerId: layerId,
                 layerMap,
                 selection: { value: undefined, feather: 0, antiAlias: true,
-                    previous: previous.value !== undefined ? { value: previous.value, feather: previous.feather, antiAlias: previous.antiAlias, coverage: previous.coverage } : previous.previous },
+                    previous: previous.value?.length ? { value: previous.value, feather: previous.feather, antiAlias: previous.antiAlias, coverage: previous.coverage } : previous.previous },
             });
             this.history.setActiveLayer(layerId);
             if(layerName!==undefined)this.masks.focus=undefined;
@@ -1080,7 +1219,7 @@ export class HostDocument {
         const mask = selectionMask(this.canvas.getWidth(), this.canvas.getHeight(), before.selection);
         try {
             const color = background ? `rgb(${backgroundColor.r},${backgroundColor.g},${backgroundColor.b})` : null;
-            const tiles = clearedLayerTiles(this.canvas.getLayer(index).canvas, mask, color);
+            const tiles = clearedLayerTiles(this.canvas.getLayer(index).canvas, mask, color, this.selectionArea());
             if (!tiles.some(Boolean))
                 throw new KlecksOperationRejected('当前区域没有可清除的像素，或已是背景色；图片和撤销记录未改变。');
             this.history.push(getPushableLayerChange(before, tiles));
@@ -1199,35 +1338,79 @@ export class HostDocument {
         this.solo = restore ? undefined : {id,visibility,expected:signature()};
     }
 
+    private refreshThumbnails(state: THistoryEntryDataComposed): void {
+        const revision = this.history.getChangeCount();
+        if (this.thumbnails?.revision === revision) return;
+        const layers = new Map<string, { key: string; thumbnail: string; mask?: string }>();
+        const thumb = document.createElement('canvas');
+        thumb.width = thumb.height = 48;
+        const context = thumb.getContext('2d')!;
+        // Keep only identifiers and small PNGs, never references to evicted history pixels.
+        const tileKeys = (tiles: THistoryEntryLayerComposed['tiles']) =>
+            tiles.map(tile => 'id' in tile ? tile.id : { fill: tile.fill });
+        try {
+            for (const layer of this.canvas.getLayers()) {
+                const { canvas, id } = layer;
+                const { tiles, hostMask: mask } = state.layerMap[id];
+                const key = JSON.stringify([canvas.width, canvas.height, tileKeys(tiles),
+                    mask && { ...mask, tiles: tileKeys(mask.tiles) }]);
+                const cached = this.thumbnails?.layers.get(id);
+                if (cached?.key === key) {
+                    layers.set(id, cached);
+                    continue;
+                }
+                const scale = Math.min(48 / canvas.width, 48 / canvas.height);
+                const width = canvas.width * scale, height = canvas.height * scale;
+                const draw = (source: HTMLCanvasElement) => {
+                    context.drawImage(source, (48 - width) / 2, (48 - height) / 2, width, height);
+                    return thumb.toDataURL('image/png');
+                };
+                context.clearRect(0, 0, 48, 48);
+                const thumbnail = draw(canvas);
+                let maskThumbnail: string | undefined;
+                if (mask) {
+                    const raster = maskCoverage(mask, canvas.width, canvas.height);
+                    try {
+                        context.fillStyle = 'black';
+                        context.fillRect(0, 0, 48, 48);
+                        maskThumbnail = draw(raster);
+                    } finally { raster.width = raster.height = 0; }
+                }
+                layers.set(id, { key, thumbnail, mask: maskThumbnail });
+            }
+            this.thumbnails = { revision, layers };
+        } finally { thumb.width = thumb.height = 0; }
+    }
+
     layerState(withThumbnails=false) {
         this.assertAlive();
         const state = this.history.getComposed();
-        if(withThumbnails&&!this.stroke){
-            const identity=this.contentIdentity();
-            if(this.thumbnails?.identity!==identity){
-                const thumb=document.createElement('canvas');thumb.width=48;thumb.height=48;const context=thumb.getContext('2d')!,urls:Record<string,string>={},masks:Record<string,string>={};
-                try{for(const layer of this.canvas.getLayers()){context.clearRect(0,0,48,48);const scale=Math.min(48/layer.canvas.width,48/layer.canvas.height),width=layer.canvas.width*scale,height=layer.canvas.height*scale;context.drawImage(layer.canvas,(48-width)/2,(48-height)/2,width,height);urls[layer.id]=thumb.toDataURL('image/png');const mask=state.layerMap[layer.id].hostMask;if(mask){const raster=maskCoverage(mask,layer.canvas.width,layer.canvas.height);try{context.fillStyle='black';context.fillRect(0,0,48,48);context.drawImage(raster,(48-width)/2,(48-height)/2,width,height);masks[layer.id]=thumb.toDataURL('image/png');}finally{raster.width=raster.height=0;}}}this.thumbnails={identity,urls,masks};}
-                finally{thumb.width=0;thumb.height=0;}
-            }
-        }
-        return { activeLayerId: state.activeLayerId, selectedLayerIds: this.selectedLayerIds(), layers: this.canvas.getLayers().map(layer => ({
-            id: layer.id, name: layer.name, opacity: layer.opacity, visible: layer.isVisible,
-            background: !!state.layerMap[layer.id].hostBackground, locks: this.getLayerLocks(layer.id),
-            ...(state.layerMap[layer.id].hostMask?{mask:{enabled:state.layerMap[layer.id].hostMask!.enabled,linked:state.layerMap[layer.id].hostMask!.linked,active:this.editingMask&&this.masks.focus?.id===layer.id,view:this.masks.viewing&&this.masks.focus?.id===layer.id,...(this.thumbnails?.masks[layer.id]?{thumbnail:this.thumbnails.masks[layer.id]}:{})}}:{}),
-            ...(this.thumbnails?.urls[layer.id]?{thumbnail:this.thumbnails.urls[layer.id]}:{}),
-        })) };
+        if (withThumbnails && !this.stroke && !this.retouch) this.refreshThumbnails(state);
+        const layers = this.canvas.getLayers().map(layer => {
+            const { id } = layer, properties = state.layerMap[id], mask = properties.hostMask;
+            const cached = this.thumbnails?.layers.get(id);
+            return {
+                id, name: layer.name, opacity: layer.opacity, visible: layer.isVisible,
+                background: !!properties.hostBackground, locks: this.getLayerLocks(id),
+                ...(mask ? { mask: {
+                    enabled: mask.enabled, linked: mask.linked,
+                    active: this.editingMask && this.masks.focus?.id === id,
+                    view: this.masks.viewing && this.masks.focus?.id === id,
+                    ...(cached?.mask ? { thumbnail: cached.mask } : {}),
+                } } : {}),
+                ...(cached ? { thumbnail: cached.thumbnail } : {}),
+            };
+        });
+        return { activeLayerId: state.activeLayerId, selectedLayerIds: this.selectedLayerIds(), layers };
     }
 
     newLayer(name: string): string {
         this.assertAlive();
         this.assertIdle();
         if (!name.trim() || name.length > 200) throw new Error('Invalid layer name');
-        const image = document.createElement('canvas');
-        image.width = 1;
-        image.height = 1;
         const activeIndex = this.layerIndex(this.history.getComposed().activeLayerId);
         const index = this.canvas.addLayer(activeIndex, {
-            name, isVisible: true, opacity: 1, mixModeStr: 'source-over', hasClipping: false, image,
+            name, isVisible: true, opacity: 1, mixModeStr: 'source-over', hasClipping: false,
         });
         if (index === false) throw new KlecksOperationRejected('最多支持 16 个图层，请先合并或删除不需要的图层。');
         this.history.setActiveLayer(this.canvas.getLayer(index).id);
@@ -1499,7 +1682,7 @@ export class HostDocument {
         this.retouch=new RetouchStroke(layer.canvas,options.merged?this.getDisplayComposite():layer.canvas,selectionMask(this.canvas.getWidth(),this.canvas.getHeight(),this.history.getComposed().selection),this.getLayerLocks(id).alpha,options);
         try{this.moveRetouch(point);}catch(e){this.cancelRetouch();throw e;}
     }
-    moveRetouch(point:TStrokePoint):void{this.validatePoint(point);if(!this.retouch)throw new Error('No retouch stroke');this.retouch.move(point);this.pixelPreviewRevision=(this.pixelPreviewRevision??0)+1;}
+    moveRetouch(point:TStrokePoint):void{this.validatePoint(point);if(!this.retouch)throw new Error('No retouch stroke');const dirty=this.retouch.move(point);if(dirty)this.invalidateStroke(dirty);}
     endRetouch():void{const stroke=this.retouch;if(!stroke)return;try{if(!stroke.changed())throw new KlecksOperationRejected('本次操作未改变像素：请检查取样点、选区、透明区域或强度。');const canvas=this.canvas.getLayer(this.layerIndex(this.history.getComposed().activeLayerId)).canvas,entry=getPushableLayerChange(this.history.getComposed(),canvasAndChangedTilesToLayerTiles(canvas,stroke.changedTiles()));if(!this.history.canRetainUndo(entry))throw new KlecksOperationRejected('本次笔画过大，无法保留撤销记录，已恢复原图。请缩小笔刷或分成多笔处理。');this.history.push(entry);}catch(e){stroke.rollback();throw e;}finally{stroke.destroy();this.retouch=null;this.pixelPreviewRevision=(this.pixelPreviewRevision??0)+1;}}
     cancelRetouch():void{if(!this.retouch)return;this.retouch.rollback();this.retouch.destroy();this.retouch=null;this.pixelPreviewRevision=(this.pixelPreviewRevision??0)+1;}
     beginStroke(point: TStrokePoint, options: TStrokeOptions): void {
@@ -1597,7 +1780,9 @@ export class HostDocument {
     private refreshStroke(): void {
         const composite = this.strokeComposite;
         if (!composite) return;
-        const dirty = strokeTileRegion(this.stroke!.getHostChangedTiles(), composite.paint.width, composite.paint.height);
+        const tiles = this.stroke!.takeHostPreviewTiles();
+        if (!tiles.some(Boolean)) return;
+        const dirty = strokeTileRegion(tiles, composite.paint.width, composite.paint.height);
         const maskedContext = composite.masked.getContext('2d')!;
         maskedContext.save();
         maskedContext.clip(dirty.path);
@@ -1620,7 +1805,7 @@ export class HostDocument {
         drawStrokeRegion(context, composite.masked, dirty);
         if(this.masks.paint){context.globalCompositeOperation='lighter';context.globalAlpha=composite.opacity*this.masks.gray;drawStrokeRegion(context,composite.masked,dirty);}
         context.restore();
-        this.pixelPreviewRevision = (this.pixelPreviewRevision ?? 0) + 1;
+        this.invalidateStroke(dirty);
     }
 
     private validatePoint(point: TStrokePoint): void {
@@ -1652,8 +1837,7 @@ export class HostDocument {
         const frozen = this.freezeCurrent();
         let composite: HTMLCanvasElement | undefined, thumbnail: HTMLCanvasElement | undefined;
         const encode = async (canvas: HTMLCanvasElement): Promise<THostRasterOutput> => {
-            const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(value =>
-                value ? resolve(value) : reject(new Error('Revision PNG encoding failed')), 'image/png'));
+            const blob = await revisionPng(canvas);
             return { blob, width: canvas.width, height: canvas.height, mediaType: 'image/png' };
         };
         try {
@@ -1693,8 +1877,7 @@ export class HostDocument {
                 if (hostBacking) {
                     const canvas = backingToCanvas(hostBacking);
                     let blob: Blob;
-                    try { blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(
-                        value => value ? resolve(value) : reject(new Error('Backing PNG encoding failed')), 'image/png')); }
+                    try { blob = await revisionPng(canvas); }
                     finally { canvas.width = 1; canvas.height = 1; }
                     backings.push({ id: layer.id, blob });
                     layers.push({ id: layer.id, properties,...(mask?{mask}:{}), backing: {

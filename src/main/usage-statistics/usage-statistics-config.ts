@@ -74,9 +74,10 @@ export function usageStatisticsConfig(): UsageConfig {
 }
 
 /** Endpoint and disclosure changes invalidate previous consent even if a version bump was missed. */
-export function usageScopeVersion(config: UsageConfig): string {
+export function usageScopeVersion(config: UsageConfig, previousLiveScope = false): string {
   const scope = JSON.stringify([
     ...(config.liveReports ? ["live-v1"] : []),
+    ...(config.liveReports && config.protocol === 6 && !previousLiveScope ? ["region-v1"] : []),
     config.protocol ?? 5, // A different protocol requires a new choice.
     ...(config.protocol === 6 ? ["harmony-device-form"] : []),
     USAGE_RETRY_DAYS,

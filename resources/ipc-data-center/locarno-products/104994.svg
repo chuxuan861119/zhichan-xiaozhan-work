@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="网页横幅" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="160.68" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.19" stroke-linejoin="round" stroke-linecap="round" transform="translate(53.18 -1.82) scale(2.13636)">
+<rect x="6" y="23" width="88" height="54" rx="4"/>
+<rect fill="#f6faff" x="10" y="28" width="80" height="19" rx="2"/>
+<path fill="url(#edge)" d="M20 28 22.38 33.72 28.56 34.22 23.85 38.25 25.29 44.28 20 41.05 14.71 44.28 16.15 38.25 11.44 34.22 17.62 33.72Z"/>
+<path fill="none" d="M35 34h45M35 41h45"/>
+<path fill="none" d="M19 53h60M19 60h60M19 67h60"/>
+</g>
+</svg>

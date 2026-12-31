@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="断路器" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="171.66" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.06" stroke-linejoin="round" stroke-linecap="round" transform="translate(39.24 -17.26) scale(2.41521)">
+<g transform="translate(19 0)">
+<g transform="translate(8.5 8.5) scale(0.83)">
+<path fill="#f6faff" d="M26 23 36 16.5 74 16.5 64 23Z"/>
+<path fill="url(#edge)" d="M64 23 74 16.5 74 78.5 64 85Z"/>
+<rect x="26" y="23" width="38" height="62" rx="0"/>
+<path fill="none" d="M27 31h36M27 76h36"/>
+<rect fill="url(#edge)" x="34" y="44" width="23" height="18" rx="2"/>
+<rect x="31" y="41" width="29" height="7" rx="1"/>
+<g transform="translate(-5 0)">
+<circle fill="#638ec8" cx="34" cy="29" r="3"/>
+</g>
+<g transform="translate(100 0) scale(-1 1)">
+<g transform="translate(-5 0)">
+<circle fill="#638ec8" cx="34" cy="29" r="3"/>
+</g>
+</g>
+</g>
+</g>
+<g transform="translate(-19 0)">
+<g transform="translate(8.5 8.5) scale(0.83)">
+<path fill="#f6faff" d="M26 23 36 16.5 74 16.5 64 23Z"/>
+<path fill="url(#edge)" d="M64 23 74 16.5 74 78.5 64 85Z"/>
+<rect x="26" y="23" width="38" height="62" rx="0"/>
+<path fill="none" d="M27 31h36M27 76h36"/>
+<rect fill="url(#edge)" x="34" y="44" width="23" height="18" rx="2"/>
+<rect x="31" y="41" width="29" height="7" rx="1"/>
+<g transform="translate(-5 0)">
+<circle fill="#638ec8" cx="34" cy="29" r="3"/>
+</g>
+<g transform="translate(100 0) scale(-1 1)">
+<g transform="translate(-5 0)">
+<circle fill="#638ec8" cx="34" cy="29" r="3"/>
+</g>
+</g>
+</g>
+</g>
+<rect fill="url(#edge)" x="19" y="40.5" width="62" height="7" rx="2"/>
+</g>
+</svg>

@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="医院用固定仪器和设备" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="71.19" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round" transform="translate(73.49 15.94) scale(1.82135)">
+<rect x="21" y="49" width="61" height="34" rx="4"/>
+<rect x="14" y="44" width="73" height="8" rx="3"/>
+<circle cx="27" cy="86" r="6"/>
+<circle fill="#f6faff" cx="27" cy="86" r="3.84"/>
+<circle cx="73" cy="86" r="6"/>
+<circle fill="#f6faff" cx="73" cy="86" r="3.84"/>
+<rect x="26" y="56" width="50" height="10" rx="1"/>
+<rect x="26" y="69" width="50" height="9" rx="1"/>
+<path fill="none" d="M46 61 55 61"/>
+<path fill="none" d="M46 74 55 74"/>
+<path fill="#f6faff" d="M30 11 38 5.8 72 5.8 64 11Z"/>
+<path fill="url(#edge)" d="M64 11 72 5.8 72 37.8 64 43Z"/>
+<rect x="30" y="11" width="34" height="32" rx="0"/>
+<g transform="translate(20 1) scale(0.55)">
+<path fill="url(#edge)" d="M45 36H55V45H64V55H55V64H45V55H36V45H45Z"/>
+</g>
+<path fill="none" d="M12 75 12 11 24 11"/>
+<path d="M8 19v14a5 1.42 0 0 0 10 0V19"/>
+<ellipse fill="#f6faff" cx="13" cy="19" rx="5" ry="1.42"/>
+</g>
+</svg>

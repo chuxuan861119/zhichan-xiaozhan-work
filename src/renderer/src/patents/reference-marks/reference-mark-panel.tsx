@@ -18,8 +18,8 @@ import { StandardDialog } from "../../shared/standard-dialog";
 import { useOptionalPatentFunctionRail } from "../function-rail/function-rail-context";
 import "./reference-mark-remove-dialog.css";
 import "./reference-mark-order.css";
-import { useReferenceMarkOrder } from "./use-reference-mark-order";
 import { AddReferenceMark, type AddReferenceMarkAction } from "./add-reference-mark";
+import { useReferenceMarkOrder } from "./use-reference-mark-order";
 
 type ActionResult = { ok: boolean; message: string; pending?: boolean };
 type ReferenceMarkPanelProps = {
@@ -517,9 +517,12 @@ export function ReferenceMarkPanel({
 
   const actionButtons = (
     <div className="reference-mark-panel__actions">
-      <AddReferenceMark key={patent.patentId} entries={patent.referenceMarks}
+      <AddReferenceMark
+        key={patent.patentId}
+        entries={patent.referenceMarks}
         {...(onAddReferenceMark ? { onAdd: onAddReferenceMark } : {})}
-        disabled={reviewPending || hasDrafts} />
+        disabled={reviewPending || hasDrafts}
+      />
       <button
         type="button"
         className="reference-mark-panel__fill"
@@ -949,9 +952,12 @@ export function ReferenceMarkPanel({
                     {missing || mismatch || warnings.length > 0 ? (
                       <div className="reference-mark-panel__issue-actions">
                         {missing && !sourceIssue && !isExpanded ? (
-                          <button type="button" aria-label={`修改标记：${entry.keyword}`}
+                          <button
+                            type="button"
+                            aria-label={`修改标记：${entry.keyword}`}
                             disabled={fullDocumentPaused || reviewPending || lockedByOtherDraft}
-                            onClick={() => setExpandedReferenceMarkId(entry.referenceMarkId)}>
+                            onClick={() => setExpandedReferenceMarkId(entry.referenceMarkId)}
+                          >
                             修改标记
                           </button>
                         ) : null}
@@ -969,13 +975,15 @@ export function ReferenceMarkPanel({
                         >
                           移出标记
                         </button>
-                        {(locatableIssueCounts.get(entry.referenceMarkId) ?? 0) > 0 ? <button
-                          type="button"
-                          title="定位正文中的问题"
-                          onClick={() => onLocateIssue(entry.referenceMarkId)}
-                        >
-                          定位问题
-                        </button> : null}
+                        {(locatableIssueCounts.get(entry.referenceMarkId) ?? 0) > 0 ? (
+                          <button
+                            type="button"
+                            title="定位正文中的问题"
+                            onClick={() => onLocateIssue(entry.referenceMarkId)}
+                          >
+                            定位问题
+                          </button>
+                        ) : null}
                         {onSupplementNumbers &&
                         unnumberedClaimsReferenceMarkIds?.has(entry.referenceMarkId) ? (
                           <button

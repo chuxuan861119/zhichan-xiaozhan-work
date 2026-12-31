@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="防风篱［保护植物用］" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="177.3" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.27" stroke-linejoin="round" stroke-linecap="round" transform="translate(60 6.7) scale(2.0)">
+<g transform="translate(0 0)">
+<path d="M10 83V24L17 12L24 24V83Z"/>
+</g>
+<g transform="translate(17 0)">
+<path d="M10 83V24L17 12L24 24V83Z"/>
+</g>
+<g transform="translate(34 0)">
+<path d="M10 83V24L17 12L24 24V83Z"/>
+</g>
+<g transform="translate(51 0)">
+<path d="M10 83V24L17 12L24 24V83Z"/>
+</g>
+<g transform="translate(68 0)">
+<path d="M10 83V24L17 12L24 24V83Z"/>
+</g>
+<g transform="translate(0 24) scale(0.7)">
+<rect x="47" y="51" width="7" height="38" rx="1"/>
+<ellipse cx="50" cy="38" rx="24" ry="29"/>
+<path fill="none" d="M50 64V34M50 54L33 41M50 44L63 32"/>
+</g>
+<path fill="none" d="M3 85 97 85"/>
+</g>
+</svg>

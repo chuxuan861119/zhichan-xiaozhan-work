@@ -1,9 +1,11 @@
 import { useRef, useState } from "react";
 import { isAgentCliAvailable, isNetworkAiAvailable } from "../../../shared/platform";
 import type { CustomDualViewPreset } from "../../../shared/settings/custom-dual-view";
+import type { AppSettings } from "../../../shared/settings/model";
 import type { PageMargins } from "../../../shared/settings/page-margins";
 import type { ShortcutSettings } from "../../../shared/settings/shortcuts";
 import { useSpatialViewMotion } from "../shared/use-spatial-view-motion";
+import { useTabletHorizontalSelection } from "../shared/use-tablet-horizontal-selection";
 import { SoftwareUpdateSettings } from "../updates/software-update-settings";
 import { AiConnectionSettings } from "./ai-connection-settings";
 import { AiCorrectionSettingsDialog } from "./ai-correction-settings-dialog";
@@ -12,6 +14,7 @@ import { BackupManager } from "./backup-manager";
 import { ContentSearchSettings } from "./content-search-settings";
 import { DataSafetyDialog } from "./data-safety-dialog";
 import { DataTransferSettings } from "./data-transfer-settings";
+import { DesignPatentSettings } from "./design-patent-settings";
 import { EditorAssistanceSettings } from "./editor-assistance-settings";
 import { GeneralSettings, type PreferenceProps, StorageOverview } from "./general-settings";
 import { PageMarginDialog } from "./page-margin-dialog";
@@ -26,6 +29,7 @@ export type SettingsRoute =
   | "software-updates"
   | "startup"
   | "display"
+  | "design-patent"
   | "storage"
   | "templates"
   | "page-margins"
@@ -66,6 +70,10 @@ const NAVIGATION_GROUPS: readonly NavigationGroup[] = [
     ],
   },
   {
+    label: "外观设计",
+    items: [{ route: "design-patent", label: "外观设计偏好" }],
+  },
+  {
     label: "界面与启动",
     items: [
       { route: "display", label: "显示偏好" },
@@ -104,6 +112,7 @@ const ROUTE_LABELS: Record<SettingsRoute, string> = {
   "software-updates": "软件更新",
   startup: "启动与关闭",
   display: "显示偏好",
+  "design-patent": "外观设计偏好",
   storage: "存储概览",
   templates: "默认模板",
   "page-margins": "页边距",
@@ -131,7 +140,10 @@ function createInitialRouteState(initialRoute: SettingsRoute): SettingsRouteStat
 }
 
 export type ApplicationSettingsWorkspaceProps = PreferenceProps & {
-  preferences?: PreferenceProps["preferences"] & { autoCheckUpdates?: boolean };
+  preferences?: PreferenceProps["preferences"] & { autoCheckUpdates?: boolean } & Pick<
+      AppSettings,
+      "designBriefExportFormat" | "designAutoTrimDefaults"
+    >;
   initialRoute?: SettingsRoute;
   prepareCurrentPatentTemplate?: () => Promise<{
     patentId: string;
@@ -190,6 +202,8 @@ export function ApplicationSettingsWorkspace({
   const parentRoute = PARENT_ROUTES[routeState.current];
   const storageActive = STORAGE_ROUTES.some((item) => item.route === routeState.current);
   const navigationRoute = storageActive ? "storage" : (parentRoute ?? routeState.current);
+  const navigationRef = useRef<HTMLElement>(null);
+  useTabletHorizontalSelection(navigationRef, navigationRoute, '[aria-current="page"]');
   const currentGroup = NAVIGATION_GROUPS.find((group) =>
     group.items.some((item) => item.route === navigationRoute),
   );
@@ -223,11 +237,14 @@ export function ApplicationSettingsWorkspace({
   return (
     <div className="application-settings-dialog__body application-settings-dialog__body--workspace">
       <nav
+        ref={navigationRef}
         className="settings-workspace-navigation"
         aria-label="设置分类"
         data-testid="settings-workspace-navigation"
       >
-        {NAVIGATION_GROUPS.map((group) => (
+        {NAVIGATION_GROUPS.filter((group) =>
+          group.items.some((item) => routeAvailable(item.route)),
+        ).map((group) => (
           <section className="settings-workspace-navigation__group" key={group.label}>
             <h3 className="settings-workspace-navigation__group-title">{group.label}</h3>
             {group.items
@@ -331,6 +348,12 @@ export function ApplicationSettingsWorkspace({
                   <StartupSettings
                     closeToTray={preferences?.closeToTray ?? true}
                     {...(onSavePreferences ? { onSave: onSavePreferences } : {})}
+                  />
+                ) : route === "design-patent" ? (
+                  <DesignPatentSettings
+                    format={preferences?.designBriefExportFormat}
+                    autoTrim={preferences?.designAutoTrimDefaults}
+                    onSave={onSavePreferences}
                   />
                 ) : route === "display" ? (
                   <GeneralSettings
@@ -476,11 +499,25 @@ function WorkspaceRouteContent({
     );
   }
   if (route === "data-safety") {
-    return <DataSafetyDialog embedded open section="backup" onClose={() => onCloseWorkspace?.()} />;
+    return (
+      <DataSafetyDialog
+        active={active}
+        embedded
+        open
+        section="backup"
+        onClose={() => onCloseWorkspace?.()}
+      />
+    );
   }
   if (route === "snapshot-settings") {
     return (
-      <DataSafetyDialog embedded open section="snapshot" onClose={() => onCloseWorkspace?.()} />
+      <DataSafetyDialog
+        active={active}
+        embedded
+        open
+        section="snapshot"
+        onClose={() => onCloseWorkspace?.()}
+      />
     );
   }
   if (route === "data-transfer") {
@@ -489,6 +526,7 @@ function WorkspaceRouteContent({
   if (route === "backups") {
     return (
       <BackupManager
+        active={active}
         onOpenSettings={onOpenBackupSettings}
         embedded
         open

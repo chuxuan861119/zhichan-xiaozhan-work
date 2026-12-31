@@ -1,6 +1,49 @@
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
-import { processDesignImage } from "./image-processor.js";
+import { prepareDesignEditorSource } from "./editor-source.js";
+import { analyzeDesignSource, processDesignImage } from "./image-processor.js";
+
+it("imports a wide PNG as an editable proportional copy", async () => {
+  const source = await sharp({
+    create: { width: 12000, height: 120, channels: 4, background: "transparent" },
+  })
+    .png()
+    .toBuffer();
+  const result = await analyzeDesignSource(source);
+  expect(result).toMatchObject({ widthPx: 10000, heightPx: 100 });
+  expect(await sharp(result.bytes).metadata()).toMatchObject({ format: "png", hasAlpha: true });
+  expect(await prepareDesignEditorSource(result.bytes, [])).toMatchObject({
+    widthPx: 10000,
+    heightPx: 100,
+  });
+  expect((await sharp(source).metadata()).width).toBe(12000);
+});
+
+it("uses matching rounded axes for a six-view batch, including smaller sides", async () => {
+  for (const [width, height, w, h] of [
+    [12000, 1200, 10000, 1000],
+    [12000, 2000, 10000, 1667],
+    [2000, 1200, 1667, 1000],
+  ] as const) {
+    const bytes = await sharp({ create: { width, height, channels: 3, background: "white" } })
+      .png()
+      .toBuffer();
+    const result = await analyzeDesignSource(bytes, 10000 / 12000);
+    expect(await sharp(result.bytes).metadata()).toMatchObject({ width: w, height: h });
+  }
+}, 20000);
+
+it("fits a 42 MP JPEG below the working pixel budget without stretching", async () => {
+  const source = await sharp({
+    create: { width: 7000, height: 6000, channels: 3, background: "white" },
+  })
+    .jpeg()
+    .toBuffer();
+  const copy = await analyzeDesignSource(source);
+  expect(copy.widthPx * copy.heightPx).toBeLessThanOrEqual(40_000_000);
+  expect(copy.widthPx / copy.heightPx).toBeCloseTo(7 / 6, 3);
+  expect((await sharp(copy.bytes).metadata()).width).toBe(copy.widthPx);
+}, 20000);
 
 describe("processDesignImage", () => {
   test("applies both legacy rotations and auto-orients untouched photos", async () => {
@@ -119,6 +162,17 @@ describe("processDesignImage", () => {
     ]);
 
     expect(result).toMatchObject({ widthPx: 1200, heightPx: 800 });
+    expect(result.subjectBounds).not.toBeNull();
+  });
+
+  it("analyses a 24 MP source without requiring a user transform", async () => {
+    const photoSvg = Buffer.from(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="6000" height="4000"><rect x="1000" y="1000" width="4000" height="2000" fill="black"/></svg>',
+    );
+
+    const result = await processDesignImage(photoSvg, []);
+
+    expect(result).toMatchObject({ widthPx: 6000, heightPx: 4000 });
     expect(result.subjectBounds).not.toBeNull();
   });
 

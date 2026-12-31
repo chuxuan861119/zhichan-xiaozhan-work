@@ -112,7 +112,10 @@ export function alignSelectedAnnotations(
     ? anchors.reduce((sum, value) => sum + value, 0) / anchors.length
     : selected.reduce((sum, annotation) => sum + (horizontal ? annotation.x : annotation.y), 0) /
       selected.length;
-  const start = Math.max(lowerBound, Math.min(upperBound - localSpan, averageAlong - localSpan / 2));
+  const start = Math.max(
+    lowerBound,
+    Math.min(upperBound - localSpan, averageAlong - localSpan / 2),
+  );
   const end = start + localSpan;
   const free = end - start - totalTextSpan;
   const gap = free / (ordered.length - 1);
@@ -145,8 +148,8 @@ export function alignSelectedAnnotations(
   if (!options?.figure) {
     const localShift = Math.max(
       maxFont * 3,
-      ...selected.map((annotation) =>
-        Math.abs(anchor(annotation)[perpendicular] - preferred) + maxFont,
+      ...selected.map(
+        (annotation) => Math.abs(anchor(annotation)[perpendicular] - preferred) + maxFont,
       ),
     );
     for (let step = 1; step <= 12; step++) {
@@ -175,7 +178,8 @@ export function alignSelectedAnnotations(
     );
   };
   const segmentHitsBox = (p: DrawingPoint, q: DrawingPoint, rectangle: ReturnType<typeof box>) => {
-    let enter = 0, leave = 1;
+    let enter = 0,
+      leave = 1;
     for (const [start, delta, minimum, maximum] of [
       [p.x, q.x - p.x, rectangle.left, rectangle.right],
       [p.y, q.y - p.y, rectangle.top, rectangle.bottom],
@@ -243,9 +247,10 @@ export function alignSelectedAnnotations(
         ...annotation,
         x: horizontal ? along.get(annotation.id)! : target,
         y: horizontal ? target : along.get(annotation.id)!,
-        points: options?.figure && annotation.points.length >= 2
-          ? [annotation.points[0]!, { x: annotation.x, y: annotation.y }]
-          : annotation.points,
+        points:
+          options?.figure && annotation.points.length >= 2
+            ? [annotation.points[0]!, { x: annotation.x, y: annotation.y }]
+            : annotation.points,
       };
       return { ...moved, points: leaderPoints(moved) };
     });
@@ -254,16 +259,23 @@ export function alignSelectedAnnotations(
       const annotation = arranged[index]!;
       for (let next = index + 1; next < arranged.length; next++) {
         const other = arranged[next]!;
-        if (overlaps(annotation, other) || crosses(annotation, other) ||
-            leaderHitsText(annotation, other) || leaderHitsText(other, annotation)) {
+        if (
+          overlaps(annotation, other) ||
+          crosses(annotation, other) ||
+          leaderHitsText(annotation, other) ||
+          leaderHitsText(other, annotation)
+        ) {
           conflict = true;
           break;
         }
       }
       if (!conflict)
         conflict = others.some(
-          (other) => overlaps(annotation, other) || crosses(annotation, other) ||
-            leaderHitsText(annotation, other) || leaderHitsText(other, annotation),
+          (other) =>
+            overlaps(annotation, other) ||
+            crosses(annotation, other) ||
+            leaderHitsText(annotation, other) ||
+            leaderHitsText(other, annotation),
         );
     }
     if (conflict) continue;

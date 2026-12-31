@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="空气除臭设备" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="54.61" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round" transform="translate(53.63 -6.56) scale(2.125)">
+<path d="M25 23v59a25 7.12 0 0 0 50 0V23"/>
+<ellipse fill="#f6faff" cx="50" cy="23" rx="25" ry="7.12"/>
+<ellipse fill="url(#edge)" cx="50" cy="23" rx="17" ry="5"/>
+<path fill="none" d="M38 42v14M44 42v14M50 42v14M56 42v14M62 42v14"/>
+<g transform="rotate(0 50 69)">
+<ellipse cx="50" cy="63.96" rx="1.89" ry="4.23"/>
+</g>
+<g transform="rotate(60 50 69)">
+<ellipse cx="50" cy="63.96" rx="1.89" ry="4.23"/>
+</g>
+<g transform="rotate(120 50 69)">
+<ellipse cx="50" cy="63.96" rx="1.89" ry="4.23"/>
+</g>
+<g transform="rotate(180 50 69)">
+<ellipse cx="50" cy="63.96" rx="1.89" ry="4.23"/>
+</g>
+<g transform="rotate(240 50 69)">
+<ellipse cx="50" cy="63.96" rx="1.89" ry="4.23"/>
+</g>
+<g transform="rotate(300 50 69)">
+<ellipse cx="50" cy="63.96" rx="1.89" ry="4.23"/>
+</g>
+<circle fill="url(#edge)" cx="50" cy="69" r="2.16"/>
+</g>
+</svg>

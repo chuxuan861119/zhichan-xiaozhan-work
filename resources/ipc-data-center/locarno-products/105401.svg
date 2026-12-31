@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="扑克牌洗牌或发牌机" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="176.68" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1" stroke-linejoin="round" stroke-linecap="round" transform="translate(32.97 -37.27) scale(2.54054)">
+<path fill="#f6faff" d="M13 35 24 27.85 87 27.85 76 35Z"/>
+<path fill="url(#edge)" d="M76 35 87 27.85 87 64.85 76 72Z"/>
+<rect x="13" y="35" width="63" height="37" rx="0"/>
+<rect x="19" y="27" width="20" height="15" rx="1"/>
+<rect x="52" y="27" width="20" height="15" rx="1"/>
+<rect fill="#638ec8" x="29" y="46" width="32" height="8" rx="2"/>
+<path fill="#f6faff" d="M31 49H58L68 85H41Z"/>
+<circle cx="50" cy="64" r="6"/>
+</g>
+</svg>

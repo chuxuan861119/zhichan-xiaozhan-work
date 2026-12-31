@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="手动操作印字装置［办公用品］" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="85.02" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="0.97" stroke-linejoin="round" stroke-linecap="round" transform="translate(33.96 -20.03) scale(2.62588)">
+<path fill="#f6faff" d="M16 42 24 36.8 80 36.8 72 42Z"/>
+<path fill="url(#edge)" d="M72 42 80 36.8 80 69.8 72 75Z"/>
+<rect x="16" y="42" width="56" height="33" rx="0"/>
+<circle cx="41" cy="42" r="24"/>
+<circle fill="#f6faff" cx="41" cy="42" r="15.36"/>
+<g transform="rotate(0 41 42)">
+<circle cx="41" cy="24" r="2"/>
+</g>
+<g transform="rotate(36 41 42)">
+<circle cx="41" cy="24" r="2"/>
+</g>
+<g transform="rotate(72 41 42)">
+<circle cx="41" cy="24" r="2"/>
+</g>
+<g transform="rotate(108 41 42)">
+<circle cx="41" cy="24" r="2"/>
+</g>
+<g transform="rotate(144 41 42)">
+<circle cx="41" cy="24" r="2"/>
+</g>
+<g transform="rotate(180 41 42)">
+<circle cx="41" cy="24" r="2"/>
+</g>
+<g transform="rotate(216 41 42)">
+<circle cx="41" cy="24" r="2"/>
+</g>
+<g transform="rotate(252 41 42)">
+<circle cx="41" cy="24" r="2"/>
+</g>
+<g transform="rotate(288 41 42)">
+<circle cx="41" cy="24" r="2"/>
+</g>
+<g transform="rotate(324 41 42)">
+<circle cx="41" cy="24" r="2"/>
+</g>
+<rect x="38" y="52" width="9" height="25" rx="1"/>
+</g>
+</svg>

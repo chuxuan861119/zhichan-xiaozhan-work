@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="核反应堆" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="75.39" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.28" stroke-linejoin="round" stroke-linecap="round" transform="translate(59.64 8.61) scale(1.98734)">
+<path d="M12 88Q34 39 24 15H75Q67 44 89 88Z"/>
+<ellipse fill="url(#edge)" cx="50" cy="15" rx="26" ry="6"/>
+<path fill="none" d="M17 74 82 74"/>
+<path fill="none" d="M31 39v34M39 39v34M47 39v34M55 39v34M63 39v34M71 39v34"/>
+<path fill="none" d="M25 44h50M25 52h50M25 60h50M25 68h50"/>
+</g>
+</svg>

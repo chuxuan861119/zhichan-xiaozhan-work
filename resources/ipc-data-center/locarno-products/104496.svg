@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="电动切碎机［家用］" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="60.42" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.19" stroke-linejoin="round" stroke-linecap="round" transform="translate(52.44 7.14) scale(2.15127)">
+<path d="M22 34v40a28 7.98 0 0 0 56 0V34"/>
+<ellipse fill="#f6faff" cx="50" cy="34" rx="28" ry="7.98"/>
+<rect x="32" y="9" width="36" height="44" rx="12"/>
+<circle fill="#638ec8" cx="50" cy="22" r="5"/>
+<path fill="none" d="M40 35h20M40 39h20M40 43h20"/>
+<path fill="url(#edge)" d="M27 57 48 61 71 50 66 64 29 64Z"/>
+</g>
+</svg>

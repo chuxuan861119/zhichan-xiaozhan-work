@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="旋转木马" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="78.69" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round" transform="translate(68.99 10.12) scale(1.82029)">
+<path d="M7 73v10a43 12.25 0 0 0 86 0V73"/>
+<ellipse fill="#f6faff" cx="50" cy="73" rx="43" ry="12.25"/>
+<rect x="46" y="21" width="8" height="54" rx="1"/>
+<path d="M6 32L50 9L94 32Z"/>
+<path fill="none" d="M28 32 50 9 73 32"/>
+<path fill="none" d="M23 32v41M50 32v41M77 32v41"/>
+<g transform="translate(9 36) scale(.38)">
+<path d="M12 26L26 17L30 8L34 16L42 40Q59 44 74 36Q88 33 93 51L80 46L79 78H72L67 56H40L28 78H20L28 36L21 41L9 36Z"/>
+<circle fill="url(#edge)" cx="23" cy="26" r="2"/>
+</g>
+<g transform="translate(100 0) scale(-1 1)">
+<g transform="translate(9 36) scale(.38)">
+<path d="M12 26L26 17L30 8L34 16L42 40Q59 44 74 36Q88 33 93 51L80 46L79 78H72L67 56H40L28 78H20L28 36L21 41L9 36Z"/>
+<circle fill="url(#edge)" cx="23" cy="26" r="2"/>
+</g>
+</g>
+</g>
+</svg>

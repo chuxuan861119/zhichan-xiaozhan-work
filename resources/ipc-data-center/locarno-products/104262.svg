@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 224" aria-label="雪茄盒" role="img">
+<defs>
+<pattern id="grid" width="17" height="17" patternUnits="userSpaceOnUse">
+<path d="M17 0H0v17" stroke="#d9e7fa" fill="none" stroke-width=".85"/>
+</pattern>
+</defs>
+<rect width="320" y="10" height="204" fill="url(#grid)"/>
+<g stroke="#8caee1" fill="none" stroke-width="1">
+<path d="M46 34h84M46 175h47M174 196l69-32M76 181l96 21" stroke-dasharray="3 4"/>
+<path d="M54 34v141m-4-137 8-8m-8 149 8-8m15 11 8-4m87 27 8-6m-6 1 76-34m-6-3 7 7M76 180l97 22M241 42h33m-17-16v32" />
+</g>
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+</defs>
+<ellipse cx="160" cy="176.51" rx="91.48" ry="8" fill="#dfeafc"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width=".96" stroke-linejoin="round" stroke-linecap="round" transform="translate(37.08 -9.49) scale(2.41026)">
+<path fill="#f6faff" d="M12 57 25 48.55 90 48.55 77 57Z"/>
+<path fill="url(#edge)" d="M77 57 90 48.55 90 69.55 77 78Z"/>
+<rect x="12" y="57" width="65" height="21" rx="0"/>
+<path d="M24 48 18 17 84 17 90 48Z"/>
+<path fill="#f6faff" d="M29 43 25 22 79 22 85 43Z"/>
+<g transform="rotate(44 23 52)">
+<rect fill="url(#edge)" x="18" y="41" width="10" height="19" rx="5"/>
+<rect x="18" y="47" width="10" height="5" rx="1"/>
+</g>
+<g transform="rotate(44 35 52)">
+<rect fill="url(#edge)" x="30" y="41" width="10" height="19" rx="5"/>
+<rect x="30" y="47" width="10" height="5" rx="1"/>
+</g>
+<g transform="rotate(44 47 52)">
+<rect fill="url(#edge)" x="42" y="41" width="10" height="19" rx="5"/>
+<rect x="42" y="47" width="10" height="5" rx="1"/>
+</g>
+<g transform="rotate(44 59 52)">
+<rect fill="url(#edge)" x="54" y="41" width="10" height="19" rx="5"/>
+<rect x="54" y="47" width="10" height="5" rx="1"/>
+</g>
+<g transform="rotate(44 71 52)">
+<rect fill="url(#edge)" x="66" y="41" width="10" height="19" rx="5"/>
+<rect x="66" y="47" width="10" height="5" rx="1"/>
+</g>
+<rect fill="url(#edge)" x="39" y="61" width="11" height="8" rx="2"/>
+</g>
+</svg>

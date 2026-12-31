@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="按摩椅" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="64.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.38" stroke-linejoin="round" stroke-linecap="round" transform="translate(67.65 17.26) scale(1.84706)">
+<rect x="21" y="16" width="58" height="48" rx="9"/>
+<rect fill="url(#edge)" x="35" y="5" width="30" height="14" rx="6"/>
+<rect x="15" y="40" width="12" height="27" rx="5"/>
+<g transform="translate(100 0) scale(-1 1)">
+<rect x="15" y="40" width="12" height="27" rx="5"/>
+</g>
+<rect fill="url(#edge)" x="19" y="53" width="62" height="15" rx="5"/>
+<circle fill="url(#edge)" cx="39" cy="26" r="4"/>
+<circle fill="url(#edge)" cx="39" cy="36" r="4"/>
+<circle fill="url(#edge)" cx="39" cy="46" r="4"/>
+<rect x="27" y="68" width="21" height="22" rx="5"/>
+<g transform="translate(100 0) scale(-1 1)">
+<circle fill="url(#edge)" cx="39" cy="26" r="4"/>
+<circle fill="url(#edge)" cx="39" cy="36" r="4"/>
+<circle fill="url(#edge)" cx="39" cy="46" r="4"/>
+<rect x="27" y="68" width="21" height="22" rx="5"/>
+</g>
+<rect fill="url(#edge)" x="28" y="85" width="20" height="5" rx="2"/>
+<path fill="none" d="M32 75H43M32 80H43"/>
+<g transform="translate(100 0) scale(-1 1)">
+<rect fill="url(#edge)" x="28" y="85" width="20" height="5" rx="2"/>
+<path fill="none" d="M32 75H43M32 80H43"/>
+</g>
+<path fill="none" stroke="#fff" stroke-width="2" d="M40 10H56"/>
+</g>
+</svg>

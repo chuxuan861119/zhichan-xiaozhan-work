@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="刺绣用丝线" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="173.94" rx="91.48" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.05" stroke-linejoin="round" stroke-linecap="round" transform="translate(32.61 -19.59) scale(2.41961)">
+<g transform="rotate(28 50 50)">
+<ellipse fill="none" cx="18" cy="50" rx="4" ry="14"/>
+<ellipse fill="none" cx="23" cy="50" rx="4" ry="14"/>
+<ellipse fill="none" cx="28" cy="50" rx="4" ry="14"/>
+<ellipse fill="none" cx="33" cy="50" rx="4" ry="14"/>
+<ellipse fill="none" cx="38" cy="50" rx="4" ry="14"/>
+<ellipse fill="none" cx="43" cy="50" rx="4" ry="14"/>
+<ellipse fill="none" cx="48" cy="50" rx="4" ry="14"/>
+<ellipse fill="none" cx="53" cy="50" rx="4" ry="14"/>
+<ellipse fill="none" cx="58" cy="50" rx="4" ry="14"/>
+<ellipse fill="none" cx="63" cy="50" rx="4" ry="14"/>
+<ellipse fill="none" cx="68" cy="50" rx="4" ry="14"/>
+<ellipse fill="none" cx="73" cy="50" rx="4" ry="14"/>
+<ellipse fill="none" cx="78" cy="50" rx="4" ry="14"/>
+<ellipse fill="none" cx="83" cy="50" rx="4" ry="14"/>
+<ellipse fill="none" cx="88" cy="50" rx="4" ry="14"/>
+</g>
+</g>
+</svg>

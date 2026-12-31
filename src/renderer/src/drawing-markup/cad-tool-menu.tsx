@@ -1,7 +1,8 @@
-import { useEditorSessionVisible } from "../shared/editor-session-scope";
 import { ChevronDown, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useOptionalPatentFunctionRail } from "../patents/function-rail/function-rail-context";
+import { useEditorSessionVisible } from "../shared/editor-session-scope";
 export type CadMenuChoice = { id: string; label: string; tool: string; Icon: LucideIcon };
 export function CadToolMenu(props: {
   name: string;
@@ -12,6 +13,7 @@ export function CadToolMenu(props: {
   choose: (choice: CadMenuChoice) => void;
   focusCanvas: () => void;
 }) {
+  const rail = useOptionalPatentFunctionRail();
   const [selected, setSelected] = useState(() => {
     try {
       return localStorage.getItem(`cad.tool-menu.${props.name}`) ?? props.choices[0]!.id;
@@ -110,12 +112,14 @@ export function CadToolMenu(props: {
       >
         <ChevronDown size={12} />
       </button>
-      {sessionVisible && open &&
+      {sessionVisible &&
+        open &&
         !props.disabled &&
         createPortal(
           <div
             ref={menu}
             className="cad-tool-menu"
+            data-function-rail-owner={rail?.scopeKey}
             data-tool-tooltip="off"
             style={position}
             role="menu"

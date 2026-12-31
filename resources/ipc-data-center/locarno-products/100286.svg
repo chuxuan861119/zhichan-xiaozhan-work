@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="工具箱" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="90.21" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.13" stroke-linejoin="round" stroke-linecap="round" transform="translate(47.05 -1.74) scale(2.25899)">
+<path fill="url(#edge)" d="M31 35V17Q50 8 69 17V35H63V22Q50 15 37 22V35Z"/>
+<rect x="9" y="29" width="82" height="53" rx="4"/>
+<path fill="none" d="M9 45 91 45"/>
+<rect fill="url(#edge)" x="22" y="40" width="9" height="12" rx="2"/>
+<g transform="translate(100 0) scale(-1 1)">
+<rect fill="url(#edge)" x="22" y="40" width="9" height="12" rx="2"/>
+</g>
+<rect fill="url(#edge)" x="13" y="29" width="74" height="8" rx="1"/>
+<rect x="39" y="54" width="22" height="11" rx="1"/>
+</g>
+</svg>

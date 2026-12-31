@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="鞍布/鞍褥" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="89.44" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.06" stroke-linejoin="round" stroke-linecap="round" transform="translate(39.23 -19.39) scale(2.41538)">
+<rect x="12" y="19" width="76" height="65" rx="12"/>
+<rect x="18" y="25" width="64" height="53" rx="8"/>
+<g transform="translate(16 8) scale(0.68)">
+<path d="M7 23Q50 53 87 20V42L68 51Q64 96 38 82L30 51Q10 48 7 23Z"/>
+<path fill="none" d="M12 35Q44 57 82 33M39 51Q50 58 60 52"/>
+</g>
+</g>
+</svg>

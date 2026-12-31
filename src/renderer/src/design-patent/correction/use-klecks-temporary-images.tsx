@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { PatentApi } from "../../../../shared/ipc/contract";
 import type { TemporaryRaster } from "../../../../shared/ipc/temporary-images";
+import { StandardDialog } from "../../shared/standard-dialog";
 import { CorrectionUnsavedDialog } from "./correction-unsaved-dialog";
 import type { KlecksCaseDocuments } from "./klecks-case-documents";
 import type { KlecksPortIdentity } from "./klecks-command-port";
@@ -62,6 +63,11 @@ export function useKlecksTemporaryImages(
   const revisions = useRef(new TemporaryImageRevisions());
   const [dialog, setDialog] = useState<Dialog | null>(null),
     dialogRef = useRef<Dialog | null>(null);
+  const [completedExport, setCompletedExport] = useState<{
+    path: string;
+    count: number;
+    format: string;
+  } | null>(null);
   const [message, setMessage] = useState<string | null>(null),
     [busy, setBusy] = useState(false);
   const busyRef = useRef(false),
@@ -367,6 +373,8 @@ export function useKlecksTemporaryImages(
       if (!result) return false;
       revisions.current.exported(id, revision, options.format === "psd" ? "psd" : "raster");
       redraw((value) => value + 1);
+      if (alive.current)
+        setCompletedExport({ path: result.outputPath, count: 1, format: options.format });
       setMessage(
         `已导出：${result.outputPath}。${options.format === "psd" ? "PSD保留基础栅格图层和图层蒙版，不包含操作历史和选区。" : "平面图片不保留图层。"}`,
       );
@@ -400,6 +408,8 @@ export function useKlecksTemporaryImages(
     setBatchActive(true);
     batchCancel.current = false;
     setBatchCancelRequested(false);
+    let lastPath = "",
+      format = "";
     let token: string | null = null,
       completed = 0,
       succeeded = false;
@@ -431,6 +441,7 @@ export function useKlecksTemporaryImages(
       });
       if (!begun.ok) throw begun.error;
       if (!begun.value) return false;
+      format = options.format;
       const batchToken = begun.value.token;
       token = batchToken;
       for (const [index, item] of selected.entries()) {
@@ -496,6 +507,7 @@ export function useKlecksTemporaryImages(
                   },
                 );
           if (!result) break;
+          lastPath = result.outputPath;
           completed++;
           revisions.current.exported(
             item.viewId,
@@ -523,8 +535,14 @@ export function useKlecksTemporaryImages(
         await owner.activate(originalId).catch(() => false);
       if (alive.current) {
         setMessage(
-          `批量导出${batchCancel.current ? "已停止" : "结束"}：已完成 ${completed}/${selected.length} 张。${errors.length ? `未完成：${errors.join("；")}` : completed < selected.length ? "其余图片仍保留在编辑器中。" : "平面格式不保留图层。"}`,
+          `批量导出${batchCancel.current ? "已停止" : "结束"}：已完成 ${completed}/${selected.length} 张。${errors.length ? `未完成：${errors.join("；")}` : completed < selected.length ? "其余图片仍保留在编辑器中。" : format === "psd" ? "已保留基础图层和蒙版。" : "平面格式不保留图层。"}`,
         );
+        if (succeeded && !errors.length && !batchCancel.current)
+          setCompletedExport({
+            path: lastPath.replace(/[\\/][^\\/]+$/, ""),
+            format,
+            count: completed,
+          });
         setBusy(false);
         setBatchActive(false);
         queueChanged((value) => value + 1);
@@ -621,6 +639,36 @@ export function useKlecksTemporaryImages(
             event.target.value = "";
           }}
         />
+        <StandardDialog
+          open={!!completedExport}
+          title="导出完成"
+          portal
+          movable
+          onCancel={() => setCompletedExport(null)}
+          footer={
+            <button
+              type="button"
+              className="primary-button"
+              onClick={() => setCompletedExport(null)}
+            >
+              完成
+            </button>
+          }
+        >
+          {completedExport && (
+            <div>
+              <strong>
+                {completedExport.count} 张图片 · {completedExport.format.toUpperCase()}
+              </strong>
+              <p style={{ overflowWrap: "anywhere", userSelect: "text" }}>{completedExport.path}</p>
+              <p>
+                {completedExport.format === "psd"
+                  ? "PSD 保留基础图层和蒙版，不包含操作历史和选区。"
+                  : "平面图片不保留图层。"}
+              </p>
+            </div>
+          )}
+        </StandardDialog>
         {dialog
           ? createPortal(
               dialog.kind === "export" ? (

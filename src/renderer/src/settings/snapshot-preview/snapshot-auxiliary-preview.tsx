@@ -3,6 +3,7 @@ import type { SnapshotContentPreview } from "../../../../shared/snapshot/model";
 import { useSpatialViewMotion } from "../../shared/use-spatial-view-motion";
 import type { SnapshotBookDiff } from "./snapshot-book-diff";
 import { SnapshotBookPreview } from "./snapshot-book-preview";
+import { useSnapshotTouchZoom } from "./use-snapshot-touch-zoom";
 
 export function SnapshotAuxiliaryPreview({
   preview,
@@ -23,6 +24,10 @@ export function SnapshotAuxiliaryPreview({
   );
   const item = current ?? baseline;
   const workspaceRef = useRef<HTMLElement>(null);
+  useSnapshotTouchZoom(
+    workspaceRef,
+    `${documentId}:${auxiliaryDocumentId}:${preview.current.revision}:${Boolean(diff)}`,
+  );
   const [selection, setSelection] = useState<{ id: string } | null>(null);
   const selectedId = selection?.id;
   const detailRef = useRef<HTMLElement>(null);
@@ -78,14 +83,16 @@ export function SnapshotAuxiliaryPreview({
         )}
       </aside>
       <main ref={workspaceRef} className="snapshot-content-preview__workspace">
-        <SnapshotBookPreview
-          key={auxiliaryDocumentId}
-          displayTitle={item.title}
-          diff={diff}
-          documentId={documentId}
-          currentRevision={preview.current.revision}
-          onChangeSelected={selectChange}
-        />
+        <div data-snapshot-zoom-content>
+          <SnapshotBookPreview
+            key={auxiliaryDocumentId}
+            displayTitle={item.title}
+            diff={diff}
+            documentId={documentId}
+            currentRevision={preview.current.revision}
+            onChangeSelected={selectChange}
+          />
+        </div>
       </main>
       <section
         ref={detailRef}

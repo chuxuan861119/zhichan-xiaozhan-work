@@ -1,20 +1,144 @@
-import { Copy, Database, Square } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Copy, Database, Newspaper, Square } from "lucide-react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { IPC_DATA_ORIGIN, IpcFrameMessageSchema } from "../../../shared/ipc-data-center";
+import {
+  IPC_DATA_ORIGIN,
+  IpcFrameMessageSchema,
+  type PolicyFile,
+  PolicyFileSchema,
+} from "../../../shared/ipc-data-center";
+import { WorkspaceReady } from "../legal/agreement-gate";
 import { DialogCloseIcon } from "../shared/dialog-close-icon";
 import { DialogResizeHandles } from "../shared/dialog-resize-handles";
 import { SpatialPresence } from "../shared/spatial-presence";
 import { useRetainedTransientVisibility } from "../shared/transient-function-rail-slot";
 import { useDialogDrag } from "../shared/use-dialog-drag";
 import { useSurfaceResizeMotion } from "../shared/use-surface-resize-motion";
+import { PolicyAttachment } from "./policy-attachment";
 import "./ipc-data-center.css";
 
 export function IpcDataCenter() {
   const [opened, setOpened] = useState(false);
   const [mounted, setMounted] = useState(false);
+  const ready = useContext(WorkspaceReady);
+  const [news, setNews] = useState(false);
+  const policy = useRef<HTMLIFrameElement>(null);
+  const modal = useRef<HTMLDialogElement>(null);
+  const query = useRef<HTMLIFrameElement>(null);
+  const destination = useRef({ province: "", center: "" });
+  const [expanded, setExpanded] = useState(false);
+  const [preview, setPreview] = useState<PolicyFile | null>(null);
+  const [reading, setReading] = useState(false);
+  const showReader = () => {
+    if (modal.current?.open)
+      policy.current?.contentWindow?.postMessage(
+        { source: "ipc-data-host", action: "show-policy", ...destination.current },
+        IPC_DATA_ORIGIN,
+      );
+  };
+  const openPolicy = (province = "", center = "") => {
+    destination.current = { province, center };
+    modal.current?.showModal();
+    setReading(true);
+    showReader();
+  };
+  useEffect(() => {
+    const receive = (event: MessageEvent) => {
+      if (event.origin !== IPC_DATA_ORIGIN || !event.source) return;
+      const data = event.data;
+      if (data?.source !== "ipc-data-center") return;
+      if (
+        opened &&
+        event.source === query.current?.contentWindow &&
+        data.action === "local-policy" &&
+        typeof data.province === "string" &&
+        data.province.length <= 20 &&
+        typeof data.center === "string" &&
+        data.center.length <= 100
+      ) {
+        openPolicy(data.province, data.center);
+        return;
+      }
+      if (event.source !== policy.current?.contentWindow) return;
+      if (data.action === "policy-news" && typeof data.unread === "boolean") setNews(data.unread);
+      if (!modal.current?.open) return;
+      if (data.action === "policy-close") modal.current.close();
+      if (data.action === "policy-maximize") setExpanded((v) => !v);
+      if (data.action === "policy-preview" || data.action === "policy-download") {
+        const file = PolicyFileSchema.safeParse(data.file);
+        if (!file.success) return;
+        if (data.action === "policy-preview") setPreview(file.data);
+        else {
+          const reply = (status: string) =>
+            policy.current?.contentWindow?.postMessage(
+              {
+                source: "ipc-data-host",
+                action: "policy-download-result",
+                status,
+                file: file.data,
+              },
+              IPC_DATA_ORIGIN,
+            );
+          const result = window.patentApi.ipcDataCenter?.savePolicyFile?.(file.data);
+          if (!result) reply("error");
+          else
+            void result.then(
+              (r) => reply(!r.ok ? "error" : r.value ? "saved" : "cancel"),
+              () => reply("error"),
+            );
+        }
+        return;
+      }
+      const parsed = IpcFrameMessageSchema.safeParse(data);
+      if (parsed.success && parsed.data.action === "policy-source")
+        void window.patentApi.application.openOfficialWebsite?.({ policySource: parsed.data.url });
+    };
+    window.addEventListener("message", receive);
+    return () => window.removeEventListener("message", receive);
+  });
   return (
     <>
+      {ready &&
+        createPortal(
+          <dialog
+            ref={modal}
+            className="work-policy-dialog"
+            data-expanded={expanded}
+            aria-label="专利政策中心"
+            onClose={() => {
+              setReading(false);
+              setPreview(null);
+              policy.current?.contentWindow?.postMessage(
+                { source: "ipc-data-host", action: "hide-policy" },
+                IPC_DATA_ORIGIN,
+              );
+            }}
+          >
+            <iframe
+              ref={policy}
+              title="专利政策查询页面"
+              onLoad={showReader}
+              src={IPC_DATA_ORIGIN + "/policy-start.html"}
+              sandbox="allow-scripts allow-same-origin"
+            />
+            {preview && <PolicyAttachment file={preview} close={() => setPreview(null)} />}
+          </dialog>,
+          document.body,
+        )}
+      <button
+        type="button"
+        className="work-policy-trigger"
+        title={news ? "专利政策 · 有新政策" : "专利政策"}
+        aria-description={news ? "有新政策" : undefined}
+        aria-expanded={reading}
+        aria-haspopup="dialog"
+        disabled={ready === false}
+        onClick={() => openPolicy()}
+      >
+        <Newspaper size={15} aria-hidden="true" />
+        专利政策
+        {news && <span className="work-policy-news" aria-hidden="true" />}
+      </button>
       <button
         type="button"
         className="ipc-data-center-trigger"
@@ -29,16 +153,25 @@ export function IpcDataCenter() {
         <Database size={15} aria-hidden="true" />
         IPC数据中心
       </button>
-      {mounted &&
+      {ready !== false &&
+        mounted &&
         createPortal(
-          <IpcDataWindow open={opened} onClose={() => setOpened(false)} />,
+          <IpcDataWindow frameRef={query} open={opened} onClose={() => setOpened(false)} />,
           document.body,
         )}
     </>
   );
 }
 
-function IpcDataWindow({ open, onClose }: { open: boolean; onClose(): void }) {
+function IpcDataWindow({
+  open,
+  onClose,
+  frameRef,
+}: {
+  open: boolean;
+  onClose(): void;
+  frameRef: React.RefObject<HTMLIFrameElement | null>;
+}) {
   const visible = useRetainedTransientVisibility(open);
   const [maximized, setMaximized] = useState(false);
   const [resizing, setResizing] = useState(false);
@@ -50,7 +183,6 @@ function IpcDataWindow({ open, onClose }: { open: boolean; onClose(): void }) {
     movable: open && !maximized,
   });
   useSurfaceResizeMotion(drag.surfaceRef, maximized);
-  const frameRef = useRef<HTMLIFrameElement>(null);
   const [loadState, setLoadState] = useState<"loading" | "ready" | "failed">("loading");
   const [attempt, setAttempt] = useState(0);
   const saving = useRef(false);
@@ -70,7 +202,7 @@ function IpcDataWindow({ open, onClose }: { open: boolean; onClose(): void }) {
     };
     document.addEventListener("focusin", rememberFocus);
     return () => document.removeEventListener("focusin", rememberFocus);
-  }, [open, drag.surfaceRef]);
+  }, [open, drag.surfaceRef, frameRef]);
   const close = () => {
     if (
       document.activeElement === frameRef.current ||

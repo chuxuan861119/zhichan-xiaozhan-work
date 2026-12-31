@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="建筑用喷漆器" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="70.93" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.33" stroke-linejoin="round" stroke-linecap="round" transform="translate(71.13 19.1) scale(1.91109)">
+<path d="M22 26H84V47H60L67 80H46L40 47H22Z"/>
+<rect x="9" y="31" width="13" height="11" rx="1"/>
+<path fill="none" d="M35 47 36 61 43 61"/>
+<path fill="none" d="M66 31v10M71 31v10M76 31v10"/>
+<path d="M40 9v16a18 5.13 0 0 0 36 0V9"/>
+<ellipse fill="#f6faff" cx="58" cy="9" rx="18" ry="5.13"/>
+<path fill="none" d="M37 78Q68 97 84 71V25Q84 4 71 16"/>
+</g>
+</svg>

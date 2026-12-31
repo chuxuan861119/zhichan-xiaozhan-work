@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 0 216 216" aria-label="有机废物堆肥机" role="img">
+
+<defs>
+<linearGradient id="front" x1="0" x2=".45" y1="0" y2="1">
+<stop stop-color="#f6faff"/>
+<stop offset=".55" stop-color="#d8e9ff"/>
+<stop offset="1" stop-color="#adccf7"/>
+</linearGradient>
+<linearGradient id="edge" x1="0" x2="1" y1="0" y2=".4">
+<stop stop-color="#accdf9"/>
+<stop offset="1" stop-color="#699adf"/>
+</linearGradient>
+<radialGradient id="shadow">
+<stop stop-color="#91b5e6" stop-opacity=".48"/>
+<stop offset="1" stop-color="#a0bde4" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="160" cy="181.5" rx="82.78" ry="12" fill="url(#shadow)"/>
+<g stroke="#2a5b9e" fill="url(#front)" stroke-width="1.06" stroke-linejoin="round" stroke-linecap="round" transform="translate(39.23 -24.22) scale(2.41538)">
+<rect x="18" y="28" width="64" height="58" rx="8"/>
+<rect fill="url(#edge)" x="15" y="21" width="70" height="12" rx="4"/>
+<g transform="translate(19 26) scale(0.62)">
+<path d="M27 73Q19 18 78 20Q76 74 27 73Z"/>
+<path fill="none" d="M20 80L61 37M41 59V39M50 50H65"/>
+</g>
+<path fill="none" d="M29 73v9M37 73v9M45 73v9M53 73v9M61 73v9M69 73v9"/>
+</g>
+</svg>

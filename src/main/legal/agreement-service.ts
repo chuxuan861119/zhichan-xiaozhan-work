@@ -110,6 +110,13 @@ export class AgreementService {
         throw new Error("协议版本已变化，请重新阅读并确认。");
       if (!state.needsConfirmation) return state;
       const usage = this.options.usage;
+      if (
+        state.defaultStatistics &&
+        state.statistics?.regionSharing !== undefined &&
+        request.participate !== false &&
+        (!request.participate || request.statisticsNoticeVersion !== state.statistics.noticeVersion)
+      )
+        throw new Error("使用统计说明已变化，请重新确认或关闭统计后继续。");
       if (state.showStatistics && request.participate) {
         if (
           !usage ||
